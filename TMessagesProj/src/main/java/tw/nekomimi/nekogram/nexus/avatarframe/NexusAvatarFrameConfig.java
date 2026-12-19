@@ -12,6 +12,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.Utilities;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -24,6 +25,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Isolated persistence for Nexus Avatar Frame Studio.
@@ -43,6 +45,7 @@ public final class NexusAvatarFrameConfig {
     private static final String KEY_SAVED_PRESETS = "saved_presets";
 
     private static final Object LOCK = new Object();
+    private static final AtomicLong CONFIG_VERSION = new AtomicLong(1L);
     @Nullable
     private static Context loadedContext;
     private static boolean loaded;
@@ -53,6 +56,10 @@ public final class NexusAvatarFrameConfig {
     private static List<NexusAvatarFrameStyle> savedPresets = new ArrayList<>();
 
     private NexusAvatarFrameConfig() {
+    }
+
+    public static long getConfigVersion() {
+        return CONFIG_VERSION.get();
     }
 
     public static boolean isEnabled() {
@@ -68,6 +75,7 @@ public final class NexusAvatarFrameConfig {
             if (prefs != null) {
                 prefs.edit().putBoolean(KEY_ENABLED, value).apply();
             }
+            CONFIG_VERSION.incrementAndGet();
         }
         NexusAvatarFrameRenderer.clearMissingPaths();
     }
@@ -86,8 +94,29 @@ public final class NexusAvatarFrameConfig {
             if (prefs != null) {
                 prefs.edit().putString(KEY_ACTIVE_STYLE, style.toJson(true).toString()).apply();
             }
+            CONFIG_VERSION.incrementAndGet();
         }
         NexusAvatarFrameRenderer.clearMissingPaths();
+    }
+
+    public static void resetToDefaults() {
+        Set<String> referencedSnapshot;
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            enabled = false;
+            activeStyle = NexusAvatarFrameStyle.createDefault();
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null) {
+                prefs.edit()
+                        .remove(KEY_ENABLED)
+                        .remove(KEY_ACTIVE_STYLE)
+                        .apply();
+            }
+            CONFIG_VERSION.incrementAndGet();
+            referencedSnapshot = snapshotReferencedPathsLocked();
+        }
+        NexusAvatarFrameRenderer.clearMissingPaths();
+        scheduleOrphanCleanup(referencedSnapshot);
     }
 
     @NonNull
@@ -133,9 +162,10 @@ public final class NexusAvatarFrameConfig {
         if (presetId == null || presetId.isEmpty()) {
             return false;
         }
+        boolean removed = false;
+        Set<String> referencedSnapshot = null;
         synchronized (LOCK) {
             ensureLoadedLocked();
-            boolean removed = false;
             for (int i = savedPresets.size() - 1; i >= 0; i--) {
                 if (presetId.equals(savedPresets.get(i).id)) {
                     savedPresets.remove(i);
@@ -144,10 +174,13 @@ public final class NexusAvatarFrameConfig {
             }
             if (removed) {
                 persistSavedPresetsLocked();
-                cleanupOrphanFilesLocked();
+                referencedSnapshot = snapshotReferencedPathsLocked();
             }
-            return removed;
         }
+        if (removed && referencedSnapshot != null) {
+            scheduleOrphanCleanup(referencedSnapshot);
+        }
+        return removed;
     }
 
     @NonNull
@@ -184,17 +217,23 @@ public final class NexusAvatarFrameConfig {
             safePrefix = "frame";
         }
         File outFile = new File(dir, safePrefix + "_" + UUID.randomUUID().toString().replace("-", "") + ".png");
+        boolean success = false;
         try (FileOutputStream fos = new FileOutputStream(outFile)) {
             if (!scaled.compress(Bitmap.CompressFormat.PNG, 100, fos)) {
                 return null;
             }
             fos.flush();
+            success = true;
             NexusAvatarFrameRenderer.invalidateCache(outFile.getAbsolutePath());
             return outFile.getAbsolutePath();
         } catch (Throwable e) {
             FileLog.e("NexusAvatarFrameConfig saveBitmapToFramesDir failed", e);
             return null;
         } finally {
+            if (!success && outFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                outFile.delete();
+            }
             if (scaled != bitmap && !scaled.isRecycled()) {
                 scaled.recycle();
             }
@@ -272,6 +311,7 @@ public final class NexusAvatarFrameConfig {
             enabled = false;
             activeStyle = NexusAvatarFrameStyle.createDefault();
             savedPresets = new ArrayList<>();
+            CONFIG_VERSION.incrementAndGet();
         }
         NexusAvatarFrameRenderer.clearCache();
     }
@@ -335,25 +375,36 @@ public final class NexusAvatarFrameConfig {
         prefs.edit().putString(KEY_SAVED_PRESETS, arr.toString()).apply();
     }
 
-    private static void cleanupOrphanFilesLocked() {
-        try {
-            File dir = getFramesDir();
-            File[] files = dir.listFiles();
-            if (files == null || files.length == 0) {
-                return;
-            }
-            Set<String> referenced = new HashSet<>();
-            addReferencedPaths(referenced, activeStyle);
-            for (int i = 0; i < savedPresets.size(); i++) {
-                addReferencedPaths(referenced, savedPresets.get(i));
-            }
-            for (File file : files) {
-                if (file.isFile() && !referenced.contains(file.getAbsolutePath())) {
-                    //noinspection ResultOfMethodCallIgnored
-                    file.delete();
+    private static Set<String> snapshotReferencedPathsLocked() {
+        Set<String> referenced = new HashSet<>();
+        addReferencedPaths(referenced, activeStyle);
+        for (int i = 0; i < savedPresets.size(); i++) {
+            addReferencedPaths(referenced, savedPresets.get(i));
+        }
+        return referenced;
+    }
+
+    private static void scheduleOrphanCleanup(@NonNull Set<String> referenced) {
+        Runnable task = () -> {
+            try {
+                File dir = getFramesDir();
+                File[] files = dir.listFiles();
+                if (files == null || files.length == 0) {
+                    return;
                 }
+                for (File file : files) {
+                    if (file.isFile() && !referenced.contains(file.getAbsolutePath())) {
+                        //noinspection ResultOfMethodCallIgnored
+                        file.delete();
+                    }
+                }
+            } catch (Throwable ignored) {
             }
-        } catch (Throwable ignored) {
+        };
+        if (Utilities.globalQueue != null) {
+            Utilities.globalQueue.postRunnable(task);
+        } else {
+            task.run();
         }
     }
 

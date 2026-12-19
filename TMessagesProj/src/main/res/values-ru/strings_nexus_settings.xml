@@ -23,4 +23,24 @@
     <string name="NexusDownloadQueueResumedNotice">Загрузки возобновлены</string>
 
     <string name="NexusVersionTitle">Версия сборки</string>
+
+    <string name="NexusCategoryAppearanceSummary">Пузыри, рамки аватара, профиль, шрифты, снежинки</string>
+    <string name="NexusCategoryMediaQualitySummary">Качество отправки, кружки, позиция видео, загрузки</string>
+    <string name="NexusCategoryCameraSafetySummary">Быстрая камера, подтверждения звонков и отправки</string>
+    <string name="NexusCategoryPrivacyNotificationsSummary">Скрытие рекламы, фоновые пуши, батарея</string>
+    <string name="NexusCategoryDictationAiSummary">Провайдер, API-ключ, модель, авто-улучшение</string>
+
+    <string name="NexusSubgroupStudios">Студии оформления</string>
+    <string name="NexusSubgroupChatEffects">Эффекты чата</string>
+    <string name="NexusSubgroupPhotoVideo">Фото и видео</string>
+    <string name="NexusSubgroupRoundVideos">Видеосообщения (кружки)</string>
+    <string name="NexusSubgroupDownloads">Загрузки</string>
+    <string name="NexusSubgroupCameraCalls">Камера и звонки</string>
+    <string name="NexusSubgroupConfirmations">Подтверждения действий</string>
+    <string name="NexusSubgroupPrivacy">Приватность</string>
+    <string name="NexusSubgroupPushService">Фоновые уведомления</string>
+    <string name="NexusSubgroupAiProvider">Провайдер и модель</string>
+    <string name="NexusSubgroupAiBehavior">Обработка текста</string>
+    <string name="NexusHubCategoriesHeader">Разделы</string>
+    <string name="NexusSearchNoResults">Подходящих настроек не найдено</string>
 </resources>

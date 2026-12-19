@@ -14,12 +14,15 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.Utilities;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -161,6 +164,35 @@ public final class NexusBubbleConfig {
         setStyle(isOut, style);
     }
 
+    /**
+     * Atomically applies paired outgoing and incoming styles (for example, a built-in theme)
+     * and disables {@code sameForBoth}.
+     */
+    public static void setStylePair(@NonNull NexusBubbleStyle out, @NonNull NexusBubbleStyle in) {
+        NexusBubbleStyle cleanOut = out.copy().clamp();
+        NexusBubbleStyle cleanIn = in.copy().clamp();
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            sameForBoth = false;
+            outStyle = cleanOut;
+            inStyle = cleanIn;
+            SharedPreferences prefs = getPreferences();
+            if (prefs != null) {
+                try {
+                    prefs.edit()
+                            .putBoolean(KEY_SAME_FOR_BOTH, false)
+                            .putString(KEY_STYLE_OUT, cleanOut.toJson(true).toString())
+                            .putString(KEY_STYLE_IN, cleanIn.toJson(true).toString())
+                            .apply();
+                } catch (Throwable e) {
+                    FileLog.e("NexusBubbleConfig setStylePair failed", e);
+                }
+            }
+            configVersion++;
+        }
+        NexusBubbleRenderer.clearMissingAssets();
+    }
+
     @NonNull
     public static List<SavedPreset> getSavedPresets() {
         synchronized (LOCK) {
@@ -222,9 +254,9 @@ public final class NexusBubbleConfig {
     }
 
     public static boolean deleteUserPreset(@NonNull String presetId) {
+        boolean removed = false;
         synchronized (LOCK) {
             List<SavedPreset> current = getSavedPresets();
-            boolean removed = false;
             for (int i = current.size() - 1; i >= 0; i--) {
                 if (presetId.equals(current.get(i).id)) {
                     current.remove(i);
@@ -234,7 +266,79 @@ public final class NexusBubbleConfig {
             if (removed) {
                 persistSavedPresetsLocked(current);
             }
-            return removed;
+        }
+        if (removed) {
+            pruneUnusedAssetsAsync();
+        }
+        return removed;
+    }
+
+    /**
+     * Deletes orphaned asset files inside {@code bubblesDir} that are not referenced by the active
+     * outgoing/incoming styles or any saved preset and are older than {@code minAgeMs}.
+     */
+    public static int pruneUnusedAssets(@Nullable File bubblesDir, long minAgeMs) {
+        if (bubblesDir == null || !bubblesDir.isDirectory()) {
+            return 0;
+        }
+        Set<String> referenced = new HashSet<>();
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            addReferencedAssets(referenced, outStyle);
+            addReferencedAssets(referenced, inStyle);
+            List<SavedPreset> presets = getSavedPresets();
+            for (int i = 0; i < presets.size(); i++) {
+                addReferencedAssets(referenced, presets.get(i).style);
+            }
+        }
+        File[] files = bubblesDir.listFiles();
+        if (files == null || files.length == 0) {
+            return 0;
+        }
+        long now = System.currentTimeMillis();
+        int deleted = 0;
+        for (File file : files) {
+            if (file == null || !file.isFile()) {
+                continue;
+            }
+            if (referenced.contains(file.getName())) {
+                continue;
+            }
+            if (minAgeMs > 0 && now - file.lastModified() < minAgeMs) {
+                continue;
+            }
+            if (file.delete()) {
+                deleted++;
+            }
+        }
+        return deleted;
+    }
+
+    public static void pruneUnusedAssetsAsync() {
+        if (Utilities.globalQueue == null) {
+            return;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                pruneUnusedAssets(getBubblesDir(), 5000L);
+            } catch (Throwable e) {
+                FileLog.e("NexusBubbleConfig pruneUnusedAssetsAsync failed", e);
+            }
+        });
+    }
+
+    private static void addReferencedAssets(@NonNull Set<String> out, @Nullable NexusBubbleStyle style) {
+        if (style == null) {
+            return;
+        }
+        if (style.customStickerPath != null && !style.customStickerPath.isEmpty()) {
+            out.add(style.customStickerPath);
+        }
+        if (style.customFramePath != null && !style.customFramePath.isEmpty()) {
+            out.add(style.customFramePath);
+        }
+        if (style.customDoodlePath != null && !style.customDoodlePath.isEmpty()) {
+            out.add(style.customDoodlePath);
         }
     }
 

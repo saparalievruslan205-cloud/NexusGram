@@ -94,4 +94,7 @@
     <item name="tag_view_on_post_draw_root_state" type="id" />
     <item name="theme_bind" type="id" />
     <item name="theme_generation" type="id" />
+    <item name="nexus_font_tag" type="id" />
+    <item name="nexus_font_ignore_tag" type="id" />
+    <item name="nexus_font_style_tag" type="id" />
 </resources>

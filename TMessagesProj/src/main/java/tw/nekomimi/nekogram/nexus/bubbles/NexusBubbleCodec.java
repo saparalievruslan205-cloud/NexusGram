@@ -182,6 +182,18 @@ public final class NexusBubbleCodec {
         if (styleObj == null) {
             throw new CodecException("Missing style definition");
         }
+        if (styleObj.has("textColorMode") && !styleObj.isNull("textColorMode")) {
+            Object val = styleObj.opt("textColorMode");
+            if (!(val instanceof Number)) {
+                throw new CodecException("Invalid value for textColorMode");
+            }
+        }
+        if (styleObj.has("accentColorAuto") && !styleObj.isNull("accentColorAuto")) {
+            Object val = styleObj.opt("accentColorAuto");
+            if (!(val instanceof Boolean)) {
+                throw new CodecException("Invalid value for accentColorAuto");
+            }
+        }
         validateColorFields(styleObj);
 
         // Strictly disallow any local file paths from untrusted JSON
@@ -314,7 +326,7 @@ public final class NexusBubbleCodec {
 
     private static void validateColorFields(@NonNull JSONObject styleObj) throws CodecException {
         String[] colorKeys = new String[]{
-                "fillColor1", "fillColor2", "strokeColor", "glowColor", "accentStripeColor"
+                "fillColor1", "fillColor2", "strokeColor", "glowColor", "accentStripeColor", "accentColor"
         };
         for (String key : colorKeys) {
             if (styleObj.has(key) && !styleObj.isNull(key)) {
@@ -392,7 +404,8 @@ public final class NexusBubbleCodec {
 
     @NonNull
     private static String writeSafeLayerFile(@NonNull File dir, @NonNull String prefix, @NonNull byte[] data) throws CodecException {
-        String fileName = prefix + "_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().substring(0, 8) + ".png";
+        String ext = isWebp(data) ? ".webp" : ".png";
+        String fileName = prefix + "_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().substring(0, 8) + ext;
         File outFile = new File(dir, fileName);
         try (FileOutputStream fos = new FileOutputStream(outFile)) {
             fos.write(data);

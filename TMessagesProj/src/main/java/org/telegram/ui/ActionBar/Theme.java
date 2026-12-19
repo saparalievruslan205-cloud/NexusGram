@@ -7726,6 +7726,7 @@ public class Theme {
         dialogs_tagTextPaint.setTextSize(dp(10));
         dialogs_searchNamePaint.setTextSize(dp(16));
         dialogs_searchNameEncryptedPaint.setTextSize(dp(16));
+        applyNexusFonts();
     }
 
     public static void applyDialogsTheme() {
@@ -7870,6 +7871,7 @@ public class Theme {
             chat_msgTextCodePaint.setTextSize(dp(Math.max(Math.min(10, SharedConfig.fontSize - 1), SharedConfig.fontSize - 2)));
             chat_msgTextCode2Paint.setTextSize(dp(Math.max(Math.min(10, SharedConfig.fontSize - 2), SharedConfig.fontSize - 3)));
             chat_msgTextCode3Paint.setTextSize(dp(Math.max(Math.min(10, SharedConfig.fontSize - 2), SharedConfig.fontSize - 5)));
+            applyNexusFonts();
         }
     }
 
@@ -7979,6 +7981,86 @@ public class Theme {
             addChatPaint(key_paint_chatComposeBackground, chat_composeBackgroundPaint, key_chat_messagePanelBackground);
             addChatPaint(key_paint_chatTimeBackground, chat_timeBackgroundPaint, key_chat_mediaTimeBackground);
         }
+        applyNexusFonts();
+    }
+
+    public static void applyNexusFonts() {
+        final Typeface regular = tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.getRegularTypeface();
+        final Typeface bold = AndroidUtilities.bold();
+        final Typeface mono = tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.getMonospaceTypeface();
+        if (dialogs_countTextPaint != null) dialogs_countTextPaint.setTypeface(bold);
+        if (dialogs_countTextPaint2 != null) dialogs_countTextPaint2.setTypeface(bold);
+        if (dialogs_namePaint != null) {
+            for (TextPaint p : dialogs_namePaint) if (p != null) p.setTypeface(bold);
+        }
+        if (dialogs_nameEncryptedPaint != null) {
+            for (TextPaint p : dialogs_nameEncryptedPaint) if (p != null) p.setTypeface(bold);
+        }
+        if (dialogs_messagePaint != null) {
+            for (TextPaint p : dialogs_messagePaint) if (p != null) p.setTypeface(regular);
+        }
+        if (dialogs_messagePrintingPaint != null) {
+            for (TextPaint p : dialogs_messagePrintingPaint) if (p != null) p.setTypeface(regular);
+        }
+        if (dialogs_searchNamePaint != null) dialogs_searchNamePaint.setTypeface(bold);
+        if (dialogs_searchNameEncryptedPaint != null) dialogs_searchNameEncryptedPaint.setTypeface(bold);
+        if (dialogs_messageNamePaint != null) dialogs_messageNamePaint.setTypeface(bold);
+        if (dialogs_timePaint != null) dialogs_timePaint.setTypeface(regular);
+        if (dialogs_timePaintBold != null) dialogs_timePaintBold.setTypeface(bold);
+        if (dialogs_timePaintBoldAccent != null) dialogs_timePaintBoldAccent.setTypeface(bold);
+        if (dialogs_archiveTextPaint != null) dialogs_archiveTextPaint.setTypeface(bold);
+        if (dialogs_archiveTextPaintSmall != null) dialogs_archiveTextPaintSmall.setTypeface(bold);
+        if (dialogs_onlinePaint != null) dialogs_onlinePaint.setTypeface(regular);
+        if (dialogs_offlinePaint != null) dialogs_offlinePaint.setTypeface(regular);
+        if (dialogs_tagTextPaint != null) dialogs_tagTextPaint.setTypeface(bold);
+
+        if (chat_msgTextPaint != null) chat_msgTextPaint.setTypeface(regular);
+        if (chat_msgGameTextPaint != null) chat_msgGameTextPaint.setTypeface(regular);
+        if (chat_msgTextPaintEmoji != null) {
+            for (TextPaint p : chat_msgTextPaintEmoji) if (p != null) p.setTypeface(regular);
+        }
+        if (chat_msgTextPaintOneEmoji != null) chat_msgTextPaintOneEmoji.setTypeface(regular);
+        if (chat_msgTextPaintTwoEmoji != null) chat_msgTextPaintTwoEmoji.setTypeface(regular);
+        if (chat_msgTextPaintThreeEmoji != null) chat_msgTextPaintThreeEmoji.setTypeface(regular);
+        if (chat_msgBotButtonPaint != null) chat_msgBotButtonPaint.setTypeface(bold);
+        if (chat_namePaint != null) chat_namePaint.setTypeface(bold);
+        if (chat_replyNamePaint != null) chat_replyNamePaint.setTypeface(bold);
+        if (chat_replyTextPaint != null) chat_replyTextPaint.setTypeface(regular);
+        if (chat_quoteTextPaint != null) chat_quoteTextPaint.setTypeface(regular);
+        if (chat_explanationTextPaint != null) chat_explanationTextPaint.setTypeface(regular);
+        if (chat_titleLabelTextPaint != null) chat_titleLabelTextPaint.setTypeface(regular);
+        if (chat_topicTextPaint != null) chat_topicTextPaint.setTypeface(bold);
+        if (chat_forwardNamePaint != null) chat_forwardNamePaint.setTypeface(regular);
+        if (chat_adminPaint != null) chat_adminPaint.setTypeface(regular);
+        if (chat_timePaint != null) chat_timePaint.setTypeface(regular);
+        if (chat_msgTextCodePaint != null) chat_msgTextCodePaint.setTypeface(mono);
+        if (chat_msgTextCode2Paint != null) chat_msgTextCode2Paint.setTypeface(mono);
+        if (chat_msgTextCode3Paint != null) chat_msgTextCode3Paint.setTypeface(mono);
+        if (chat_ephemeralPaint != null) chat_ephemeralPaint.setTypeface(regular);
+        if (chat_infoPaint != null) chat_infoPaint.setTypeface(regular);
+        if (chat_infoBoldPaint != null) chat_infoBoldPaint.setTypeface(bold);
+        if (chat_stickerCommentCountPaint != null) chat_stickerCommentCountPaint.setTypeface(bold);
+        if (chat_docNamePaint != null) chat_docNamePaint.setTypeface(bold);
+        if (chat_locationTitlePaint != null) chat_locationTitlePaint.setTypeface(bold);
+        if (chat_locationAddressPaint != null) chat_locationAddressPaint.setTypeface(regular);
+        if (chat_audioTimePaint != null) chat_audioTimePaint.setTypeface(regular);
+        if (chat_livePaint != null) chat_livePaint.setTypeface(bold);
+        if (chat_audioTitlePaint != null) chat_audioTitlePaint.setTypeface(bold);
+        if (chat_audioPerformerPaint != null) chat_audioPerformerPaint.setTypeface(regular);
+        if (chat_botButtonPaint != null) chat_botButtonPaint.setTypeface(bold);
+        if (chat_contactNamePaint != null) chat_contactNamePaint.setTypeface(bold);
+        if (chat_contactPhonePaint != null) chat_contactPhonePaint.setTypeface(regular);
+        if (chat_durationPaint != null) chat_durationPaint.setTypeface(regular);
+        if (chat_gamePaint != null) chat_gamePaint.setTypeface(bold);
+        if (chat_shipmentPaint != null) chat_shipmentPaint.setTypeface(regular);
+        if (chat_commentTextPaint != null) chat_commentTextPaint.setTypeface(regular);
+        if (chat_instantViewPaint != null) chat_instantViewPaint.setTypeface(bold);
+        if (chat_actionTextPaint != null) chat_actionTextPaint.setTypeface(bold);
+        if (chat_actionTextPaint2 != null) chat_actionTextPaint2.setTypeface(regular);
+        if (chat_actionTextPaint3 != null) chat_actionTextPaint3.setTypeface(regular);
+        if (chat_unlockExtendedMediaTextPaint != null) chat_unlockExtendedMediaTextPaint.setTypeface(bold);
+        if (chat_contextResult_titleTextPaint != null) chat_contextResult_titleTextPaint.setTypeface(bold);
+        if (chat_contextResult_descriptionTextPaint != null) chat_contextResult_descriptionTextPaint.setTypeface(regular);
     }
 
     public static void createChatResources(Context context, boolean fontsOnly) {

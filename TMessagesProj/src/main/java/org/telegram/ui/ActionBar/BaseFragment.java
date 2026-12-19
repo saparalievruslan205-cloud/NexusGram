@@ -325,6 +325,10 @@ public abstract class BaseFragment {
         }
 
         onViewCreated(view);
+        if (tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.isCustomFontActive()) {
+            tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.applyToViewTree(view);
+            tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.applyToViewTree(actionBar);
+        }
         return view;
     }
 

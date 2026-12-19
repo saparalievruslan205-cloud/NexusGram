@@ -356,20 +356,43 @@ public final class NexusProfileBackdropRenderer {
         return sections;
     }
 
+    /**
+     * Renders a compact preset thumbnail bitmap once so carousel/grid cards never allocate shaders on draw.
+     */
+    @NonNull
+    public static Bitmap renderPresetThumbnail(
+            @NonNull NexusProfileConfig.BackdropMode preset,
+            int width,
+            int height) {
+        int safeW = Math.max(1, width);
+        int safeH = Math.max(1, height);
+        Bitmap out = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        drawPresetMesh(canvas, preset, safeW, safeH);
+        return out;
+    }
+
     private static void drawCenterCrop(@NonNull Canvas canvas, @NonNull Bitmap source, int dstW, int dstH) {
-        int srcW = source.getWidth();
-        int srcH = source.getHeight();
-        if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) {
+        if (source.isRecycled()) {
             return;
         }
-        float scale = Math.max((float) dstW / srcW, (float) dstH / srcH);
-        float dx = (dstW - srcW * scale) * 0.5f;
-        float dy = (dstH - srcH * scale) * 0.5f;
-        Matrix m = new Matrix();
-        m.setScale(scale, scale);
-        m.postTranslate(dx, dy);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
-        canvas.drawBitmap(source, m, p);
+        try {
+            int srcW = source.getWidth();
+            int srcH = source.getHeight();
+            if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) {
+                return;
+            }
+            float scale = Math.max((float) dstW / srcW, (float) dstH / srcH);
+            float dx = (dstW - srcW * scale) * 0.5f;
+            float dy = (dstH - srcH * scale) * 0.5f;
+            Matrix m = new Matrix();
+            m.setScale(scale, scale);
+            m.postTranslate(dx, dy);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+            canvas.drawBitmap(source, m, p);
+        } catch (Throwable ignored) {
+            // Guard against concurrent recycle on background threads
+        }
     }
 
     private static void applyDimOverlay(@NonNull Canvas canvas, int width, int height, int dimAlphaPercent) {

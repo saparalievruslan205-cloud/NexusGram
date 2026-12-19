@@ -2164,10 +2164,13 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 frameRadius = this.roundRadius;
                 frameAlpha = this.overrideAlpha;
             }
-            if (frameW > 0f && frameH > 0f && frameAlpha > 0.01f && useRoundRadius && frameRadius != null) {
+            if (frameW > 0f && frameH > 0f && frameAlpha > 0.01f && useRoundRadius && frameRadius != null && frameRadius.length >= 4) {
                 float minSide = Math.min(frameW, frameH);
                 float maxSide = Math.max(frameW, frameH);
-                if (frameRadius[0] >= minSide * 0.35f && (maxSide - minSide) <= maxSide * 0.15f) {
+                float minCorner = minSide * 0.35f;
+                if (frameRadius[0] >= minCorner && frameRadius[1] >= minCorner
+                        && frameRadius[2] >= minCorner && frameRadius[3] >= minCorner
+                        && (maxSide - minSide) <= maxSide * 0.15f) {
                     NexusAvatarFrameRenderer.draw(canvas, frameX, frameY, frameW, frameH, frameAlpha);
                 }
             }
@@ -2484,6 +2487,10 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     public void setSideClip(float value) {
         sideClip = value;
+    }
+
+    public float getSideClip() {
+        return sideClip;
     }
 
     public float getCenterX() {

@@ -16,6 +16,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.TranscribeButton;
+import tw.nekomimi.nekogram.nexus.bubbles.NexusBubbleStyle;
 
 class ChatMessageAudio {
 
@@ -52,7 +53,7 @@ class ChatMessageAudio {
         cell.setMessageObjectInternal(messageObject);
 
         cell.totalHeight = dp(70) + cell.namesOffset;
-        if (cell.drawPinnedTop) {
+        if (cell.drawPinnedTop && !cell.shouldUseNexusBubble()) {
             cell.namesOffset -= dp(1);
         }
         if (!cell.reactionsLayoutInBubble.isSmall) {
@@ -116,7 +117,7 @@ class ChatMessageAudio {
                 cell.totalHeight -= dp(6);
             }
         }
-        if (cell.drawPinnedTop) {
+        if (cell.drawPinnedTop && !cell.shouldUseNexusBubble()) {
             cell.namesOffset -= dp(1);
         }
         if (!cell.reactionsLayoutInBubble.isSmall) {
@@ -189,6 +190,12 @@ class ChatMessageAudio {
             Theme.chat_audioPerformerPaint.setColor(cell.getThemedColor(cell.isDrawSelectionBackground() ? Theme.key_chat_inAudioPerformerSelectedText : Theme.key_chat_inAudioPerformerText));
             Theme.chat_audioTimePaint.setColor(cell.getThemedColor(cell.isDrawSelectionBackground() ? Theme.key_chat_inAudioDurationSelectedText : Theme.key_chat_inAudioDurationText));
             cell.radialProgress.setProgressColor(cell.getThemedColor(cell.isDrawSelectionBackground() || cell.buttonPressed != 0 ? Theme.key_chat_inAudioSelectedProgress : Theme.key_chat_inAudioProgress));
+        }
+        NexusBubbleStyle.TextColors nc = cell.resolveNexusTextColors();
+        if (nc != null) {
+            Theme.chat_audioTitlePaint.setColor(nc.textColor);
+            Theme.chat_audioPerformerPaint.setColor(nc.timeColor);
+            Theme.chat_audioTimePaint.setColor(nc.timeColor);
         }
         float tx = 0;
         if (cell.transitionParams.animateBackgroundBoundsInner) {

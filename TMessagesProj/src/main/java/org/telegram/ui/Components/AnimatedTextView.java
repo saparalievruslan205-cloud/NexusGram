@@ -229,6 +229,9 @@ public class AnimatedTextView extends View {
             this.startFromEnd = startFromEnd;
             this.enforceByLetter = enforceByLetter;
             this.startEndDiff = startEndDiff;
+            if (tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.isCustomFontActive()) {
+                textPaint.setTypeface(tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.getRegularTypeface());
+            }
         }
 
         public void setAllowCancel(boolean allowCancel) {
@@ -1171,7 +1174,7 @@ public class AnimatedTextView extends View {
         }
 
         public void setTypeface(Typeface typeface) {
-            textPaint.setTypeface(typeface);
+            textPaint.setTypeface(tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.resolveTypeface(typeface));
         }
 
         public void setGravity(int gravity) {
@@ -1457,7 +1460,7 @@ public class AnimatedTextView extends View {
     }
 
     public void setTypeface(Typeface typeface) {
-        drawable.setTypeface(typeface);
+        drawable.textPaint.setTypeface(tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.resolveTypefaceForView(this, typeface));
     }
 
     public void setGravity(int gravity) {

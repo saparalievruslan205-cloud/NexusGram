@@ -45,6 +45,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -1276,7 +1277,45 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private boolean isBackdropDesignActive() {
-        return newDesign || isNexusCustomBackdropActive();
+        return newDesign;
+    }
+
+    private float getScreenBackdropProgress() {
+        return newDesign && backdrop.isReady() ? backdropProgress : 0f;
+    }
+
+    private int getNexusHeaderBackdropHeight() {
+        int base = getHeaderBarHeight() + getHeaderExtraHeight();
+        int fallback = Math.max(dp(260), base);
+        if (fragmentView != null && fragmentView.getHeight() > 0) {
+            return Math.min(fragmentView.getHeight(), fallback);
+        }
+        return fallback;
+    }
+
+    private int getProfileHeaderTitleColor() {
+        if (isNexusCustomBackdropActive()) {
+            return NexusProfileConfig.isEffectiveLightBackdrop()
+                    ? NexusPaletteExtractor.TEXT_DARK
+                    : Color.WHITE;
+        }
+        return peerColor != null ? Color.WHITE : getThemedColor(Theme.key_profile_title);
+    }
+
+    private int getProfileHeaderIconColor() {
+        if (isNexusCustomBackdropActive()) {
+            return NexusProfileConfig.isEffectiveLightBackdrop()
+                    ? NexusPaletteExtractor.TEXT_DARK
+                    : Color.WHITE;
+        }
+        return peerColor != null ? Color.WHITE : getThemedColor(Theme.key_actionBarDefaultIcon);
+    }
+
+    private int getNexusHeaderSubtitleColor(boolean online) {
+        if (NexusProfileConfig.isEffectiveLightBackdrop()) {
+            return online ? 0xD9101522 : 0xA6101522;
+        }
+        return online ? 0xE6FFFFFF : 0xB8FFFFFF;
     }
 
     private void updateNexusBackdrop(int width, int height) {
@@ -1294,9 +1333,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         lastNexusProfileConfigVersion = version;
 
         if (mode == NexusProfileConfig.BackdropMode.CUSTOM_IMAGE) {
+            final long imageVersion = NexusProfileConfig.getImageVersion();
             if (nexusCustomBackdropSource != null
                     && !nexusCustomBackdropSource.isRecycled()
-                    && nexusCustomBackdropSourceVersion == version) {
+                    && nexusCustomBackdropSourceVersion == imageVersion) {
                 backdrop.setCustomImage(
                         nexusCustomBackdropSource, width, height, blurRadius, dimAlpha,
                         glassStrength, accentColor, adaptive, effectiveLight, version, this::onBackdropChanged);
@@ -1307,18 +1347,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     AndroidUtilities.runOnUIThread(() -> {
                         nexusCustomBackdropLoading = false;
                         if (isFinished || fragmentView == null) {
-                            if (loaded != null && !loaded.isRecycled()) {
-                                loaded.recycle();
-                            }
+                            ProfileBackdrop.recycleSafelyAfterQueue(loaded);
                             return;
                         }
-                        if (nexusCustomBackdropSource != null && nexusCustomBackdropSource != loaded && !nexusCustomBackdropSource.isRecycled()) {
-                            nexusCustomBackdropSource.recycle();
+                        if (nexusCustomBackdropSource != null && nexusCustomBackdropSource != loaded) {
+                            ProfileBackdrop.recycleSafelyAfterQueue(nexusCustomBackdropSource);
                         }
                         nexusCustomBackdropSource = loaded;
-                        nexusCustomBackdropSourceVersion = version;
+                        nexusCustomBackdropSourceVersion = imageVersion;
                         if (loaded != null && isNexusCustomBackdropActive() && fragmentView != null) {
-                            updateNexusBackdrop(fragmentView.getWidth(), fragmentView.getHeight());
+                            updateNexusBackdrop(fragmentView.getWidth(), getNexusHeaderBackdropHeight());
                         }
                     });
                 });
@@ -1486,15 +1524,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
      * the rows and the pages (their theme bindings and their own drawing).
      */
     private void updateContentLight(boolean animated) {
-        boolean light;
-        if (isNexusCustomBackdropActive()) {
-            light = !NexusProfileConfig.isEffectiveLightBackdrop();
-        } else {
-            light = newDesign && topView != null && topView.hasColorById;
-            if (light) {
-                final int middle = ColorUtils.blendARGB(topView.color1, topView.color2, 0.5f);
-                light = AndroidUtilities.computePerceivedBrightness(middle) < 0.78f;
-            }
+        boolean light = newDesign && topView != null && topView.hasColorById;
+        if (light) {
+            final int middle = ColorUtils.blendARGB(topView.color1, topView.color2, 0.5f);
+            light = AndroidUtilities.computePerceivedBrightness(middle) < 0.78f;
         }
         if (contentLightTarget == light && (contentLightAnimator != null || contentLight == (light ? 1f : 0f))) {
             return;
@@ -1674,17 +1707,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         headerFadeColor.setColor(color);
-        for (GlassFadeBlurredDrawable drawable : new GlassFadeBlurredDrawable[]{headerBlurDrawable, headerFadeDrawable}) {
-            if (drawable != null) {
-                drawable.updateColors();
-                drawable.invalidateSelf();
-            }
+        if (headerBlurDrawable != null) {
+            headerBlurDrawable.updateColors();
+            headerBlurDrawable.invalidateSelf();
+        }
+        if (headerFadeDrawable != null) {
+            headerFadeDrawable.updateColors();
+            headerFadeDrawable.invalidateSelf();
         }
     }
 
     /** A card of a list over the screen's background: white, or the background through the colour matrix. */
     private void drawBackdropCard(Canvas canvas, View list, RectF rect, float topRadius, float bottomRadius, float alpha) {
-        final float colored = getBackdropProgress();
+        final float colored = getScreenBackdropProgress();
         if (colored < 1f) {
             RecyclerListView.drawBackgroundRect(canvas, rect, topRadius, bottomRadius, alpha * (1f - colored), resourcesProvider);
         }
@@ -1853,7 +1888,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
 
             if (isNexusCustomBackdropActive() && fragmentView != null) {
-                updateNexusBackdrop(fragmentView.getWidth(), fragmentView.getHeight());
+                updateNexusBackdrop(fragmentView.getWidth(), getNexusHeaderBackdropHeight());
             } else {
                 if (backdrop.isNexusCustomActive()) {
                     backdrop.clearNexusCustom();
@@ -1926,7 +1961,33 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         // the screen's background under the header too, the rows scroll under it
                         canvas.save();
                         canvas.clipRect(0, 0, getMeasuredWidth(), y1);
-                        backdrop.draw(canvas, progressToGradient);
+                        if (backdrop.isNexusCustomActive() && y1 > backdrop.getHeight()) {
+                            backdrop.drawCover(canvas, progressToGradient, getMeasuredWidth(), y1);
+                        } else {
+                            backdrop.draw(canvas, progressToGradient);
+                        }
+                        if (backdrop.isNexusCustomActive() && !newDesign && y1 > dp(24)) {
+                            final int fadeH = dp(24);
+                            final int themeGray = getThemedColor(Theme.key_windowBackgroundGray);
+                            if (bottomBlendGradient == null || bottomBlendColor != themeGray || bottomBlendHeight != fadeH) {
+                                bottomBlendColor = themeGray;
+                                bottomBlendHeight = fadeH;
+                                bottomBlendGradient = new LinearGradient(
+                                        0f, 0f, 0f, fadeH,
+                                        new int[]{
+                                                Theme.multAlpha(themeGray, 0f),
+                                                Theme.multAlpha(themeGray, 0.45f),
+                                                themeGray
+                                        },
+                                        new float[]{0f, 0.6f, 1f},
+                                        Shader.TileMode.CLAMP);
+                                bottomBlendPaint.setShader(bottomBlendGradient);
+                            }
+                            bottomBlendMatrix.setTranslate(0f, y1 - fadeH);
+                            bottomBlendGradient.setLocalMatrix(bottomBlendMatrix);
+                            bottomBlendPaint.setAlpha(Math.round(0xFF * Math.min(1f, progressToGradient)));
+                            canvas.drawRect(0f, y1 - fadeH, getMeasuredWidth(), y1, bottomBlendPaint);
+                        }
                         canvas.restore();
                     } else {
                         backgroundPaint.setAlpha((int) (0xFF * progressToGradient));
@@ -1969,7 +2030,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 // the pages reach up past their top by their overscan, the gap is only above it
                 final float mediaTop = listView.getY() + sharedMediaLayout.getY() - pagesOverscanTop;
                 if (mediaTop > y1) {
-                    final float colored = getBackdropProgress();
+                    final float colored = getScreenBackdropProgress();
                     if (colored < 1f) {
                         gapPaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
                         canvas.drawRect(0, y1, getMeasuredWidth(), Math.min(v, mediaTop), gapPaint);
@@ -1985,6 +2046,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         private final Paint gapPaint = new Paint();
+        private final Paint bottomBlendPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Matrix bottomBlendMatrix = new Matrix();
+        @Nullable
+        private LinearGradient bottomBlendGradient;
+        private int bottomBlendColor, bottomBlendHeight;
         private final RectF previousMenuRect = new RectF();
 
         /** Drawn into the glass capture: without the pattern of the gift, it barely shows through the blur. */
@@ -2941,9 +3007,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         getNotificationCenter().removeObserver(this, NotificationCenter.updatedChatRanks);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
         backdrop.release();
-        if (nexusCustomBackdropSource != null && !nexusCustomBackdropSource.isRecycled()) {
-            nexusCustomBackdropSource.recycle();
-        }
+        ProfileBackdrop.recycleSafelyAfterQueue(nexusCustomBackdropSource);
         nexusCustomBackdropSource = null;
         if (avatarsViewPager != null) {
             avatarsViewPager.onDestroy();
@@ -3035,7 +3099,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         actionBar.setForceSkipTouches(true);
         actionBar.setBackgroundColor(Color.TRANSPARENT);
         actionBar.setItemsBackgroundColor(peerColor != null ? 0x20ffffff : getThemedColor(Theme.key_avatar_actionBarSelectorBlue), false);
-        actionBar.setItemsColor(getThemedColor(Theme.key_actionBarDefaultIcon), false);
+        actionBar.setItemsColor(getProfileHeaderIconColor(), false);
         actionBar.setItemsColor(getThemedColor(Theme.key_actionBarDefaultIcon), true);
         actionBar.setCastShadows(false);
         actionBar.setAddToContainer(false);
@@ -3613,7 +3677,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     return;
                 }
                 // backdropProgress is the transition's progress times the colours'
-                final float colored = backdrop.isReady() ? backdropProgress : 0f;
+                final float colored = getScreenBackdropProgress();
                 if (colored < 1f) {
                     // the gray under the colours: its share of the screen is transition × (1 − colours)
                     final float grayAlpha = Utilities.clamp01((transition - colored) / (1f - colored));
@@ -5770,14 +5834,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             listView.setPadding(0, getHeaderExtraHeight(), 0, 0);
         }
 
+        animatedStatusView = new AnimatedStatusView(context, 20, 60);
+        animatedStatusView.setPivotX(dp(30));
+        animatedStatusView.setPivotY(dp(30));
+
         topView = new TopView(context);
         topView.setBackgroundColorId(peerColor, false);
         topView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         frameLayout.addView(topView);
-
-        animatedStatusView = new AnimatedStatusView(context, 20, 60);
-        animatedStatusView.setPivotX(dp(30));
-        animatedStatusView.setPivotY(dp(30));
 
         avatarContainer = new FrameLayout(context) {
             @Override
@@ -6113,7 +6177,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         };
-        nameTextView.setTextColor(getThemedColor(Theme.key_profile_title));
+        nameTextView.setTextColor(getProfileHeaderTitleColor());
         nameTextView.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(4));
         nameTextView.setTextSizePx(dp(17.5f));
         nameTextView.setGravity(Gravity.LEFT);
@@ -6540,7 +6604,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         // only the images of the header: its texts (the name, the status) and buttons are over the glass, not under it
         iBlur3Capture = (c, p) -> {
             final ViewGroup root = (ViewGroup) fragmentView;
-            final float colored = getBackdropProgress();
+            final float colored = getScreenBackdropProgress();
             if (colored > 0f) {
                 // the profile's colours on the whole screen, as it draws them behind the list
                 backdrop.draw(c, colored);
@@ -6716,36 +6780,24 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         public int getShadowColor() {
-            return Theme.multAlpha(base().getShadowColor(), 1f - getBackdropProgress());
+            return Theme.multAlpha(base().getShadowColor(), 1f - getScreenBackdropProgress());
         }
 
         @Override
         public int getBackgroundColor() {
-            return Theme.multAlpha(base().getBackgroundColor(), 1f - getBackdropProgress());
+            return Theme.multAlpha(base().getBackgroundColor(), 1f - getScreenBackdropProgress());
         }
 
         @Override
         public int getStrokeColorTop() {
-            final int coloredTop = isNexusCustomBackdropActive()
-                    ? NexusPaletteExtractor.computeGlassRimTopColor(
-                            NexusProfileConfig.getAccentColor(),
-                            NexusProfileConfig.isEffectiveLightBackdrop(),
-                            NexusProfileConfig.getLiquidGlassStrength(),
-                            NexusProfileConfig.isAdaptiveButtonsEnabled())
-                    : 0x20FFFFFF;
-            return ColorUtils.blendARGB(base().getStrokeColorTop(), coloredTop, getBackdropProgress());
+            final int coloredTop = 0x20FFFFFF;
+            return ColorUtils.blendARGB(base().getStrokeColorTop(), coloredTop, getScreenBackdropProgress());
         }
 
         @Override
         public int getStrokeColorBottom() {
-            final int coloredBottom = isNexusCustomBackdropActive()
-                    ? NexusPaletteExtractor.computeGlassRimBottomColor(
-                            NexusProfileConfig.getAccentColor(),
-                            NexusProfileConfig.isEffectiveLightBackdrop(),
-                            NexusProfileConfig.getLiquidGlassStrength(),
-                            NexusProfileConfig.isAdaptiveButtonsEnabled())
-                    : 0x14FFFFFF;
-            return ColorUtils.blendARGB(base().getStrokeColorBottom(), coloredBottom, getBackdropProgress());
+            final int coloredBottom = 0x14FFFFFF;
+            return ColorUtils.blendARGB(base().getStrokeColorBottom(), coloredBottom, getScreenBackdropProgress());
         }
 
         @Override
@@ -6780,7 +6832,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     /** 0 over the profile's own header (colored, the photo), 1 where the header is the glass of the simple screens. */
     /** The header's buttons stay of the cards' colour over the profile's colours, the simple glass is over the grey only. */
     private float getHeaderButtonsSimpleFactor() {
-        return getHeaderSimpleFactor() * (1f - getBackdropProgress());
+        return getHeaderSimpleFactor() * (1f - getScreenBackdropProgress());
     }
 
     private float getHeaderSimpleFactor() {
@@ -7295,8 +7347,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             showStatusButton.setBackgroundColor(ColorUtils.blendARGB(Theme.multAlpha(Theme.adaptHSV(actionBarBackgroundColor, +0.18f, -0.1f), 0.5f), 0x23ffffff, currentExpandAnimatorValue));
         }
 
-        nameTextView.setTextColor(peerColor != null ? Color.WHITE : ColorUtils.blendARGB(getThemedColor(Theme.key_profile_title), Color.WHITE, currentExpandAnimatorValue));
-        actionBar.setItemsColor(peerColor != null ? Color.WHITE : ColorUtils.blendARGB(getThemedColor(Theme.key_actionBarDefaultIcon), Color.WHITE, value), false);
+        nameTextView.setTextColor(ColorUtils.blendARGB(getProfileHeaderTitleColor(), Color.WHITE, currentExpandAnimatorValue));
+        actionBar.setItemsColor(ColorUtils.blendARGB(getProfileHeaderIconColor(), Color.WHITE, value), false);
         actionBar.setMenuOffsetSuppressed(true);
 
         avatarImage.setForegroundAlpha(value);
@@ -8683,7 +8735,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
             topView.invalidate();
 
-            int color1 = peerColor != null ? Color.WHITE : getThemedColor(Theme.key_profile_title);
+            int color1 = getProfileHeaderTitleColor();
             int color2 = getThemedColor(Theme.key_player_actionBarTitle);
             int c = AndroidUtilities.getOffsetColor(color1, color2, value, 1.0f);
             nameTextView.setTextColor(c);
@@ -8695,7 +8747,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 scamDrawable.setColor(AndroidUtilities.getOffsetColor(color1, color2, value, 1.0f));
             }
 
-            color1 = peerColor != null ? Color.WHITE : getThemedColor(Theme.key_actionBarDefaultIcon);
+            color1 = getProfileHeaderIconColor();
             color2 = getThemedColor(Theme.key_actionBarActionModeDefaultIcon);
             actionBar.setItemsColor(AndroidUtilities.getOffsetColor(color1, color2, value, 1.0f), false);
 
@@ -8885,7 +8937,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         final BaseFragmentSimpleGlass glass = getBaseSimpleGlass();
         buttonsGlass = new ProfileButtonsGlass(glassEngine, glass);
         final boolean backdropDesign = isBackdropDesignActive();
-        if (backdropDesign) {
+        if (backdropDesign || isNexusCustomBackdropActive()) {
             // the buttons over the colours are of the cards' colour: the same bitmap
             buttonsGlass.setColoredSource(backdrop.getSectionsSource());
         }
@@ -8980,6 +9032,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     drawBackdropCard(canvas, list, rect, topRadius, bottomRadius, alpha);
                 }
             });
+        } else {
+            sharedMediaLayout.setPagesBackground(null);
         }
         sharedMediaLayout.setPagesInsets(tabsTop,
             pagesOverscanTop,
@@ -9842,7 +9896,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 avatarImage.setBlurRadiusProgressForExpand(avatarAnimationProgress, avatarScale, true);
 
                 overlaysView.setAlphaValue(avatarAnimationProgress, false);
-                actionBar.setItemsColor(ColorUtils.blendARGB(peerColor != null ? Color.WHITE : getThemedColor(Theme.key_actionBarDefaultIcon), Color.WHITE, avatarAnimationProgress), false);
+                actionBar.setItemsColor(ColorUtils.blendARGB(getProfileHeaderIconColor(), Color.WHITE, avatarAnimationProgress), false);
 
                 if (scamDrawable != null) {
                     scamDrawable.setColor(ColorUtils.blendARGB(getThemedColor(Theme.key_avatar_subtitleInProfileBlue), Color.argb(179, 255, 255, 255), avatarAnimationProgress));
@@ -10775,17 +10829,30 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 lastNexusProfileConfigVersion = nexusVersion;
                 final boolean backdropDesign = isBackdropDesignActive();
                 if (buttonsGlass != null) {
-                    buttonsGlass.setColoredSource(backdropDesign ? backdrop.getSectionsSource() : null);
+                    buttonsGlass.setColoredSource(backdropDesign || isNexusCustomBackdropActive() ? backdrop.getSectionsSource() : null);
+                    if (backdropDesign && sharedMediaLayout != null) {
+                        sharedMediaLayout.setTabsGlass(buttonsGlass.tabsFactory, tabsGlassColors);
+                    }
                 }
-                if (topView != null) {
-                    topView.setBackgroundColorId(peerColor, false);
+                if (headerFadeDrawable != null) {
+                    headerFadeDrawable.setOverlayColorSource(backdropDesign ? headerFadeColor : null);
                 }
+                if (headerBlurDrawable != null) {
+                    headerBlurDrawable.setOverlayColorSource(backdropDesign ? headerFadeColor : null);
+                }
+                updatedPeerColor();
                 if (isNexusCustomBackdropActive() && fragmentView != null) {
-                    updateNexusBackdrop(fragmentView.getWidth(), fragmentView.getHeight());
+                    updateNexusBackdrop(fragmentView.getWidth(), getNexusHeaderBackdropHeight());
                 } else if (backdrop.isNexusCustomActive()) {
                     backdrop.clearNexusCustom();
                     onBackdropChanged();
                 }
+                if (lastLightStatusBar != isLightStatusBar()) {
+                    lastLightStatusBar = !lastLightStatusBar;
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needCheckSystemBarColors, true);
+                }
+                applyPagesInsets();
+                updateHeaderFadeColor();
                 updateHeaderButtonsColors();
             }
         }
@@ -12564,11 +12631,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (botVerificationDrawable != null) {
             botVerificationDrawable.setColor(ColorUtils.blendARGB(ColorUtils.blendARGB(fromColor, 0x99ffffff, progress), getThemedColor(Theme.key_player_actionBarTitle), mediaHeaderAnimationProgress));
         }
-        animatedStatusView.setColor(color);
+        if (animatedStatusView != null) {
+            animatedStatusView.setColor(color);
+        }
         lastEmojiStatusProgress = progress;
     }
 
     private void updateEmojiStatusEffectPosition() {
+        if (animatedStatusView == null || nameTextView == null) {
+            return;
+        }
         animatedStatusView.setScaleX(nameTextView.getScaleX());
         animatedStatusView.setScaleY(nameTextView.getScaleY());
         animatedStatusView.translate(
@@ -12717,8 +12789,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 } else {
                     avatarImage.setImage(videoLocation, ImageLoader.AUTOPLAY_FILTER, imageLocation, "100_100", thumbLocation, "50_50", avatarDrawable, user);
                 }
-                avatarImage.getImageReceiver().setSelfAvatar(user.id != 0 && user.id == getUserConfig().getClientUserId());
             }
+            avatarImage.getImageReceiver().setSelfAvatar(user.id != 0 && user.id == getUserConfig().getClientUserId());
 
             if (thumbLocation != null && setAvatarRow != -1 || thumbLocation == null && setAvatarRow == -1) {
                 updateListAnimated(false);
@@ -13224,7 +13296,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             showStatusButton.setBackgroundColor(ColorUtils.blendARGB(Theme.multAlpha(Theme.adaptHSV(actionBarBackgroundColor, +0.18f, -0.1f), 0.5f), 0x23ffffff, currentExpandAnimatorValue));
         }
         if (actionBar != null) {
-            actionBar.setItemsColor(ColorUtils.blendARGB(peerColor != null ? Color.WHITE : getThemedColor(Theme.key_actionBarDefaultIcon), getThemedColor(Theme.key_actionBarActionModeDefaultIcon), mediaHeaderAnimationProgress), false);
+            actionBar.setItemsColor(ColorUtils.blendARGB(getProfileHeaderIconColor(), getThemedColor(Theme.key_actionBarActionModeDefaultIcon), mediaHeaderAnimationProgress), false);
             actionBar.setItemsBackgroundColor(ColorUtils.blendARGB(peerColor != null ? Theme.ACTION_BAR_WHITE_SELECTOR_COLOR : peerColor != null ? 0x20ffffff : getThemedColor(Theme.key_avatar_actionBarSelectorBlue), getThemedColor(Theme.key_actionBarActionModeDefaultSelector), mediaHeaderAnimationProgress), false);
         }
         if (verifiedDrawable != null) {
@@ -13238,7 +13310,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             verifiedCheckDrawable.setColorFilter(AndroidUtilities.getOffsetColor(color1, color2, mediaHeaderAnimationProgress, 1.0f), PorterDuff.Mode.MULTIPLY);
         }
         if (nameTextView != null) {
-            nameTextView.setTextColor(ColorUtils.blendARGB(ColorUtils.blendARGB(peerColor != null ? Color.WHITE : getThemedColor(Theme.key_profile_title), getThemedColor(Theme.key_player_actionBarTitle), mediaHeaderAnimationProgress), Color.WHITE, currentExpandAnimatorValue));
+            nameTextView.setTextColor(ColorUtils.blendARGB(ColorUtils.blendARGB(getProfileHeaderTitleColor(), getThemedColor(Theme.key_player_actionBarTitle), mediaHeaderAnimationProgress), Color.WHITE, currentExpandAnimatorValue));
         }
         if (autoDeletePopupWrapper != null && autoDeletePopupWrapper.textView != null) {
             autoDeletePopupWrapper.textView.invalidate();
@@ -13299,6 +13371,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private int applyPeerColor(int color, boolean actionBar, Boolean online) {
+        if (actionBar && isNexusCustomBackdropActive()) {
+            return getNexusHeaderSubtitleColor(Boolean.TRUE.equals(online));
+        }
         if (!actionBar && isSettings()) return color;
         if (peerColor != null) {
             if (!actionBar) {
@@ -17123,11 +17198,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         if (actionBar != null && actionBar.isActionModeShowed()) {
             color = getThemedColor(Theme.key_actionBarActionModeDefault);
-        } else if (contentLightTarget && getBackdropProgress() > 0.5f) {
-            // the status bar over the profile's colours is white, as the texts over them
-            return false;
         } else if (mediaHeaderVisible || headerBlurFactor > 0.5f) {
             color = getThemedColor(Theme.key_windowBackgroundWhite);
+        } else if (isNexusCustomBackdropActive() && getBackdropProgress() > 0.5f) {
+            return NexusProfileConfig.isEffectiveLightBackdrop();
+        } else if (contentLightTarget && getScreenBackdropProgress() > 0.5f) {
+            // the status bar over the profile's colours is white, as the texts over them
+            return false;
         } else if (peerColor != null) {
             color = peerColor.getBgColor2(Theme.isCurrentThemeDark());
         } else {
@@ -18387,8 +18464,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         ACTIONBAR_HEADER_PROGRESS.set(actionBar, mediaHeaderAnimationProgress);
         if (mediaHeaderAnimationProgress <= 0 && currentExpandAnimatorValue > 0) {
-            nameTextView.setTextColor(peerColor != null ? Color.WHITE : ColorUtils.blendARGB(getThemedColor(Theme.key_profile_title), Color.WHITE, currentExpandAnimatorValue));
-            actionBar.setItemsColor(peerColor != null ? Color.WHITE : ColorUtils.blendARGB(getThemedColor(Theme.key_actionBarDefaultIcon), Color.WHITE, currentExpandAnimatorValue), false);
+            nameTextView.setTextColor(ColorUtils.blendARGB(getProfileHeaderTitleColor(), Color.WHITE, currentExpandAnimatorValue));
+            actionBar.setItemsColor(ColorUtils.blendARGB(getProfileHeaderIconColor(), Color.WHITE, currentExpandAnimatorValue), false);
         }
     }
 
@@ -18409,10 +18486,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             scamDrawable.setColor(getThemedColor(Theme.key_avatar_subtitleInProfileBlue));
                         }
                         if (nameTextView != null) {
-                            nameTextView.setTextColor(getThemedColor(Theme.key_profile_title));
+                            nameTextView.setTextColor(getProfileHeaderTitleColor());
                         }
                         if (actionBar != null) {
-                            actionBar.setItemsColor(peerColor != null ? Color.WHITE : getThemedColor(Theme.key_actionBarDefaultIcon), false);
+                            actionBar.setItemsColor(getProfileHeaderIconColor(), false);
                             actionBar.setItemsBackgroundColor(peerColor != null ? 0x20ffffff : getThemedColor(Theme.key_avatar_actionBarSelectorBlue), false);
                         }
         //                if (sharedMediaLayout != null) {

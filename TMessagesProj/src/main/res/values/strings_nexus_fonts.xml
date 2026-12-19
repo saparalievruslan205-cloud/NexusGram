@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexusFontStudioTitle">App Font</string>
+    <string name="NexusFontTabClassic">Classic</string>
+    <string name="NexusFontTabImported">Imported</string>
+    <string name="NexusFontImportButton">Import .ttf / .otf / .zip</string>
+    <string name="NexusFontImportHint">Download any font (.ttf, .otf, .ttc, or a .zip pack from Google Fonts) and select it here. Weights are detected automatically.</string>
+    <string name="NexusFontApplyMonospace">Apply to Code &amp; Monospace</string>
+    <string name="NexusFontApplyMonospaceInfo">Also replaces monospace font inside code blocks and preformatted text.</string>
+    <string name="NexusFontNoImportedTitle">No imported fonts yet</string>
+    <string name="NexusFontNoImportedDesc">Tap the button above to import any downloaded font file or ZIP archive.</string>
+    <string name="NexusFontSampleText">The quick brown fox · АаБб 12345</string>
+    <string name="NexusFontPreviewSender">Nexus Pro</string>
+    <string name="NexusFontPreviewMsg1">Looks crisp across every chat and menu!</string>
+    <string name="NexusFontPreviewMsg2">Italic, bold and 0123456789 digits ready.</string>
+    <string name="NexusFontPreviewUiRow">Chats · Contacts · Settings · 12:45</string>
+    <string name="NexusFontActiveBadge">Active</string>
+    <string name="NexusFontRename">Rename</string>
+    <string name="NexusFontRenameHint">Font name</string>
+    <string name="NexusFontDelete">Delete</string>
+    <string name="NexusFontDeleteConfirmTitle">Delete font?</string>
+    <string name="NexusFontDeleteConfirmMsg">Remove \"%s\" from imported fonts?</string>
+    <string name="NexusFontResetConfirmTitle">Reset app font?</string>
+    <string name="NexusFontResetConfirmMsg">Switch back to the system default font?</string>
+    <string name="NexusFontResetDone">Font reset to system default</string>
+    <string name="NexusFontAppliedToast">Font applied: %s</string>
+    <string name="NexusFontImportedToast">Imported: %s</string>
+    <string name="NexusFontImportedMultipleToast">Imported %d fonts</string>
+    <string name="NexusFontImportError">Could not import font file</string>
+    <string name="NexusFontSystemName">System Default</string>
+    <string name="NexusFontRobotoName">Roboto</string>
+    <string name="NexusFontRobotoLightName">Roboto Light</string>
+    <string name="NexusFontRobotoCondensedName">Roboto Condensed</string>
+    <string name="NexusFontSerifName">Serif</string>
+    <string name="NexusFontMerriweatherName">Merriweather</string>
+    <string name="NexusFontMonospaceName">Monospace</string>
+    <string name="NexusFontRobotoMonoName">Roboto Mono</string>
+    <string name="NexusFontCasualName">Casual</string>
+    <string name="NexusFontCursiveName">Cursive</string>
+    <string name="NexusFontSmallCapsName">Small Caps</string>
+    <string name="NexusFontWeightRegular">Regular</string>
+    <string name="NexusFontWeightBold">Bold</string>
+    <string name="NexusFontWeightItalic">Italic</string>
+    <string name="NexusFontWeightBoldItalic">Bold Italic</string>
+</resources>

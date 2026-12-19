@@ -5,12 +5,17 @@
     <string name="NexusAvatarFrameEnable">Включить рамку аватарки</string>
     <string name="NexusAvatarFrameEnableDesc">Показывать вашу рамку на аватарке в чатах, профиле и меню</string>
 
-    <string name="NexusAvatarFramePreviewLarge">В профиле</string>
-    <string name="NexusAvatarFramePreviewSmall">42dp в списке чатов</string>
+    <string name="NexusAvatarFramePreviewLarge">Профиль</string>
+    <string name="NexusAvatarFramePreviewSmall">Чат</string>
+    <string name="NexusAvatarFramePreviewMini">Мини</string>
+
+    <string name="NexusAvatarFrameTabPresets">Пресеты</string>
+    <string name="NexusAvatarFrameTabEditor">Редактор</string>
 
     <string name="NexusAvatarFrameSectionPresets">Художественные рамки</string>
     <string name="NexusAvatarFrameSectionSaved">Сохранённые пресеты</string>
     <string name="NexusAvatarFrameSectionColors">Цвета и кольцо</string>
+    <string name="NexusAvatarFrameSectionLayers">Свои слои</string>
     <string name="NexusAvatarFrameSectionImage">Своя PNG / WebP рамка</string>
     <string name="NexusAvatarFrameSectionDoodle">Рисунок пальцем</string>
     <string name="NexusAvatarFrameSectionShare">Импорт и экспорт</string>
@@ -19,7 +24,7 @@
     <string name="NexusAvatarFramePresetNeon">Неон</string>
     <string name="NexusAvatarFramePresetFrost">Мороз</string>
     <string name="NexusAvatarFramePresetCat">Ушки</string>
-    <string name="NexusAvatarFramePresetCapybara">Капибара</string>
+    <string name="NexusAvatarFramePresetCapybara">Корона</string>
     <string name="NexusAvatarFramePresetSakura">Сакура</string>
     <string name="NexusAvatarFramePresetCyber">Орбита</string>
     <string name="NexusAvatarFramePresetGlass">Стекло</string>
@@ -68,4 +73,9 @@
 
     <string name="NexusAvatarFrameHexColorTitle">Свой HEX-цвет</string>
     <string name="NexusAvatarFrameHexColorHint">#RRGGBB</string>
+    <string name="NexusAvatarFrameCustomColor">Свой цвет</string>
+    <string name="NexusAvatarFrameResetTitle">Сбросить рамку аватарки?</string>
+    <string name="NexusAvatarFrameResetMsg">Выключить рамку и вернуть стандартные настройки?</string>
+    <string name="NexusAvatarFrameResetDone">Рамка аватарки сброшена</string>
+    <string name="NexusAvatarFrameNoSaved">Сохранённых пресетов пока нет</string>
 </resources>

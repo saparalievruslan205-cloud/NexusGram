@@ -3,6 +3,8 @@ package tw.nekomimi.nekogram.nexus.bubbles;
 import android.app.Application;
 import android.util.Base64;
 
+import androidx.core.graphics.ColorUtils;
+
 import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
@@ -80,12 +82,12 @@ public class NexusBubbleCodecTest {
         NexusBubbleConfig.setEnabled(true);
         assertNotNull(NexusBubbleConfig.getActiveStyle(true));
         assertNotNull(NexusBubbleConfig.getActiveStyle(false));
-        assertEquals(NexusBubbleStyle.ORNAMENT_CAPYBARA, NexusBubbleConfig.getActiveStyle(true).ornamentType);
+        assertEquals(NexusBubbleStyle.TAIL_BEAR_EARS, NexusBubbleConfig.getActiveStyle(true).tailMode);
         assertEquals(NexusBubbleStyle.ORNAMENT_CYBER_HUD, NexusBubbleConfig.getActiveStyle(false).ornamentType);
 
         // Same for both uses outgoing style for both directions
         NexusBubbleConfig.setSameForBoth(true);
-        assertEquals(NexusBubbleStyle.ORNAMENT_CAPYBARA, NexusBubbleConfig.getActiveStyle(false).ornamentType);
+        assertEquals(NexusBubbleStyle.TAIL_BEAR_EARS, NexusBubbleConfig.getActiveStyle(false).tailMode);
 
         // User saved presets CRUD
         NexusBubbleConfig.SavedPreset saved = NexusBubbleConfig.saveUserPreset("My Capy", capy);
@@ -100,7 +102,9 @@ public class NexusBubbleCodecTest {
     public void styleClampsOutOfRangeValues() {
         NexusBubbleStyle s = new NexusBubbleStyle();
         s.cornerRadiusDp = 999;
+        s.tailMode = 99;
         s.opacityPercent = 3;
+        s.textColorMode = 99;
         s.strokeWidthDp = 25f;
         s.stickerSizeDp = 200;
         s.stickerOffsetXDp = -100;
@@ -110,7 +114,9 @@ public class NexusBubbleCodecTest {
         s.clamp();
 
         assertEquals(NexusBubbleStyle.MAX_CORNER_RADIUS_DP, s.cornerRadiusDp);
+        assertEquals(NexusBubbleStyle.TAIL_PIXEL, s.tailMode);
         assertEquals(NexusBubbleStyle.MIN_OPACITY_PERCENT, s.opacityPercent);
+        assertEquals(NexusBubbleStyle.TEXT_COLOR_DARK, s.textColorMode);
         assertEquals(NexusBubbleStyle.MAX_STROKE_WIDTH_DP, s.strokeWidthDp, 0.001f);
         assertEquals(NexusBubbleStyle.MAX_STICKER_SIZE_DP, s.stickerSizeDp);
         assertEquals(NexusBubbleStyle.MIN_STICKER_OFFSET_DP, s.stickerOffsetXDp);
@@ -157,7 +163,8 @@ public class NexusBubbleCodecTest {
 
         NexusBubbleCodec.ImportedPreset imported = NexusBubbleCodec.importPreset(exported, importDir);
         assertEquals("Sakura Pro", imported.name);
-        assertEquals(NexusBubbleStyle.ORNAMENT_SAKURA, imported.style.ornamentType);
+        assertEquals(NexusBubbleStyle.TAIL_CLOUD, imported.style.tailMode);
+        assertEquals(NexusBubbleStyle.ORNAMENT_SPARKLES, imported.style.ornamentType);
         assertEquals(NexusBubbleStyle.ANCHOR_TOP_LEFT, imported.style.stickerAnchor);
         assertEquals(42, imported.style.stickerSizeDp);
         assertEquals(30, imported.style.frameInsetPercent);
@@ -252,6 +259,205 @@ public class NexusBubbleCodecTest {
         } catch (NexusBubbleCodec.CodecException expected) {
             assertTrue(expected.getMessage().contains("valid"));
         }
+    }
+
+    @Test
+    public void tiktokPresetsAndStylePairWorkAndHaveReadableContrast() throws Exception {
+        NexusBubbleStyle out = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_TIKTOK_BLUE, true);
+        NexusBubbleStyle in = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_TIKTOK_BLUE, false);
+        assertEquals(NexusBubbleStyle.TAIL_NONE, out.tailMode);
+        assertEquals(NexusBubbleStyle.TAIL_NONE, in.tailMode);
+        assertEquals(NexusBubbleStyle.ORNAMENT_NONE, out.ornamentType);
+
+        NexusBubbleConfig.setSameForBoth(true);
+        NexusBubbleConfig.setEnabled(true);
+        NexusBubbleConfig.setStylePair(out, in);
+        assertFalse(NexusBubbleConfig.isSameForBoth());
+        assertEquals(NexusBubbleStyle.PRESET_TIKTOK_BLUE, NexusBubbleConfig.getActiveStyle(true).presetId);
+        assertEquals(NexusBubbleStyle.PRESET_TIKTOK_BLUE, NexusBubbleConfig.getActiveStyle(false).presetId);
+        assertEquals(NexusBubbleStyle.FILL_GRADIENT, NexusBubbleConfig.getActiveStyle(true).fillType);
+        assertEquals(NexusBubbleStyle.FILL_SOLID, NexusBubbleConfig.getActiveStyle(false).fillType);
+
+        // Verify new TikTok presets exist and are distinct from default
+        String[] newPresets = new String[]{
+                NexusBubbleStyle.PRESET_TIKTOK_BLUE,
+                NexusBubbleStyle.PRESET_TIKTOK_PULSE,
+                NexusBubbleStyle.PRESET_SUNSET,
+                NexusBubbleStyle.PRESET_MINT
+        };
+        for (String id : newPresets) {
+            NexusBubbleStyle pOut = NexusBubbleStyle.createPreset(id, true);
+            NexusBubbleStyle pIn = NexusBubbleStyle.createPreset(id, false);
+            assertTrue(id + " out customized", pOut.isCustomized());
+            assertTrue(id + " in customized", pIn.isCustomized());
+        }
+
+        // Default preset keeps stock theme text colors
+        assertNull(NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_DEFAULT, true).resolveTextColors(0xFF2B5278, true));
+
+        // Verify all 12 built-in presets exist and have readable contrast >= 3.0
+        assertEquals(12, NexusBubbleStyle.BUILT_IN_PRESETS.length);
+        for (String presetId : NexusBubbleStyle.BUILT_IN_PRESETS) {
+            if (NexusBubbleStyle.PRESET_DEFAULT.equals(presetId)) {
+                continue;
+            }
+            for (boolean isOut : new boolean[]{false, true}) {
+                NexusBubbleStyle style = NexusBubbleStyle.createPreset(presetId, isOut);
+                NexusBubbleStyle.TextColors tc = style.resolveTextColors(0xFF1F2937, true);
+                assertNotNull("Expected auto text color for " + presetId + " out=" + isOut, tc);
+                int bg = style.fillType == NexusBubbleStyle.FILL_SOLID
+                        ? (style.fillColor1 | 0xFF000000)
+                        : ColorUtils.blendARGB(style.fillColor1 | 0xFF000000, style.fillColor2 | 0xFF000000, 0.5f);
+                if (style.fillType == NexusBubbleStyle.FILL_TRANSPARENT_GLASS) {
+                    bg = ColorUtils.blendARGB(0xFF121826, bg, style.opacityPercent / 100f);
+                } else if (style.opacityPercent < 100) {
+                    bg = ColorUtils.blendARGB(0xFF1F2937, bg, style.opacityPercent / 100f);
+                }
+                double contrast = ColorUtils.calculateContrast(tc.textColor | 0xFF000000, bg);
+                assertTrue("Low contrast " + contrast + " for " + presetId + " out=" + isOut, contrast >= 3.0);
+            }
+        }
+
+        // textColorMode JSON round-trip & missing field fallback
+        NexusBubbleStyle custom = new NexusBubbleStyle();
+        custom.textColorMode = NexusBubbleStyle.TEXT_COLOR_DARK;
+        JSONObject json = custom.toJson(false);
+        assertEquals(NexusBubbleStyle.TEXT_COLOR_DARK, NexusBubbleStyle.fromJson(json, false).textColorMode);
+        json.remove("textColorMode");
+        assertEquals(NexusBubbleStyle.TEXT_COLOR_AUTO, NexusBubbleStyle.fromJson(json, false).textColorMode);
+    }
+
+    @Test
+    public void accentColorHarmonizationAndCodecRoundTrip() throws Exception {
+        // Dark bubble -> lighter harmonized accent; light bubble -> darker harmonized accent
+        NexusBubbleStyle darkBlue = new NexusBubbleStyle();
+        darkBlue.fillType = NexusBubbleStyle.FILL_SOLID;
+        darkBlue.fillColor1 = 0xFF1D6FF2;
+        darkBlue.accentColorAuto = true;
+        int darkAccent = darkBlue.resolveAccentColor(0xFF000000);
+        assertTrue("Dark bubble accent must be lighter", ColorUtils.calculateLuminance(darkAccent) > ColorUtils.calculateLuminance(0xFF1D6FF2));
+
+        NexusBubbleStyle lightPeach = new NexusBubbleStyle();
+        lightPeach.fillType = NexusBubbleStyle.FILL_SOLID;
+        lightPeach.fillColor1 = 0xFFFDF2F8;
+        lightPeach.accentColorAuto = true;
+        int lightAccent = lightPeach.resolveAccentColor(0xFFFFFFFF);
+        assertTrue("Light bubble accent must be darker", ColorUtils.calculateLuminance(lightAccent) < ColorUtils.calculateLuminance(0xFFFDF2F8));
+
+        // Manual override marks style customized and forces opaque if alpha is too low
+        NexusBubbleStyle manual = new NexusBubbleStyle();
+        manual.accentColorAuto = false;
+        manual.accentColor = 0x10FFD166;
+        assertTrue(manual.isCustomized());
+        assertEquals(0xFFFFD166, manual.resolveAccentColor(0xFF000000));
+
+        // JSON round-trip & missing-field fallback
+        JSONObject json = manual.toJson(false);
+        NexusBubbleStyle restored = NexusBubbleStyle.fromJson(json, false);
+        assertFalse(restored.accentColorAuto);
+        assertEquals(0x10FFD166, restored.accentColor);
+        json.remove("accentColorAuto");
+        json.remove("accentColor");
+        NexusBubbleStyle fallback = NexusBubbleStyle.fromJson(json, false);
+        assertTrue(fallback.accentColorAuto);
+        assertEquals(0xFFFFFFFF, fallback.accentColor);
+
+        // Codec validates accentColor & accentColorAuto types
+        JSONObject root = new JSONObject();
+        root.put("format", NexusBubbleCodec.FORMAT_ID);
+        root.put("version", NexusBubbleCodec.FORMAT_VERSION);
+        root.put("name", "AccentBad");
+        JSONObject badColor = new NexusBubbleStyle().toJson(false);
+        badColor.put("accentColor", "bad");
+        root.put("style", badColor);
+        try {
+            NexusBubbleCodec.decodePreset(root.toString());
+            fail("Expected CodecException for non-numeric accentColor");
+        } catch (NexusBubbleCodec.CodecException expected) {
+            assertTrue(expected.getMessage().contains("accentColor"));
+        }
+
+        JSONObject badAuto = new NexusBubbleStyle().toJson(false);
+        badAuto.put("accentColorAuto", "yes");
+        root.put("style", badAuto);
+        try {
+            NexusBubbleCodec.decodePreset(root.toString());
+            fail("Expected CodecException for non-boolean accentColorAuto");
+        } catch (NexusBubbleCodec.CodecException expected) {
+            assertTrue(expected.getMessage().contains("accentColorAuto"));
+        }
+    }
+
+    @Test
+    public void ensureReadableColorProtectsSecondaryHeadersAndNames() {
+        NexusBubbleStyle darkBubble = new NexusBubbleStyle();
+        darkBubble.fillType = NexusBubbleStyle.FILL_SOLID;
+        darkBubble.fillColor1 = 0xFF0F172A;
+        darkBubble.textColorMode = NexusBubbleStyle.TEXT_COLOR_AUTO;
+
+        // Low-contrast dark navy text on dark bubble must be replaced with readable light link color
+        int adjustedOnDark = darkBubble.ensureReadableColor(0xFF1E293B, 0xFF0F172A, true);
+        assertTrue("Expected contrast >= 3.0 on dark bubble, got "
+                + ColorUtils.calculateContrast(adjustedOnDark | 0xFF000000, 0xFF0F172A),
+                ColorUtils.calculateContrast(adjustedOnDark | 0xFF000000, 0xFF0F172A) >= 3.0);
+
+        // Already readable bright green stays untouched
+        assertEquals(0xFF4ADE80, darkBubble.ensureReadableColor(0xFF4ADE80, 0xFF0F172A, true));
+
+        // Light bubble replaces near-white candidate color with readable dark link color
+        NexusBubbleStyle lightBubble = new NexusBubbleStyle();
+        lightBubble.fillType = NexusBubbleStyle.FILL_SOLID;
+        lightBubble.fillColor1 = 0xFFFDF2F8;
+        lightBubble.textColorMode = NexusBubbleStyle.TEXT_COLOR_AUTO;
+        int adjustedOnLight = lightBubble.ensureReadableColor(0xFFFFFFFF, 0xFFFFFFFF, false);
+        assertTrue("Expected contrast >= 3.0 on light bubble, got "
+                + ColorUtils.calculateContrast(adjustedOnLight | 0xFF000000, 0xFFFDF2F8),
+                ColorUtils.calculateContrast(adjustedOnLight | 0xFF000000, 0xFFFDF2F8) >= 3.0);
+        // Already readable dark blue stays untouched
+        assertEquals(0xFF1D4ED8, lightBubble.ensureReadableColor(0xFF1D4ED8, 0xFFFFFFFF, false));
+
+        // Forced light/dark/theme modes behave strictly
+        NexusBubbleStyle forcedTheme = darkBubble.copy();
+        forcedTheme.textColorMode = NexusBubbleStyle.TEXT_COLOR_THEME;
+        assertEquals(0xFF1E293B, forcedTheme.ensureReadableColor(0xFF1E293B, 0xFF0F172A, true));
+
+        NexusBubbleStyle forcedLight = darkBubble.copy();
+        forcedLight.textColorMode = NexusBubbleStyle.TEXT_COLOR_LIGHT;
+        assertTrue(ColorUtils.calculateContrast(forcedLight.ensureReadableColor(0xFF18181B, 0xFF0F172A, true) | 0xFF000000, 0xFF18181B) >= 3.0);
+
+        NexusBubbleStyle forcedDark = lightBubble.copy();
+        forcedDark.textColorMode = NexusBubbleStyle.TEXT_COLOR_DARK;
+        assertTrue(ColorUtils.calculateContrast(forcedDark.ensureReadableColor(0xFFFFFFFF, 0xFFFFFFFF, false) | 0xFF000000, 0xFFFFFFFF) >= 3.0);
+    }
+
+    @Test
+    public void pruneUnusedAssetsDeletesOnlyOrphans() throws Exception {
+        File dir = temporaryFolder.newFolder("prune_assets");
+        File activeOutFile = new File(dir, "sticker_out.png");
+        File activeInFile = new File(dir, "frame_in.png");
+        File savedPresetFile = new File(dir, "doodle_saved.png");
+        File orphanFile = new File(dir, "sticker_orphan.png");
+        writeBytes(activeOutFile, buildMinimalPngHeaderBytes(16, 16));
+        writeBytes(activeInFile, buildMinimalPngHeaderBytes(16, 16));
+        writeBytes(savedPresetFile, buildMinimalPngHeaderBytes(16, 16));
+        writeBytes(orphanFile, buildMinimalPngHeaderBytes(16, 16));
+
+        NexusBubbleStyle out = new NexusBubbleStyle();
+        out.customStickerPath = activeOutFile.getName();
+        NexusBubbleStyle in = new NexusBubbleStyle();
+        in.customFramePath = activeInFile.getName();
+        NexusBubbleConfig.setStylePair(out, in);
+
+        NexusBubbleStyle saved = new NexusBubbleStyle();
+        saved.customDoodlePath = savedPresetFile.getName();
+        NexusBubbleConfig.saveUserPreset("Saved With Doodle", saved);
+
+        int deleted = NexusBubbleConfig.pruneUnusedAssets(dir, 0L);
+        assertEquals(1, deleted);
+        assertTrue(activeOutFile.isFile());
+        assertTrue(activeInFile.isFile());
+        assertTrue(savedPresetFile.isFile());
+        assertFalse(orphanFile.isFile());
     }
 
     private static byte[] buildMinimalPngHeaderBytes(int width, int height) throws Exception {

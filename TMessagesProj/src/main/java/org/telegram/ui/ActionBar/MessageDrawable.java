@@ -109,6 +109,42 @@ public class MessageDrawable extends Drawable {
     private int overrideRoundRadius;
     private float overrideRounding;
     public boolean forceInvalidatePath;
+    private boolean nexusBubbleAllowed;
+    private boolean nexusMediaBubbleAllowed;
+
+    public void setNexusBubbleAllowed(boolean allowed) {
+        this.nexusBubbleAllowed = allowed;
+    }
+
+    public void setNexusMediaBubbleAllowed(boolean allowed) {
+        this.nexusMediaBubbleAllowed = allowed;
+    }
+
+    private NexusBubbleStyle getActiveNexusStyleIfAllowed() {
+        if (!nexusBubbleAllowed
+                || renderingBackgroundCache
+                || currentType == TYPE_PREVIEW
+                || overrideColor != null
+                || overrideRoundRadius != 0
+                || overrideRounding > 0f
+                || !NexusBubbleConfig.isEnabled()) {
+            return null;
+        }
+        return NexusBubbleConfig.getActiveStyle(isOut);
+    }
+
+    private NexusBubbleStyle getActiveNexusMediaStyleIfAllowed() {
+        if (!nexusMediaBubbleAllowed
+                || renderingBackgroundCache
+                || currentType == TYPE_PREVIEW
+                || overrideColor != null
+                || overrideRoundRadius != 0
+                || overrideRounding > 0f
+                || !NexusBubbleConfig.isEnabled()) {
+            return null;
+        }
+        return NexusBubbleConfig.getActiveStyle(isOut);
+    }
 
     public MessageDrawable(int type, boolean out, boolean selected) {
         this(type, out, selected, null);
@@ -482,7 +518,7 @@ public class MessageDrawable extends Drawable {
         if (isCrossfadeBackground || isCompact()) {
             return null;
         }
-        if (currentType != TYPE_PREVIEW && overrideColor == null && NexusBubbleConfig.isEnabled() && NexusBubbleConfig.getActiveStyle(isOut) != null) {
+        if (getActiveNexusStyleIfAllowed() != null) {
             return null;
         }
         if (gradientShader == null && !isSelected && crossfadeFromDrawable == null) {
@@ -597,9 +633,15 @@ public class MessageDrawable extends Drawable {
         if (!isOut && isCompact() && !renderingBackgroundCache) {
             return;
         }
-        if (paintToUse == null && !renderingBackgroundCache && currentType != TYPE_PREVIEW && overrideColor == null && NexusBubbleConfig.isEnabled()) {
-            NexusBubbleStyle nexusStyle = NexusBubbleConfig.getActiveStyle(isOut);
-            if (nexusStyle != null) {
+        NexusBubbleStyle nexusStyle = getActiveNexusStyleIfAllowed();
+        if (nexusStyle != null) {
+            if (paintToUse == null) {
+                if (gradientShader != null) {
+                    matrix.reset();
+                    applyMatrixScale();
+                    matrix.postTranslate(0, -topY);
+                    gradientShader.setLocalMatrix(matrix);
+                }
                 NexusBubbleRenderer.drawBubble(
                         canvas,
                         getBounds(),
@@ -617,11 +659,25 @@ public class MessageDrawable extends Drawable {
                         topY,
                         nexusStyle
                 );
-                return;
+            } else {
+                Path target = pathDrawCacheParams != null ? pathDrawCacheParams.path : this.path;
+                NexusBubbleRenderer.buildBubblePathForBounds(
+                        target,
+                        getBounds(),
+                        isOut,
+                        currentType == TYPE_MEDIA,
+                        isTopNear,
+                        isBottomNear,
+                        botButtonsBottom,
+                        nexusStyle
+                );
+                canvas.drawPath(target, paintToUse);
             }
+            return;
         }
         Rect bounds = getBounds();
-        if (paintToUse == null && paint.getStyle() == Paint.Style.FILL && gradientShader == null && overrideRoundRadius == 0 && overrideRounding <= 0) {
+        NexusBubbleStyle mediaNexusStyle = paintToUse == null ? getActiveNexusMediaStyleIfAllowed() : null;
+        if (mediaNexusStyle == null && paintToUse == null && paint.getStyle() == Paint.Style.FILL && gradientShader == null && overrideRoundRadius == 0 && overrideRounding <= 0) {
             Drawable background = getBackgroundDrawable();
             if (background != null) {
                 background.setBounds(bounds);
@@ -679,6 +735,12 @@ public class MessageDrawable extends Drawable {
             generatePath(path, bounds, padding, rad, smallRad, nearRad, top, drawFullBottom, drawFullTop, paintToUse != null);
         }
 
+        if (mediaNexusStyle != null) {
+            NexusBubbleRenderer.drawMediaBubbleOnPath(
+                    canvas, path, bounds, isSelected, alpha, currentColor, paint, gradientShader, mediaNexusStyle);
+            return;
+        }
+
         canvas.drawPath(path, p);
         if (gradientShader != null && isSelected && paintToUse == null) {
             int color = getColor(Theme.key_chat_outBubbleGradientSelectedOverlay);
@@ -692,6 +754,21 @@ public class MessageDrawable extends Drawable {
     }
 
     public Path makePath(PathDrawParams pathDrawCacheParams) {
+        NexusBubbleStyle nexusStyle = getActiveNexusStyleIfAllowed();
+        if (nexusStyle != null) {
+            Path target = pathDrawCacheParams != null ? pathDrawCacheParams.path : this.path;
+            NexusBubbleRenderer.buildBubblePathForBounds(
+                    target,
+                    getBounds(),
+                    isOut,
+                    currentType == TYPE_MEDIA,
+                    isTopNear,
+                    isBottomNear,
+                    botButtonsBottom,
+                    nexusStyle
+            );
+            return target;
+        }
         Rect bounds = getBounds();
         int padding = dp(2);
         int rad;

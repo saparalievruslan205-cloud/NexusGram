@@ -2,6 +2,7 @@ package tw.nekomimi.nekogram.nexus.bubbles;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -12,6 +13,10 @@ import org.json.JSONObject;
 public final class NexusBubbleStyle {
 
     public static final String PRESET_DEFAULT = "default";
+    public static final String PRESET_TIKTOK_BLUE = "tiktok_blue";
+    public static final String PRESET_TIKTOK_PULSE = "tiktok_pulse";
+    public static final String PRESET_SUNSET = "sunset";
+    public static final String PRESET_MINT = "mint";
     public static final String PRESET_CAPYBARA = "capybara";
     public static final String PRESET_CAT_EARS = "cat_ears";
     public static final String PRESET_WINTER = "winter";
@@ -23,20 +28,28 @@ public final class NexusBubbleStyle {
 
     public static final String[] BUILT_IN_PRESETS = new String[]{
             PRESET_DEFAULT,
-            PRESET_CAPYBARA,
+            PRESET_TIKTOK_BLUE,
+            PRESET_TIKTOK_PULSE,
+            PRESET_SUNSET,
+            PRESET_MINT,
+            PRESET_GLASS,
             PRESET_CAT_EARS,
-            PRESET_WINTER,
+            PRESET_CAPYBARA,
             PRESET_SAKURA,
-            PRESET_PIXEL_RPG,
+            PRESET_WINTER,
             PRESET_CYBER_HUD,
-            PRESET_GLASS
+            PRESET_PIXEL_RPG
     };
 
-    // Tail / shape modes
+    // Tail / unified silhouette modes
     public static final int TAIL_CLASSIC = 0;
     public static final int TAIL_NONE = 1;
     public static final int TAIL_CAPSULE = 2;
     public static final int TAIL_CUT_CORNERS = 3;
+    public static final int TAIL_CAT_EARS = 4;
+    public static final int TAIL_BEAR_EARS = 5;
+    public static final int TAIL_CLOUD = 6;
+    public static final int TAIL_PIXEL = 7;
 
     // Fill modes
     public static final int FILL_THEME_DEFAULT = 0;
@@ -44,13 +57,13 @@ public final class NexusBubbleStyle {
     public static final int FILL_GRADIENT = 2;
     public static final int FILL_TRANSPARENT_GLASS = 3;
 
-    // Built-in vector ornaments
+    // Color-harmonized surface finishes (text-safe, clipped inside bubble contour)
     public static final int ORNAMENT_NONE = 0;
-    public static final int ORNAMENT_CAPYBARA = 1;
-    public static final int ORNAMENT_CAT_EARS = 2;
-    public static final int ORNAMENT_WINTER_ICICLES = 3;
-    public static final int ORNAMENT_SAKURA = 4;
-    public static final int ORNAMENT_PIXEL_RPG = 5;
+    public static final int ORNAMENT_GLOSS = 1;
+    public static final int ORNAMENT_DOUBLE_FRAME = 2;
+    public static final int ORNAMENT_FROST = 3;
+    public static final int ORNAMENT_SPARKLES = 4;
+    public static final int ORNAMENT_BOKEH = 5;
     public static final int ORNAMENT_CYBER_HUD = 6;
 
     // Sticker anchor positions
@@ -60,21 +73,27 @@ public final class NexusBubbleStyle {
     public static final int ANCHOR_BOTTOM_LEFT = 3;
     public static final int ANCHOR_BOTTOM_RIGHT = 4;
 
+    // Text color adaptation modes
+    public static final int TEXT_COLOR_AUTO = 0;
+    public static final int TEXT_COLOR_THEME = 1;
+    public static final int TEXT_COLOR_LIGHT = 2;
+    public static final int TEXT_COLOR_DARK = 3;
+
     // Numeric limits
     public static final int MIN_CORNER_RADIUS_DP = 0;
-    public static final int MAX_CORNER_RADIUS_DP = 24;
+    public static final int MAX_CORNER_RADIUS_DP = 22;
     public static final int DEFAULT_CORNER_RADIUS_DP = 16;
 
-    public static final int MIN_OPACITY_PERCENT = 20;
+    public static final int MIN_OPACITY_PERCENT = 30;
     public static final int MAX_OPACITY_PERCENT = 100;
     public static final int DEFAULT_OPACITY_PERCENT = 100;
 
     public static final float MIN_STROKE_WIDTH_DP = 0f;
-    public static final float MAX_STROKE_WIDTH_DP = 3f;
+    public static final float MAX_STROKE_WIDTH_DP = 2.5f;
 
     public static final int MIN_STICKER_SIZE_DP = 18;
-    public static final int MAX_STICKER_SIZE_DP = 56;
-    public static final int DEFAULT_STICKER_SIZE_DP = 34;
+    public static final int MAX_STICKER_SIZE_DP = 44;
+    public static final int DEFAULT_STICKER_SIZE_DP = 26;
 
     public static final int MIN_STICKER_OFFSET_DP = -24;
     public static final int MAX_STICKER_OFFSET_DP = 24;
@@ -82,6 +101,24 @@ public final class NexusBubbleStyle {
     public static final int MIN_FRAME_INSET_PERCENT = 5;
     public static final int MAX_FRAME_INSET_PERCENT = 45;
     public static final int DEFAULT_FRAME_INSET_PERCENT = 25;
+
+    /**
+     * Resolved contrast-safe text, link, and timestamp colors for a custom bubble fill.
+     */
+    public static final class TextColors {
+        public final int textColor;
+        public final int linkColor;
+        public final int timeColor;
+
+        public TextColors(int textColor, int linkColor, int timeColor) {
+            this.textColor = textColor;
+            this.linkColor = linkColor;
+            this.timeColor = timeColor;
+        }
+    }
+
+    private static final TextColors LIGHT_TEXT_COLORS = new TextColors(0xFFFFFFFF, 0xFFBAE6FD, 0xCCFFFFFF);
+    private static final TextColors DARK_TEXT_COLORS = new TextColors(0xFF18181B, 0xFF1D4ED8, 0x9918181B);
 
     @NonNull
     public String presetId = PRESET_DEFAULT;
@@ -96,6 +133,7 @@ public final class NexusBubbleStyle {
     public int fillColor2 = 0xFF8B5CF6;
     public int gradientAngle = 135;
     public int opacityPercent = DEFAULT_OPACITY_PERCENT;
+    public int textColorMode = TEXT_COLOR_AUTO;
 
     // Stroke & effects
     public float strokeWidthDp = 0f;
@@ -108,6 +146,8 @@ public final class NexusBubbleStyle {
 
     // Decor & custom media
     public int ornamentType = ORNAMENT_NONE;
+    public boolean accentColorAuto = true;
+    public int accentColor = 0xFFFFFFFF;
     @Nullable
     public String customStickerPath = null;
     public int stickerAnchor = ANCHOR_TOP_RIGHT;
@@ -136,6 +176,7 @@ public final class NexusBubbleStyle {
         c.fillColor2 = fillColor2;
         c.gradientAngle = gradientAngle;
         c.opacityPercent = opacityPercent;
+        c.textColorMode = textColorMode;
         c.strokeWidthDp = strokeWidthDp;
         c.strokeColor = strokeColor;
         c.glowEnabled = glowEnabled;
@@ -144,6 +185,8 @@ public final class NexusBubbleStyle {
         c.accentStripeColor = accentStripeColor;
         c.shadowEnabled = shadowEnabled;
         c.ornamentType = ornamentType;
+        c.accentColorAuto = accentColorAuto;
+        c.accentColor = accentColor;
         c.customStickerPath = customStickerPath;
         c.stickerAnchor = stickerAnchor;
         c.stickerSizeDp = stickerSizeDp;
@@ -161,10 +204,11 @@ public final class NexusBubbleStyle {
             presetId = PRESET_DEFAULT;
         }
         cornerRadiusDp = clampInt(cornerRadiusDp, MIN_CORNER_RADIUS_DP, MAX_CORNER_RADIUS_DP);
-        tailMode = clampInt(tailMode, TAIL_CLASSIC, TAIL_CUT_CORNERS);
+        tailMode = clampInt(tailMode, TAIL_CLASSIC, TAIL_PIXEL);
         fillType = clampInt(fillType, FILL_THEME_DEFAULT, FILL_TRANSPARENT_GLASS);
         gradientAngle = ((gradientAngle % 360) + 360) % 360;
         opacityPercent = clampInt(opacityPercent, MIN_OPACITY_PERCENT, MAX_OPACITY_PERCENT);
+        textColorMode = clampInt(textColorMode, TEXT_COLOR_AUTO, TEXT_COLOR_DARK);
         if (Float.isNaN(strokeWidthDp) || Float.isInfinite(strokeWidthDp)) {
             strokeWidthDp = 0f;
         }
@@ -191,11 +235,13 @@ public final class NexusBubbleStyle {
         return tailMode != TAIL_CLASSIC
                 || fillType != FILL_THEME_DEFAULT
                 || opacityPercent != DEFAULT_OPACITY_PERCENT
+                || textColorMode != TEXT_COLOR_AUTO
                 || strokeWidthDp > 0.01f
                 || glowEnabled
                 || accentStripeEnabled
                 || !shadowEnabled
                 || ornamentType != ORNAMENT_NONE
+                || !accentColorAuto
                 || customStickerPath != null
                 || customFramePath != null
                 || customDoodlePath != null
@@ -204,6 +250,103 @@ public final class NexusBubbleStyle {
 
     public boolean hasCustomMedia() {
         return customStickerPath != null || customFramePath != null || customDoodlePath != null;
+    }
+
+    /**
+     * Resolves readable text, link, and timestamp colors for this bubble style, or returns
+     * {@code null} when stock theme text colors should be preserved.
+     */
+    @Nullable
+    public TextColors resolveTextColors(int fallbackThemeBg, boolean isDarkTheme) {
+        switch (textColorMode) {
+            case TEXT_COLOR_THEME:
+                return null;
+            case TEXT_COLOR_LIGHT:
+                return LIGHT_TEXT_COLORS;
+            case TEXT_COLOR_DARK:
+                return DARK_TEXT_COLORS;
+            case TEXT_COLOR_AUTO:
+            default:
+                break;
+        }
+        if (fillType == FILL_THEME_DEFAULT) {
+            return null;
+        }
+        int effectiveBg = computeEffectiveBackground(fallbackThemeBg, isDarkTheme);
+        double contrastWhite = ColorUtils.calculateContrast(0xFFFFFFFF, effectiveBg);
+        double contrastDark = ColorUtils.calculateContrast(0xFF18181B, effectiveBg);
+        return contrastWhite >= contrastDark * 0.85 ? LIGHT_TEXT_COLORS : DARK_TEXT_COLORS;
+    }
+
+    /**
+     * Ensures secondary header/link/name colors maintain readable contrast (>= 3.0) over this bubble.
+     */
+    public int ensureReadableColor(int candidateColor, int fallbackThemeBg, boolean isDarkTheme) {
+        if (textColorMode == TEXT_COLOR_THEME) {
+            return candidateColor;
+        }
+        if (textColorMode == TEXT_COLOR_LIGHT) {
+            return ColorUtils.calculateContrast(candidateColor | 0xFF000000, 0xFF18181B) < 3.0
+                    ? LIGHT_TEXT_COLORS.linkColor
+                    : candidateColor;
+        }
+        if (textColorMode == TEXT_COLOR_DARK) {
+            return ColorUtils.calculateContrast(candidateColor | 0xFF000000, 0xFFFFFFFF) < 3.0
+                    ? DARK_TEXT_COLORS.linkColor
+                    : candidateColor;
+        }
+        if (fillType == FILL_THEME_DEFAULT) {
+            return candidateColor;
+        }
+        int effectiveBg = computeEffectiveBackground(fallbackThemeBg, isDarkTheme);
+        if (ColorUtils.calculateContrast(candidateColor | 0xFF000000, effectiveBg) >= 3.0) {
+            return candidateColor;
+        }
+        TextColors resolved = resolveTextColors(fallbackThemeBg, isDarkTheme);
+        return resolved != null ? resolved.linkColor : candidateColor;
+    }
+
+    private int computeEffectiveBackground(int fallbackThemeBg, boolean isDarkTheme) {
+        int baseBg;
+        if (fillType == FILL_SOLID) {
+            baseBg = fillColor1 | 0xFF000000;
+        } else {
+            baseBg = ColorUtils.blendARGB(fillColor1 | 0xFF000000, fillColor2 | 0xFF000000, 0.5f);
+        }
+        float alphaFraction = Math.max(0f, Math.min(1f, opacityPercent / 100f));
+        if (fillType == FILL_TRANSPARENT_GLASS) {
+            int backdrop = isDarkTheme ? 0xFF121826 : 0xFFE5EDF5;
+            return ColorUtils.blendARGB(backdrop, baseBg, alphaFraction);
+        }
+        if (opacityPercent < 100) {
+            int backdrop = (fallbackThemeBg != 0)
+                    ? (fallbackThemeBg | 0xFF000000)
+                    : (isDarkTheme ? 0xFF1A2230 : 0xFFE8EEF5);
+            return ColorUtils.blendARGB(backdrop, baseBg, alphaFraction);
+        }
+        return baseBg;
+    }
+
+    /**
+     * Resolves a color-harmonized accent color for inner silhouette details and surface finishes.
+     */
+    public int resolveAccentColor(int fallbackThemeBg) {
+        if (!accentColorAuto) {
+            return (accentColor >>> 24) >= 0x40 ? accentColor : (accentColor | 0xFF000000);
+        }
+        int bg;
+        if (fillType == FILL_THEME_DEFAULT) {
+            bg = fallbackThemeBg != 0 ? fallbackThemeBg : 0xFF3B82F6;
+        } else if (fillType == FILL_SOLID) {
+            bg = fillColor1;
+        } else {
+            bg = ColorUtils.blendARGB(fillColor1 | 0xFF000000, fillColor2 | 0xFF000000, 0.5f);
+        }
+        bg |= 0xFF000000;
+        if (ColorUtils.calculateLuminance(bg) < 0.45) {
+            return ColorUtils.blendARGB(bg, 0xFFFFFFFF, 0.44f);
+        }
+        return ColorUtils.blendARGB(bg, 0xFF000000, 0.24f);
     }
 
     @NonNull
@@ -218,6 +361,7 @@ public final class NexusBubbleStyle {
         obj.put("fillColor2", fillColor2);
         obj.put("gradientAngle", gradientAngle);
         obj.put("opacityPercent", opacityPercent);
+        obj.put("textColorMode", textColorMode);
         obj.put("strokeWidthDp", (double) strokeWidthDp);
         obj.put("strokeColor", strokeColor);
         obj.put("glowEnabled", glowEnabled);
@@ -226,6 +370,8 @@ public final class NexusBubbleStyle {
         obj.put("accentStripeColor", accentStripeColor);
         obj.put("shadowEnabled", shadowEnabled);
         obj.put("ornamentType", ornamentType);
+        obj.put("accentColorAuto", accentColorAuto);
+        obj.put("accentColor", accentColor);
         obj.put("stickerAnchor", stickerAnchor);
         obj.put("stickerSizeDp", stickerSizeDp);
         obj.put("stickerOffsetXDp", stickerOffsetXDp);
@@ -259,6 +405,7 @@ public final class NexusBubbleStyle {
         s.fillColor2 = obj.optInt("fillColor2", s.fillColor2);
         s.gradientAngle = obj.optInt("gradientAngle", 135);
         s.opacityPercent = obj.optInt("opacityPercent", DEFAULT_OPACITY_PERCENT);
+        s.textColorMode = obj.optInt("textColorMode", TEXT_COLOR_AUTO);
         s.strokeWidthDp = (float) obj.optDouble("strokeWidthDp", 0.0);
         s.strokeColor = obj.optInt("strokeColor", s.strokeColor);
         s.glowEnabled = obj.optBoolean("glowEnabled", false);
@@ -267,6 +414,8 @@ public final class NexusBubbleStyle {
         s.accentStripeColor = obj.optInt("accentStripeColor", s.accentStripeColor);
         s.shadowEnabled = obj.optBoolean("shadowEnabled", true);
         s.ornamentType = obj.optInt("ornamentType", ORNAMENT_NONE);
+        s.accentColorAuto = obj.optBoolean("accentColorAuto", true);
+        s.accentColor = obj.optInt("accentColor", 0xFFFFFFFF);
         s.stickerAnchor = obj.optInt("stickerAnchor", ANCHOR_TOP_RIGHT);
         s.stickerSizeDp = obj.optInt("stickerSizeDp", DEFAULT_STICKER_SIZE_DP);
         s.stickerOffsetXDp = obj.optInt("stickerOffsetXDp", 0);
@@ -291,116 +440,209 @@ public final class NexusBubbleStyle {
         }
         s.presetId = presetId;
         switch (presetId) {
-            case PRESET_CAPYBARA:
+            case PRESET_TIKTOK_BLUE:
                 s.cornerRadiusDp = 18;
-                s.tailMode = TAIL_CLASSIC;
-                s.fillType = FILL_GRADIENT;
-                s.fillColor1 = isOut ? 0xFFF5D7B2 : 0xFFFFF4E6;
-                s.fillColor2 = isOut ? 0xFFE3B17E : 0xFFF7E2C6;
-                s.gradientAngle = 135;
-                s.opacityPercent = 96;
-                s.strokeWidthDp = 1.25f;
-                s.strokeColor = 0xCC9C6644;
-                s.glowEnabled = false;
-                s.shadowEnabled = true;
-                s.ornamentType = ORNAMENT_CAPYBARA;
-                break;
-
-            case PRESET_CAT_EARS:
-                s.cornerRadiusDp = 20;
                 s.tailMode = TAIL_NONE;
-                s.fillType = FILL_GRADIENT;
-                s.fillColor1 = isOut ? 0xFFF8BBD0 : 0xFFFCE4EC;
-                s.fillColor2 = isOut ? 0xFFD1C4E9 : 0xFFF3E5F5;
-                s.gradientAngle = 120;
-                s.opacityPercent = 95;
-                s.strokeWidthDp = 1.25f;
-                s.strokeColor = 0xCCF06292;
-                s.glowEnabled = true;
-                s.glowColor = 0xFFF48FB1;
-                s.shadowEnabled = true;
-                s.ornamentType = ORNAMENT_CAT_EARS;
-                break;
-
-            case PRESET_WINTER:
-                s.cornerRadiusDp = 16;
-                s.tailMode = TAIL_CLASSIC;
-                s.fillType = FILL_GRADIENT;
-                s.fillColor1 = isOut ? 0xFF1D4E89 : 0xFF2B5876;
-                s.fillColor2 = isOut ? 0xFF00B2CA : 0xFF4E4376;
-                s.gradientAngle = 160;
-                s.opacityPercent = 94;
-                s.strokeWidthDp = 1.2f;
-                s.strokeColor = 0xCCE0F7FA;
-                s.glowEnabled = true;
-                s.glowColor = 0xFF80DEEA;
-                s.shadowEnabled = true;
-                s.ornamentType = ORNAMENT_WINTER_ICICLES;
-                break;
-
-            case PRESET_SAKURA:
-                s.cornerRadiusDp = 19;
-                s.tailMode = TAIL_CLASSIC;
-                s.fillType = FILL_GRADIENT;
-                s.fillColor1 = isOut ? 0xFFFFB7C5 : 0xFFFFE4EC;
-                s.fillColor2 = isOut ? 0xFFFF8FAB : 0xFFFFD6E0;
-                s.gradientAngle = 145;
-                s.opacityPercent = 95;
-                s.strokeWidthDp = 1.1f;
-                s.strokeColor = 0xDDFB6F92;
-                s.glowEnabled = true;
-                s.glowColor = 0xFFFFB3C6;
-                s.shadowEnabled = true;
-                s.ornamentType = ORNAMENT_SAKURA;
-                break;
-
-            case PRESET_PIXEL_RPG:
-                s.cornerRadiusDp = 2;
-                s.tailMode = TAIL_NONE;
-                s.fillType = FILL_SOLID;
-                s.fillColor1 = isOut ? 0xFF1E293B : 0xFF0F172A;
-                s.fillColor2 = s.fillColor1;
-                s.opacityPercent = 96;
-                s.strokeWidthDp = 2.0f;
-                s.strokeColor = 0xFFE2E8F0;
-                s.glowEnabled = false;
-                s.accentStripeEnabled = true;
-                s.accentStripeColor = isOut ? 0xFFF59E0B : 0xFF38BDF8;
-                s.shadowEnabled = true;
-                s.ornamentType = ORNAMENT_PIXEL_RPG;
-                break;
-
-            case PRESET_CYBER_HUD:
-                s.cornerRadiusDp = 10;
-                s.tailMode = TAIL_CUT_CORNERS;
-                s.fillType = FILL_GRADIENT;
-                s.fillColor1 = isOut ? 0xFF0B1026 : 0xFF131129;
-                s.fillColor2 = isOut ? 0xFF1E1B4B : 0xFF1F1638;
-                s.gradientAngle = 135;
-                s.opacityPercent = 92;
-                s.strokeWidthDp = 1.5f;
-                s.strokeColor = isOut ? 0xFF00F5D4 : 0xFFFF2A85;
-                s.glowEnabled = true;
-                s.glowColor = isOut ? 0xFF00F5D4 : 0xFFFF2A85;
-                s.accentStripeEnabled = true;
-                s.accentStripeColor = isOut ? 0xFF00F5D4 : 0xFFFF2A85;
-                s.shadowEnabled = true;
-                s.ornamentType = ORNAMENT_CYBER_HUD;
-                break;
-
-            case PRESET_GLASS:
-                s.cornerRadiusDp = 20;
-                s.tailMode = TAIL_CAPSULE;
-                s.fillType = FILL_TRANSPARENT_GLASS;
-                s.fillColor1 = isOut ? 0xFF60A5FA : 0xFFE2E8F0;
-                s.fillColor2 = isOut ? 0xFFA78BFA : 0xFFFFFFFF;
-                s.gradientAngle = 135;
-                s.opacityPercent = 52;
-                s.strokeWidthDp = 1.1f;
-                s.strokeColor = 0x99FFFFFF;
+                if (isOut) {
+                    s.fillType = FILL_GRADIENT;
+                    s.fillColor1 = 0xFF269BFF;
+                    s.fillColor2 = 0xFF1D6FF2;
+                    s.gradientAngle = 135;
+                    s.strokeWidthDp = 0f;
+                } else {
+                    s.fillType = FILL_SOLID;
+                    s.fillColor1 = 0xFFEEF2F7;
+                    s.fillColor2 = 0xFFEEF2F7;
+                    s.strokeWidthDp = 0.8f;
+                    s.strokeColor = 0x1A000000;
+                }
+                s.opacityPercent = 100;
                 s.glowEnabled = false;
                 s.shadowEnabled = true;
                 s.ornamentType = ORNAMENT_NONE;
+                s.accentColorAuto = true;
+                break;
+
+            case PRESET_TIKTOK_PULSE:
+                s.cornerRadiusDp = 18;
+                s.tailMode = TAIL_NONE;
+                s.fillType = FILL_GRADIENT;
+                if (isOut) {
+                    s.fillColor1 = 0xFF00D2D3;
+                    s.fillColor2 = 0xFFFE2C55;
+                    s.strokeWidthDp = 0.8f;
+                    s.strokeColor = 0x44FFFFFF;
+                } else {
+                    s.fillColor1 = 0xFF1E2330;
+                    s.fillColor2 = 0xFF2A1F33;
+                    s.strokeWidthDp = 1.0f;
+                    s.strokeColor = 0x8800E5E8;
+                }
+                s.gradientAngle = 135;
+                s.opacityPercent = 100;
+                s.glowEnabled = false;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_GLOSS;
+                s.accentColorAuto = true;
+                break;
+
+            case PRESET_SUNSET:
+                s.cornerRadiusDp = 18;
+                s.tailMode = TAIL_NONE;
+                s.fillType = FILL_GRADIENT;
+                if (isOut) {
+                    s.fillColor1 = 0xFFFF5E7E;
+                    s.fillColor2 = 0xFF8B5CF6;
+                    s.strokeWidthDp = 0f;
+                } else {
+                    s.fillColor1 = 0xFFFFF1F6;
+                    s.fillColor2 = 0xFFF5EEFF;
+                    s.strokeWidthDp = 0.9f;
+                    s.strokeColor = 0x44C084FC;
+                }
+                s.gradientAngle = 135;
+                s.opacityPercent = 100;
+                s.glowEnabled = false;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_BOKEH;
+                s.accentColorAuto = true;
+                break;
+
+            case PRESET_MINT:
+                s.cornerRadiusDp = 18;
+                s.tailMode = TAIL_NONE;
+                s.fillType = FILL_GRADIENT;
+                if (isOut) {
+                    s.fillColor1 = 0xFF0D9488;
+                    s.fillColor2 = 0xFF10B981;
+                    s.strokeWidthDp = 0f;
+                } else {
+                    s.fillColor1 = 0xFFECFAF5;
+                    s.fillColor2 = 0xFFE0F7F1;
+                    s.strokeWidthDp = 0.9f;
+                    s.strokeColor = 0x4410B981;
+                }
+                s.gradientAngle = 135;
+                s.opacityPercent = 100;
+                s.glowEnabled = false;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_GLOSS;
+                s.accentColorAuto = true;
+                break;
+
+            case PRESET_CAT_EARS:
+                s.cornerRadiusDp = 16;
+                s.tailMode = TAIL_CAT_EARS;
+                s.fillType = FILL_GRADIENT;
+                s.fillColor1 = isOut ? 0xFFC084FC : 0xFFFDF2F8;
+                s.fillColor2 = isOut ? 0xFFF472B6 : 0xFFF3E8FF;
+                s.gradientAngle = 135;
+                s.opacityPercent = 100;
+                s.strokeWidthDp = isOut ? 0.9f : 1.0f;
+                s.strokeColor = isOut ? 0x55FFFFFF : 0x66C084FC;
+                s.glowEnabled = false;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_NONE;
+                s.accentColorAuto = true;
+                break;
+
+            case PRESET_CAPYBARA:
+                s.cornerRadiusDp = 16;
+                s.tailMode = TAIL_BEAR_EARS;
+                s.fillType = FILL_GRADIENT;
+                s.fillColor1 = isOut ? 0xFFD9A06C : 0xFFFAF1E6;
+                s.fillColor2 = isOut ? 0xFFBF814B : 0xFFF3E3CF;
+                s.gradientAngle = 135;
+                s.opacityPercent = 100;
+                s.strokeWidthDp = 0.9f;
+                s.strokeColor = isOut ? 0x66FFFFFF : 0x66B07A48;
+                s.glowEnabled = false;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_NONE;
+                s.accentColorAuto = true;
+                break;
+
+            case PRESET_SAKURA:
+                s.cornerRadiusDp = 18;
+                s.tailMode = TAIL_CLOUD;
+                s.fillType = FILL_GRADIENT;
+                s.fillColor1 = isOut ? 0xFFFF7597 : 0xFFFFF0F5;
+                s.fillColor2 = isOut ? 0xFFEC4899 : 0xFFFFE4EF;
+                s.gradientAngle = 135;
+                s.opacityPercent = 100;
+                s.strokeWidthDp = isOut ? 0.8f : 0.9f;
+                s.strokeColor = isOut ? 0x55FFFFFF : 0x66F472B6;
+                s.glowEnabled = false;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_SPARKLES;
+                s.accentColorAuto = true;
+                break;
+
+            case PRESET_WINTER:
+                s.cornerRadiusDp = 17;
+                s.tailMode = TAIL_NONE;
+                s.fillType = FILL_GRADIENT;
+                s.fillColor1 = isOut ? 0xFF1D4ED8 : 0xFF1E3A5F;
+                s.fillColor2 = isOut ? 0xFF06B6D4 : 0xFF2B4C73;
+                s.gradientAngle = 145;
+                s.opacityPercent = 100;
+                s.strokeWidthDp = 1.0f;
+                s.strokeColor = isOut ? 0x88E0F2FE : 0x77BAE6FD;
+                s.glowEnabled = false;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_FROST;
+                s.accentColorAuto = true;
+                break;
+
+            case PRESET_PIXEL_RPG:
+                s.cornerRadiusDp = 4;
+                s.tailMode = TAIL_PIXEL;
+                s.fillType = FILL_SOLID;
+                s.fillColor1 = isOut ? 0xFF1E293B : 0xFF0F172A;
+                s.fillColor2 = s.fillColor1;
+                s.opacityPercent = 100;
+                s.strokeWidthDp = 1.4f;
+                s.strokeColor = isOut ? 0xFFE2E8F0 : 0xFF94A3B8;
+                s.glowEnabled = false;
+                s.accentStripeEnabled = false;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_DOUBLE_FRAME;
+                s.accentColorAuto = true;
+                break;
+
+            case PRESET_CYBER_HUD:
+                s.cornerRadiusDp = 12;
+                s.tailMode = TAIL_CUT_CORNERS;
+                s.fillType = FILL_GRADIENT;
+                s.fillColor1 = isOut ? 0xFF0F172A : 0xFF141229;
+                s.fillColor2 = isOut ? 0xFF1E1B4B : 0xFF23163B;
+                s.gradientAngle = 135;
+                s.opacityPercent = 96;
+                s.strokeWidthDp = 1.2f;
+                s.strokeColor = isOut ? 0xCC00F5D4 : 0xCCFF2A85;
+                s.glowEnabled = true;
+                s.glowColor = isOut ? 0xFF00F5D4 : 0xFFFF2A85;
+                s.accentStripeEnabled = false;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_CYBER_HUD;
+                s.accentColorAuto = false;
+                s.accentColor = isOut ? 0xFF00F5D4 : 0xFFFF2A85;
+                break;
+
+            case PRESET_GLASS:
+                s.cornerRadiusDp = 19;
+                s.tailMode = TAIL_NONE;
+                s.fillType = FILL_TRANSPARENT_GLASS;
+                s.fillColor1 = isOut ? 0xFF60A5FA : 0xFF94A3B8;
+                s.fillColor2 = isOut ? 0xFF818CF8 : 0xFFCBD5E1;
+                s.gradientAngle = 135;
+                s.opacityPercent = isOut ? 60 : 54;
+                s.strokeWidthDp = 1.0f;
+                s.strokeColor = 0x88FFFFFF;
+                s.glowEnabled = false;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_GLOSS;
+                s.accentColorAuto = true;
                 break;
 
             case PRESET_DEFAULT:
@@ -410,11 +652,14 @@ public final class NexusBubbleStyle {
                 s.tailMode = TAIL_CLASSIC;
                 s.fillType = FILL_THEME_DEFAULT;
                 s.opacityPercent = DEFAULT_OPACITY_PERCENT;
+                s.textColorMode = TEXT_COLOR_AUTO;
                 s.strokeWidthDp = 0f;
                 s.glowEnabled = false;
                 s.accentStripeEnabled = false;
                 s.shadowEnabled = true;
                 s.ornamentType = ORNAMENT_NONE;
+                s.accentColorAuto = true;
+                s.accentColor = 0xFFFFFFFF;
                 break;
         }
         return s.clamp();

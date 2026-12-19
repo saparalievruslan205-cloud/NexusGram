@@ -294,7 +294,24 @@ public final class NexusPaletteExtractor {
             boolean isLightBackdrop,
             int liquidGlassStrength,
             boolean adaptiveButtons) {
-        int effectiveBg = ColorUtils.blendARGB(primaryColor, secondaryColor, 0.35f);
+        return buildResult(primaryColor, secondaryColor, accentColor, isLightBackdrop,
+                liquidGlassStrength, adaptiveButtons, 0);
+    }
+
+    @NonNull
+    public static PaletteResult buildResult(
+            @ColorInt int primaryColor,
+            @ColorInt int secondaryColor,
+            @ColorInt int accentColor,
+            boolean isLightBackdrop,
+            int liquidGlassStrength,
+            boolean adaptiveButtons,
+            int dimAlphaPercent) {
+        int clampedDim = Math.max(0, Math.min(NexusProfileConfig.MAX_DIM_ALPHA, dimAlphaPercent));
+        int baseBg = ColorUtils.blendARGB(primaryColor, secondaryColor, 0.35f);
+        int effectiveBg = clampedDim > 0
+                ? ColorUtils.blendARGB(baseBg, Color.BLACK, clampedDim / 100f)
+                : baseBg;
         int onGlassText = chooseReadableTextColor(effectiveBg, isLightBackdrop);
         int onGlassSubtext = onGlassText == TEXT_LIGHT ? TEXT_LIGHT_SUB : TEXT_DARK_SUB;
         int glassTint = computeAdaptiveButtonTint(primaryColor, secondaryColor, accentColor,
@@ -368,8 +385,8 @@ public final class NexusPaletteExtractor {
         }
         int baseMix = ColorUtils.blendARGB(primaryColor, accentColor, 0.48f);
         int shifted = isLightBackdrop
-                ? ColorUtils.blendARGB(baseMix, Color.WHITE, 0.38f)
-                : ColorUtils.blendARGB(baseMix, Color.BLACK, 0.28f);
+                ? ColorUtils.blendARGB(baseMix, Color.WHITE, 0.58f)
+                : ColorUtils.blendARGB(baseMix, Color.BLACK, 0.38f);
         float alphaFraction = 0.22f + 0.24f * strength;
         return ColorUtils.setAlphaComponent(shifted, Math.round(alphaFraction * 255f));
     }

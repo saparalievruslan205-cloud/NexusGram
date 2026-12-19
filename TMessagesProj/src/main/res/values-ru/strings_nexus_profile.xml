@@ -3,7 +3,7 @@
     <string name="NexusProfileStudio">Nexus Profile Studio</string>
     <string name="NexusProfileStudioSubtitle">Свой фон профиля, адаптивные цвета и Liquid Glass</string>
     <string name="NexusProfileCustomBackdrop">Кастомный фон профиля</string>
-    <string name="NexusProfileCustomBackdropInfo">Применяется только к вашему профилю и не затрагивает чужие профили или стандартные темы.</string>
+    <string name="NexusProfileCustomBackdropInfo">Оформляет шапку вашего профиля со стеклянными кнопками Liquid Glass, сохраняя вашу основную тему Telegram для остального профиля.</string>
     <string name="NexusProfilePickImage">Выбрать картинку из галереи</string>
     <string name="NexusProfilePresets">Стеклянные пресеты</string>
     <string name="NexusProfilePresetAurora">Северное сияние</string>
@@ -11,6 +11,22 @@
     <string name="NexusProfilePresetSunsetSilk">Закатный шёлк</string>
     <string name="NexusProfilePresetWinterFrost">Зимний иней</string>
     <string name="NexusProfilePresetCyberNeon">Кибер-неон</string>
+    <string name="NexusProfilePresetEmeraldMist">Изумрудный туман</string>
+    <string name="NexusProfilePresetRoseQuartz">Розовый кварц</string>
+    <string name="NexusProfilePresetObsidianGold">Обсидиан и золото</string>
+    <string name="NexusProfileTabBackdrop">Фон</string>
+    <string name="NexusProfileTabEffects">Эффекты</string>
+    <string name="NexusProfileSectionPhoto">Своё фото</string>
+    <string name="NexusProfilePhotoActive">Активно как фон профиля</string>
+    <string name="NexusProfilePhotoSaved">Сохранено и готово к применению</string>
+    <string name="NexusProfilePhotoNone">Выберите фото из галереи</string>
+    <string name="NexusProfileUsePhoto">Применить</string>
+    <string name="NexusProfileRemovePhoto">Удалить</string>
+    <string name="NexusProfilePhotoRemoved">Своё фото удалено</string>
+    <string name="NexusProfileCustomAccent">Свой акцент</string>
+    <string name="NexusProfileAutoAccent">Авто</string>
+    <string name="NexusProfileResetConfirmTitle">Сбросить фон профиля?</string>
+    <string name="NexusProfileResetConfirmMsg">Выключить кастомный фон, удалить сохранённое фото и вернуть стандартные настройки?</string>
     <string name="NexusProfileBlurRadius">Размытие фона</string>
     <string name="NexusProfileDimAlpha">Затемнение</string>
     <string name="NexusProfileLiquidGlass">Интенсивность Liquid Glass</string>
@@ -28,4 +44,11 @@
     <string name="NexusProfilePreviewActionSettings">Настройки</string>
     <string name="NexusProfilePreviewDefaultName">Ваш профиль</string>
     <string name="NexusProfilePreviewOnline">в сети</string>
+    <string name="NexusProfileCropTitle">Кадрирование фона</string>
+    <string name="NexusProfileCropHint">Сдвигайте и масштабируйте фото, чтобы выбрать нужную часть для шапки профиля</string>
+    <string name="NexusProfileCropApply">Применить</string>
+    <string name="NexusProfileCropRotate">Повернуть</string>
+    <string name="NexusProfileCropGuide">Сетка шапки</string>
+    <string name="NexusProfileCropReset">Сброс</string>
+    <string name="NexusProfileAdjustCrop">Кадрировать</string>
 </resources>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="NexusGramName" translatable="false">NexusGram</string>
     <string name="NexusSettings">Nexus Settings</string>
     <string name="NexusSettingsInfo">Design, gallery, push, AI</string>
 
@@ -23,4 +24,24 @@
     <string name="NexusDownloadQueueResumedNotice">Downloads resumed</string>
 
     <string name="NexusVersionTitle">Build version</string>
+
+    <string name="NexusCategoryAppearanceSummary">Bubbles, avatar frames, profile, fonts, snowflakes</string>
+    <string name="NexusCategoryMediaQualitySummary">Upload quality, round videos, resume, downloads</string>
+    <string name="NexusCategoryCameraSafetySummary">Instant camera, call &amp; send confirmations</string>
+    <string name="NexusCategoryPrivacyNotificationsSummary">Hide ads, keep-alive push, battery</string>
+    <string name="NexusCategoryDictationAiSummary">Provider, API key, model, auto-enhance</string>
+
+    <string name="NexusSubgroupStudios">Studios</string>
+    <string name="NexusSubgroupChatEffects">Chat effects</string>
+    <string name="NexusSubgroupPhotoVideo">Photo &amp; Video</string>
+    <string name="NexusSubgroupRoundVideos">Round videos</string>
+    <string name="NexusSubgroupDownloads">Downloads</string>
+    <string name="NexusSubgroupCameraCalls">Camera &amp; Calls</string>
+    <string name="NexusSubgroupConfirmations">Action confirmations</string>
+    <string name="NexusSubgroupPrivacy">Privacy</string>
+    <string name="NexusSubgroupPushService">Background push</string>
+    <string name="NexusSubgroupAiProvider">Provider &amp; Model</string>
+    <string name="NexusSubgroupAiBehavior">Text processing</string>
+    <string name="NexusHubCategoriesHeader">Categories</string>
+    <string name="NexusSearchNoResults">No matching settings</string>
 </resources>

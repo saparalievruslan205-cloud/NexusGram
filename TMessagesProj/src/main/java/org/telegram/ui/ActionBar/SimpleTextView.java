@@ -147,6 +147,9 @@ public class SimpleTextView extends View implements Drawable.Callback {
     public SimpleTextView(Context context) {
         super(context);
         textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        if (tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.isCustomFontActive()) {
+            textPaint.setTypeface(tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.getRegularTypeface());
+        }
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
@@ -302,7 +305,7 @@ public class SimpleTextView extends View implements Drawable.Callback {
     }
 
     public void setTypeface(Typeface typeface) {
-        textPaint.setTypeface(typeface);
+        textPaint.setTypeface(tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.resolveTypefaceForView(this, typeface));
     }
 
     public int getSideDrawablesSize() {

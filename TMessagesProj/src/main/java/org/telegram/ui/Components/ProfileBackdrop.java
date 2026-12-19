@@ -6,6 +6,7 @@ import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.RectF;
 
 import androidx.annotation.ColorInt;
@@ -38,6 +39,7 @@ public class ProfileBackdrop {
     private Bitmap bitmap, sectionsBitmap;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint sectionsPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Rect srcRect = new Rect();
     private final RectF dst = new RectF();
     private final Matrix texelsMatrix = new Matrix();
     private final Matrix sectionsMatrix = new Matrix();
@@ -72,6 +74,10 @@ public class ProfileBackdrop {
         return nexusCustomActive;
     }
 
+    public int getHeight() {
+        return height;
+    }
+
     public void clearNexusCustom() {
         if (!nexusCustomActive && !pendingNexusRender) {
             return;
@@ -92,6 +98,27 @@ public class ProfileBackdrop {
         released = true;
         nexusRenderToken++;
         pendingNexusRender = false;
+        nexusCustomActive = false;
+        bitmap = null;
+        sectionsBitmap = null;
+        sectionsSource.setBitmap(null);
+    }
+
+    /**
+     * Recycles a bitmap after any already-queued background renders on {@code globalQueue} complete,
+     * preventing crashes if a render task was mid-flight when the UI replaced or destroyed the source.
+     */
+    public static void recycleSafelyAfterQueue(@Nullable Bitmap bmp) {
+        if (bmp == null || bmp.isRecycled()) {
+            return;
+        }
+        if (Utilities.globalQueue != null) {
+            Utilities.globalQueue.postRunnable(() -> {
+                if (!bmp.isRecycled()) {
+                    bmp.recycle();
+                }
+            });
+        }
     }
 
     private final RectF sourceRect = new RectF();
@@ -248,14 +275,21 @@ public class ProfileBackdrop {
                 return;
             }
             final NexusProfileBackdropRenderer.RenderOutput out;
-            if (mode == NexusProfileConfig.BackdropMode.CUSTOM_IMAGE && customSource != null && !customSource.isRecycled()) {
-                out = NexusProfileBackdropRenderer.renderCustomImage(
-                        customSource, width, height, blurRadius, dimAlphaPercent,
-                        liquidGlassStrength, accentColor, adaptiveButtons, isLightBackdrop);
-            } else {
-                out = NexusProfileBackdropRenderer.renderPreset(
-                        mode, width, height, blurRadius, dimAlphaPercent,
-                        liquidGlassStrength, accentColor, adaptiveButtons, isLightBackdrop);
+            try {
+                if (mode == NexusProfileConfig.BackdropMode.CUSTOM_IMAGE && customSource != null && !customSource.isRecycled()) {
+                    out = NexusProfileBackdropRenderer.renderCustomImage(
+                            customSource, width, height, blurRadius, dimAlphaPercent,
+                            liquidGlassStrength, accentColor, adaptiveButtons, isLightBackdrop);
+                } else {
+                    NexusProfileConfig.BackdropMode safePreset = mode.isPreset()
+                            ? mode
+                            : NexusProfileConfig.BackdropMode.PRESET_AURORA;
+                    out = NexusProfileBackdropRenderer.renderPreset(
+                            safePreset, width, height, blurRadius, dimAlphaPercent,
+                            liquidGlassStrength, accentColor, adaptiveButtons, isLightBackdrop);
+                }
+            } catch (Throwable ignored) {
+                return;
             }
             AndroidUtilities.runOnUIThread(() -> {
                 if (released || token != nexusRenderToken) {
@@ -364,6 +398,39 @@ public class ProfileBackdrop {
         }
         paint.setAlpha(Math.round(0xFF * Math.min(1f, alpha)));
         canvas.drawBitmap(bitmap, null, dst, paint);
+    }
+
+    /**
+     * Draws the backdrop scaled to fill {@code (dstWidth, dstHeight)} with aspect-preserving center crop
+     * (zero allocations), used when the header stretches during pull-down.
+     */
+    public void drawCover(@NonNull Canvas canvas, float alpha, float dstWidth, float dstHeight) {
+        if (bitmap == null || bitmap.isRecycled() || alpha <= 0f || dstWidth <= 0f || dstHeight <= 0f) {
+            return;
+        }
+        if (!nexusCustomActive || (dstWidth == width && dstHeight == height)) {
+            draw(canvas, alpha);
+            return;
+        }
+        int bw = bitmap.getWidth();
+        int bh = bitmap.getHeight();
+        if (bw <= 0 || bh <= 0) {
+            return;
+        }
+        float srcAspect = (float) bw / bh;
+        float dstAspect = dstWidth / dstHeight;
+        if (srcAspect > dstAspect) {
+            int cropW = Math.max(1, Math.round(bh * dstAspect));
+            int left = (bw - cropW) / 2;
+            srcRect.set(left, 0, left + cropW, bh);
+        } else {
+            int cropH = Math.max(1, Math.round(bw / dstAspect));
+            int top = (bh - cropH) / 2;
+            srcRect.set(0, top, bw, top + cropH);
+        }
+        dst.set(0f, 0f, dstWidth, dstHeight);
+        paint.setAlpha(Math.round(0xFF * Math.min(1f, alpha)));
+        canvas.drawBitmap(bitmap, srcRect, dst, paint);
     }
 
     /**

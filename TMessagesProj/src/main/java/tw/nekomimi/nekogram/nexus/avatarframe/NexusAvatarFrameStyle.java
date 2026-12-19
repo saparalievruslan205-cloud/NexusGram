@@ -58,7 +58,7 @@ public final class NexusAvatarFrameStyle {
 
     public static final float MIN_IMAGE_SCALE = 0.85f;
     public static final float MAX_IMAGE_SCALE = 1.35f;
-    public static final float DEFAULT_IMAGE_SCALE = 1.08f;
+    public static final float DEFAULT_IMAGE_SCALE = 1.0f;
 
     public static final float MIN_IMAGE_ROTATION = -180.0f;
     public static final float MAX_IMAGE_ROTATION = 180.0f;
@@ -142,11 +142,11 @@ public final class NexusAvatarFrameStyle {
                         .setGradientAngle(90f)
                         .build();
             case PRESET_CAPYBARA_CROWN:
-                return b.setPrimaryColor(0xFFFFA726)
-                        .setSecondaryColor(0xFFFFE082)
-                        .setStrokeWidthDp(2.7f)
+                return b.setPrimaryColor(0xFFFFC857)
+                        .setSecondaryColor(0xFFFFF3C4)
+                        .setStrokeWidthDp(2.6f)
                         .setGlowIntensity(0.55f)
-                        .setGradientAngle(60f)
+                        .setGradientAngle(45f)
                         .build();
             case PRESET_SAKURA_WREATH:
                 return b.setPrimaryColor(0xFFFF9EBB)

@@ -260,7 +260,9 @@ public class NexusDoodleCanvasView extends View {
         float y = event.getY();
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                getParent().requestDisallowInterceptTouchEvent(true);
+                if (getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                }
                 float widthPx = brushWidthDp * Math.max(1f, AndroidUtilities.density);
                 currentStroke = new Stroke(brushColor, widthPx, eraserMode);
                 currentStroke.path.moveTo(x, y);

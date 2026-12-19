@@ -56,6 +56,7 @@ import org.telegram.ui.Components.chat.ViewPositionWatcher;
 import org.telegram.ui.Components.spoilers.SpoilerEffect;
 
 import tw.nekomimi.nekogram.NekoConfig;
+import tw.nekomimi.nekogram.nexus.bubbles.NexusBubbleStyle;
 
 public class TextMessageEnterTransition implements MessageEnterTransitionContainer.Transition {
     float fromRadius;
@@ -258,13 +259,15 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
         int normalLinesCount = 0;
         int rtlLinesCount = 0;
 
-        if (Math.abs(ColorUtils.calculateLuminance(getThemedColor(Theme.key_chat_messageTextOut)) - ColorUtils.calculateLuminance(getThemedColor(Theme.key_chat_messagePanelText))) > 0.2f) {
+        final NexusBubbleStyle.TextColors nexusColors = messageView.resolveNexusTextColors();
+        final int targetTextColor = nexusColors != null ? nexusColors.textColor : getThemedColor(Theme.key_chat_messageTextOut);
+        if (Math.abs(ColorUtils.calculateLuminance(targetTextColor) - ColorUtils.calculateLuminance(getThemedColor(Theme.key_chat_messagePanelText))) > 0.2f) {
             crossfade = true;
             changeColor = true;
         }
 
         fromColor = getThemedColor(Theme.key_chat_messagePanelText);
-        toColor = getThemedColor(Theme.key_chat_messageTextOut);
+        toColor = targetTextColor;
 
         if (messageTextLayout.getLineCount() == layout.getLineCount()) {
             n = messageTextLayout.getLineCount();
@@ -514,14 +517,15 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
 
         if (drawable != null) {
             messageView.setBackgroundTopY(container.getTop() - listView.getTop());
+            final boolean useNexus = messageView.shouldUseNexusBubble();
             Drawable shadowDrawable = drawable.getShadowDrawable();
 
-            if (alphaProgress != 1f && fromMessageDrawable != null) {
+            if (!useNexus && alphaProgress != 1f && fromMessageDrawable != null) {
                 fromMessageDrawable.setBounds((int) drawableX, (int) drawableTop, drawableRight, (int) drawableBottom);
                 fromMessageDrawable.draw(canvas);
             }
 
-            if (shadowDrawable != null) {
+            if (!useNexus && shadowDrawable != null) {
                 shadowDrawable.setAlpha((int) (255 * progressX));
                 shadowDrawable.setBounds((int) drawableX, (int) drawableTop, drawableRight, (int) drawableBottom);
                 shadowDrawable.draw(canvas);
@@ -531,7 +535,16 @@ public class TextMessageEnterTransition implements MessageEnterTransitionContain
             drawable.setAlpha((int) (255 * alphaProgress));
             drawable.setBounds((int) drawableX, (int) drawableTop, drawableRight, (int) drawableBottom);
             drawable.setDrawFullBubble(true);
-            drawable.draw(canvas);
+            if (useNexus) {
+                drawable.setNexusBubbleAllowed(true);
+            }
+            try {
+                drawable.draw(canvas);
+            } finally {
+                if (useNexus) {
+                    drawable.setNexusBubbleAllowed(false);
+                }
+            }
             drawable.setDrawFullBubble(false);
             drawable.setAlpha(255);
         }

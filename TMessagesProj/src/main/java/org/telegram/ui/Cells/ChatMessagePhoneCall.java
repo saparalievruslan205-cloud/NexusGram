@@ -23,6 +23,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.AvatarsDrawable;
 import org.telegram.ui.Components.Text;
+import tw.nekomimi.nekogram.nexus.bubbles.NexusBubbleStyle;
 import java.util.ArrayList;
 import java.util.HashSet;
 
@@ -134,7 +135,7 @@ class ChatMessagePhoneCall {
         cell.setMessageObjectInternal(messageObject);
 
         cell.totalHeight = dp(65) + cell.namesOffset;
-        if (cell.drawPinnedTop) {
+        if (cell.drawPinnedTop && !cell.shouldUseNexusBubble()) {
             cell.namesOffset -= dp(1);
         }
         if (!cell.reactionsLayoutInBubble.isSmall) {
@@ -191,6 +192,11 @@ class ChatMessagePhoneCall {
         } else {
             Theme.chat_audioTitlePaint.setColor(cell.getThemedColor(Theme.key_chat_messageTextIn));
             Theme.chat_contactPhonePaint.setColor(cell.getThemedColor(cell.isDrawSelectionBackground() ? Theme.key_chat_inTimeSelectedText : Theme.key_chat_inTimeText));
+        }
+        NexusBubbleStyle.TextColors nc = cell.resolveNexusTextColors();
+        if (nc != null) {
+            Theme.chat_audioTitlePaint.setColor(nc.textColor);
+            Theme.chat_contactPhonePaint.setColor(nc.timeColor);
         }
         cell.forceNotDrawTime = true;
         int x;

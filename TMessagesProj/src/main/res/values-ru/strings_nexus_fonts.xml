@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexusFontStudioTitle">Шрифт приложения</string>
+    <string name="NexusFontTabClassic">Классические</string>
+    <string name="NexusFontTabImported">Импорт</string>
+    <string name="NexusFontImportButton">Импортировать .ttf / .otf / .zip</string>
+    <string name="NexusFontImportHint">Скачайте любой шрифт (.ttf, .otf, .ttc или .zip архив, например с Google Fonts) и выберите его здесь. Начертания определяются автоматически.</string>
+    <string name="NexusFontApplyMonospace">Применять к коду и моноширинному</string>
+    <string name="NexusFontApplyMonospaceInfo">Также заменяет моноширинный шрифт внутри блоков кода.</string>
+    <string name="NexusFontNoImportedTitle">Пока нет импортированных шрифтов</string>
+    <string name="NexusFontNoImportedDesc">Нажмите кнопку выше, чтобы загрузить скачанный файл шрифта или ZIP-архив.</string>
+    <string name="NexusFontSampleText">Съешь же ещё этих булок · AaBb 12345</string>
+    <string name="NexusFontPreviewSender">Nexus Pro</string>
+    <string name="NexusFontPreviewMsg1">Аккуратно и чётко во всех чатах и меню!</string>
+    <string name="NexusFontPreviewMsg2">Курсив, жирный и цифры 0123456789.</string>
+    <string name="NexusFontPreviewUiRow">Чаты · Контакты · Настройки · 12:45</string>
+    <string name="NexusFontActiveBadge">Активен</string>
+    <string name="NexusFontRename">Переименовать</string>
+    <string name="NexusFontRenameHint">Название шрифта</string>
+    <string name="NexusFontDelete">Удалить</string>
+    <string name="NexusFontDeleteConfirmTitle">Удалить шрифт?</string>
+    <string name="NexusFontDeleteConfirmMsg">Удалить «%s» из импортированных шрифтов?</string>
+    <string name="NexusFontResetConfirmTitle">Сбросить шрифт?</string>
+    <string name="NexusFontResetConfirmMsg">Вернуть системный шрифт по умолчанию?</string>
+    <string name="NexusFontResetDone">Шрифт сброшен на системный</string>
+    <string name="NexusFontAppliedToast">Применён шрифт: %s</string>
+    <string name="NexusFontImportedToast">Импортирован: %s</string>
+    <string name="NexusFontImportedMultipleToast">Импортировано шрифтов: %d</string>
+    <string name="NexusFontImportError">Не удалось импортировать файл шрифта</string>
+    <string name="NexusFontSystemName">Системный</string>
+    <string name="NexusFontRobotoName">Roboto</string>
+    <string name="NexusFontRobotoLightName">Roboto Light</string>
+    <string name="NexusFontRobotoCondensedName">Roboto Condensed</string>
+    <string name="NexusFontSerifName">Serif (с засечками)</string>
+    <string name="NexusFontMerriweatherName">Merriweather</string>
+    <string name="NexusFontMonospaceName">Monospace</string>
+    <string name="NexusFontRobotoMonoName">Roboto Mono</string>
+    <string name="NexusFontCasualName">Casual</string>
+    <string name="NexusFontCursiveName">Cursive</string>
+    <string name="NexusFontSmallCapsName">Small Caps</string>
+    <string name="NexusFontWeightRegular">Regular</string>
+    <string name="NexusFontWeightBold">Bold</string>
+    <string name="NexusFontWeightItalic">Italic</string>
+    <string name="NexusFontWeightBoldItalic">Bold Italic</string>
+</resources>

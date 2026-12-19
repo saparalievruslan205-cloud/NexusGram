@@ -233,7 +233,7 @@ public class NexusAvatarDoodleView extends View {
         if (showGuideCircle) {
             float cx = canvasRect.centerX();
             float cy = canvasRect.centerY();
-            float avatarRadius = (canvasRect.width() * 0.5f) / NexusAvatarFrameRenderer.DOODLE_CANVAS_RATIO;
+            float avatarRadius = (canvasRect.width() * 0.48f) / NexusAvatarFrameRenderer.DOODLE_CANVAS_RATIO;
             canvas.drawCircle(cx, cy, avatarRadius, guidePaint);
         }
     }
@@ -264,13 +264,9 @@ public class NexusAvatarDoodleView extends View {
             if (count == 1) {
                 float px = left + stroke.xs.get(0) * w;
                 float py = top + stroke.ys.get(0) * h;
-                if (stroke.eraser) {
-                    canvas.drawPoint(px, py, p);
-                } else {
-                    p.setStyle(Paint.Style.FILL);
-                    canvas.drawCircle(px, py, strokePx * 0.5f, p);
-                    p.setStyle(Paint.Style.STROKE);
-                }
+                p.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(px, py, strokePx * 0.5f, p);
+                p.setStyle(Paint.Style.STROKE);
                 continue;
             }
 

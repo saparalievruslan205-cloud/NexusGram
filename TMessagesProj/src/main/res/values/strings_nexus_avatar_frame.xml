@@ -5,12 +5,17 @@
     <string name="NexusAvatarFrameEnable">Enable avatar frame</string>
     <string name="NexusAvatarFrameEnableDesc">Show your custom frame on your avatar in chats, profile, and drawer</string>
 
-    <string name="NexusAvatarFramePreviewLarge">Profile preview</string>
-    <string name="NexusAvatarFramePreviewSmall">42dp chat list</string>
+    <string name="NexusAvatarFramePreviewLarge">Profile</string>
+    <string name="NexusAvatarFramePreviewSmall">Chat</string>
+    <string name="NexusAvatarFramePreviewMini">Mini</string>
+
+    <string name="NexusAvatarFrameTabPresets">Presets</string>
+    <string name="NexusAvatarFrameTabEditor">Editor</string>
 
     <string name="NexusAvatarFrameSectionPresets">Artistic Presets</string>
     <string name="NexusAvatarFrameSectionSaved">Saved Presets</string>
     <string name="NexusAvatarFrameSectionColors">Colors &amp; Ring</string>
+    <string name="NexusAvatarFrameSectionLayers">Custom Layers</string>
     <string name="NexusAvatarFrameSectionImage">Custom PNG / WebP Frame</string>
     <string name="NexusAvatarFrameSectionDoodle">Finger Doodle</string>
     <string name="NexusAvatarFrameSectionShare">Import &amp; Export</string>
@@ -19,7 +24,7 @@
     <string name="NexusAvatarFramePresetNeon">Neon Ring</string>
     <string name="NexusAvatarFramePresetFrost">Winter Frost</string>
     <string name="NexusAvatarFramePresetCat">Cat Ears</string>
-    <string name="NexusAvatarFramePresetCapybara">Capybara</string>
+    <string name="NexusAvatarFramePresetCapybara">Crown</string>
     <string name="NexusAvatarFramePresetSakura">Sakura</string>
     <string name="NexusAvatarFramePresetCyber">Cyber Orbit</string>
     <string name="NexusAvatarFramePresetGlass">Liquid Glass</string>
@@ -68,4 +73,9 @@
 
     <string name="NexusAvatarFrameHexColorTitle">Custom HEX Color</string>
     <string name="NexusAvatarFrameHexColorHint">#RRGGBB</string>
+    <string name="NexusAvatarFrameCustomColor">Custom color</string>
+    <string name="NexusAvatarFrameResetTitle">Reset avatar frame?</string>
+    <string name="NexusAvatarFrameResetMsg">Turn off the frame and restore default settings?</string>
+    <string name="NexusAvatarFrameResetDone">Avatar frame reset</string>
+    <string name="NexusAvatarFrameNoSaved">No saved presets yet</string>
 </resources>

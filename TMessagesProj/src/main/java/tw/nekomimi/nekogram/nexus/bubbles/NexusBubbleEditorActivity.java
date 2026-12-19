@@ -1,43 +1,38 @@
 package tw.nekomimi.nekogram.nexus.bubbles;
 
-import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
-import android.content.Intent;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.text.TextPaint;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.FileProvider;
 import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.ApplicationLoader;
-import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
@@ -46,48 +41,180 @@ import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.TextCheckCell;
+import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.SeekBarView;
 
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 
 /**
- * Visual editor for Nexus Bubble Studio.
- * Entry point: {@code presentFragment(new NexusBubbleEditorActivity())}.
+ * Polished visual studio for Nexus message bubbles:
+ * - Pinned live 4-bubble consecutive chat &amp; photo-exclusion preview with light/dark backdrop toggle.
+ * - 2 scroll-preserving tabs: Presets (2-column gallery) and Editor (focused TikTok-style controls).
  */
 public class NexusBubbleEditorActivity extends BaseFragment {
 
-    private static final int MENU_RESET = 1;
+    private static final int MENU_RESET_CURRENT = 1;
+    private static final int MENU_RESET_ALL = 2;
 
-    private static final int REQ_PICK_STICKER = 7401;
-    private static final int REQ_PICK_FRAME = 7402;
-    private static final int REQ_IMPORT_FILE = 7403;
+    private static final int TAB_PRESETS = 0;
+    private static final int TAB_EDITOR = 1;
+
+    private static final int PRESET_TARGET_PAIR = 0;
+    private static final int PRESET_TARGET_OUT = 1;
+    private static final int PRESET_TARGET_IN = 2;
 
     private static final int[] COLOR_PALETTE = new int[]{
-            0xFF3B82F6, 0xFF6366F1, 0xFF8B5CF6, 0xFFEC4899,
-            0xFFF43F5E, 0xFFF97316, 0xFFF59E0B, 0xFF10B981,
-            0xFF06B6D4, 0xFF00F5D4, 0xFF1E293B, 0xFF0F172A,
-            0xFFF5D7B2, 0xFFFFB7C5, 0xFFE2E8F0, 0xFFFFFFFF
+            0xFF269BFF, 0xFF1D6FF2, 0xFF6366F1, 0xFF8B5CF6,
+            0xFFEC4899, 0xFFFE2C55, 0xFFFF5E7E, 0xFFF97316,
+            0xFF0D9488, 0xFF059669, 0xFF00C9D4, 0xFF1E293B,
+            0xFF0F172A, 0xFFE9C396, 0xFFEEF2F7, 0xFFFFFFFF
     };
 
-    private static final int[] DOODLE_PALETTE = new int[]{
-            0xFFFFFFFF, 0xFF111827, 0xFFFF4D6D, 0xFFFF9800,
-            0xFFFFEB3B, 0xFF4ADE80, 0xFF00F5D4, 0xFF38BDF8,
-            0xFFA78BFA, 0xFFF472B6
+    private static final int[] ORNAMENT_VALUES = new int[]{
+            NexusBubbleStyle.ORNAMENT_NONE,
+            NexusBubbleStyle.ORNAMENT_GLOSS,
+            NexusBubbleStyle.ORNAMENT_DOUBLE_FRAME,
+            NexusBubbleStyle.ORNAMENT_FROST,
+            NexusBubbleStyle.ORNAMENT_SPARKLES,
+            NexusBubbleStyle.ORNAMENT_BOKEH,
+            NexusBubbleStyle.ORNAMENT_CYBER_HUD
     };
 
+    private int currentTab = TAB_PRESETS;
+    private int presetTargetMode = PRESET_TARGET_PAIR;
     private boolean editingOutgoing = true;
-    private NexusBubbleStyle currentStyle;
+    private boolean updatingControls;
+
+    private NexusBubbleStyle outPreviewStyle;
+    private NexusBubbleStyle inPreviewStyle;
+    private NexusBubbleStyle editingStyle;
+
+    // Preview
     private BubblePreviewView previewView;
-    private LinearLayout controlsContainer;
+    private TextView previewModeBtn;
+    private TextView previewBackdropBtn;
+
+    // Tabs
+    private final TextView[] tabButtons = new TextView[2];
+    private final ScrollView[] tabScrolls = new ScrollView[2];
+
+    // Presets tab views
+    private TextCheckCell enableCell;
+    private LinearLayout presetTargetRow;
+    private final TextView[] presetTargetButtons = new TextView[3];
+    private final Map<String, PresetCardRefs> presetCards = new HashMap<>();
+
+    // Editor tab views
+    private TextCheckCell sameForBothCell;
+    private LinearLayout editorTargetRow;
+    private TextView editorOutTabBtn;
+    private TextView editorInTabBtn;
+    private ChipGroupHolder tailModeGroup;
+    private SliderRowHolder cornerRadiusSlider;
+    private ChipGroupHolder fillTypeGroup;
+    private ColorRowHolder primaryColorRow;
+    private ColorRowHolder secondaryColorRow;
+    private SliderRowHolder gradientAngleSlider;
+    private SliderRowHolder opacitySlider;
+    private ChipGroupHolder textColorModeGroup;
+    private SliderRowHolder strokeWidthSlider;
+    private ColorRowHolder strokeColorRow;
+    private TextCheckCell glowCell;
+    private ColorRowHolder glowColorRow;
+    private TextCheckCell shadowCell;
+    private ChipGroupHolder ornamentGroup;
+    private TextCheckCell accentAutoCell;
+    private ColorRowHolder accentColorRow;
+
+    private static final class PresetCardRefs {
+        final LinearLayout card;
+        final GradientDrawable bg;
+        final MiniBubblePreviewView miniOut;
+        final MiniBubblePreviewView miniIn;
+        final TextView badge;
+        final TextView title;
+
+        PresetCardRefs(LinearLayout card, GradientDrawable bg, MiniBubblePreviewView miniOut, MiniBubblePreviewView miniIn, TextView badge, TextView title) {
+            this.card = card;
+            this.bg = bg;
+            this.miniOut = miniOut;
+            this.miniIn = miniIn;
+            this.badge = badge;
+            this.title = title;
+        }
+    }
+
+    private static final class ChipGroupHolder {
+        final View root;
+        final TextView[] chips;
+
+        ChipGroupHolder(View root, TextView[] chips) {
+            this.root = root;
+            this.chips = chips;
+        }
+    }
+
+    private static final class ColorRowHolder {
+        final View root;
+        final View[] swatches;
+        final GradientDrawable[] swatchDrawables;
+
+        ColorRowHolder(View root, View[] swatches, GradientDrawable[] swatchDrawables) {
+            this.root = root;
+            this.swatches = swatches;
+            this.swatchDrawables = swatchDrawables;
+        }
+    }
+
+    private static final class SliderRowHolder {
+        final View root;
+        final TextView valueText;
+        final SeekBarView seekBar;
+        final int min;
+        final int max;
+        final ValueFormatter formatter;
+
+        SliderRowHolder(View root, TextView valueText, SeekBarView seekBar, int min, int max, ValueFormatter formatter) {
+            this.root = root;
+            this.valueText = valueText;
+            this.seekBar = seekBar;
+            this.min = min;
+            this.max = max;
+            this.formatter = formatter;
+        }
+
+        void setValue(int value) {
+            int clamped = Math.max(min, Math.min(max, value));
+            float progress = max > min ? (clamped - min) / (float) (max - min) : 0f;
+            seekBar.setProgress(progress, false);
+            valueText.setText(formatter.format(clamped));
+        }
+    }
+
+    private interface BooleanConsumer {
+        void accept(boolean value);
+    }
+
+    private interface IntConsumer {
+        void accept(int value);
+    }
+
+    private interface SliderConsumer {
+        void onChange(int value, boolean stop);
+    }
+
+    private interface ValueFormatter {
+        String format(int value);
+    }
 
     @Override
     public View createView(Context context) {
-        currentStyle = NexusBubbleConfig.getStyleCopy(editingOutgoing);
+        loadStylesFromConfig();
 
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
@@ -97,45 +224,70 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             public void onItemClick(int id) {
                 if (id == -1) {
                     finishFragment();
-                } else if (id == MENU_RESET) {
-                    applyStyle(NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_DEFAULT, editingOutgoing));
-                    rebuildControls(context);
+                } else if (id == MENU_RESET_CURRENT) {
+                    NexusBubbleStyle def = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_DEFAULT, editingOutgoing);
+                    editingStyle = def.copy();
+                    if (editingOutgoing || NexusBubbleConfig.isSameForBoth()) {
+                        outPreviewStyle = def.copy();
+                    } else {
+                        inPreviewStyle = def.copy();
+                    }
+                    NexusBubbleConfig.setStyle(editingOutgoing, def);
+                    notifyThemeUpdated();
+                    syncUiFromState();
+                    showBulletin(R.raw.info, LocaleController.getString(R.string.NexusBubbleResetDone));
+                } else if (id == MENU_RESET_ALL) {
+                    NexusBubbleStyle defOut = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_DEFAULT, true);
+                    NexusBubbleStyle defIn = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_DEFAULT, false);
+                    outPreviewStyle = defOut.copy();
+                    inPreviewStyle = defIn.copy();
+                    NexusBubbleConfig.setStylePair(defOut, defIn);
+                    NexusBubbleConfig.setEnabled(false);
+                    editingStyle = editingOutgoing ? outPreviewStyle.copy() : inPreviewStyle.copy();
+                    notifyThemeUpdated();
+                    syncUiFromState();
+                    showBulletin(R.raw.info, LocaleController.getString(R.string.NexusBubbleResetDone));
                 }
             }
         });
         ActionBarMenu menu = actionBar.createMenu();
-        menu.addItem(0, R.drawable.ic_ab_other)
-                .addSubItem(MENU_RESET, 0, LocaleController.getString(R.string.NexusBubbleResetStyle));
+        var moreItem = menu.addItem(0, R.drawable.ic_ab_other);
+        moreItem.addSubItem(MENU_RESET_CURRENT, R.drawable.msg_reset, LocaleController.getString(R.string.NexusBubbleResetStyle));
+        moreItem.addSubItem(MENU_RESET_ALL, R.drawable.msg_delete, LocaleController.getString(R.string.NexusBubbleResetAll));
 
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
 
-        previewView = new BubblePreviewView(context);
-        root.addView(previewView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 196));
+        // 1. Pinned Live Preview Stage
+        root.addView(buildPreviewStage(context), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 224));
 
-        ScrollView scrollView = new ScrollView(context);
-        scrollView.setFillViewport(true);
-        controlsContainer = new LinearLayout(context);
-        controlsContainer.setOrientation(LinearLayout.VERTICAL);
-        controlsContainer.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(24));
-        scrollView.addView(controlsContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        root.addView(scrollView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
+        // 2. Clean 2-tab Bar
+        root.addView(buildTabBar(context), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 46));
 
-        rebuildControls(context);
-        previewView.invalidate();
+        // 3. Scroll-preserving Tab Content Container
+        FrameLayout tabContainer = new FrameLayout(context);
+        tabScrolls[TAB_PRESETS] = wrapInScroll(context, buildPresetsTab(context));
+        tabScrolls[TAB_EDITOR] = wrapInScroll(context, buildEditorTab(context));
+        for (int i = 0; i < 2; i++) {
+            tabContainer.addView(tabScrolls[i], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        }
+        root.addView(tabContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
+
+        selectTab(TAB_PRESETS);
+        syncUiFromState();
 
         fragmentView = root;
         return fragmentView;
     }
 
-    private void applyStyle(@NonNull NexusBubbleStyle updated) {
-        currentStyle = updated.copy().clamp();
-        NexusBubbleConfig.setStyle(editingOutgoing, currentStyle);
-        if (previewView != null) {
-            previewView.invalidate();
+    private void loadStylesFromConfig() {
+        outPreviewStyle = NexusBubbleConfig.getStyleCopy(true);
+        inPreviewStyle = NexusBubbleConfig.getStyleCopy(false);
+        if (NexusBubbleConfig.isSameForBoth()) {
+            editingOutgoing = true;
         }
-        notifyThemeUpdated();
+        editingStyle = editingOutgoing ? outPreviewStyle.copy() : inPreviewStyle.copy();
     }
 
     private void notifyThemeUpdated() {
@@ -145,637 +297,777 @@ public class NexusBubbleEditorActivity extends BaseFragment {
         }
     }
 
-    private void rebuildControls(@NonNull Context context) {
-        controlsContainer.removeAllViews();
+    private void showBulletin(int rawRes, @NonNull String text) {
+        try {
+            BulletinFactory.of(this).createSimpleBulletin(rawRes, text).show();
+        } catch (Throwable ignored) {
+            Context ctx = getParentActivity();
+            if (ctx != null) {
+                Toast.makeText(ctx, text, Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
 
-        // 1. Master toggles & target tabs
-        LinearLayout topCard = createCard(context);
-        topCard.addView(createSwitchRow(context, LocaleController.getString(R.string.NexusBubbleEnable),
-                NexusBubbleConfig.isEnabled(), checked -> {
-                    NexusBubbleConfig.setEnabled(checked);
-                    if (previewView != null) {
-                        previewView.invalidate();
-                    }
-                    notifyThemeUpdated();
-                }));
-        topCard.addView(createSwitchRow(context, LocaleController.getString(R.string.NexusBubbleSameForBoth),
-                NexusBubbleConfig.isSameForBoth(), checked -> {
-                    NexusBubbleConfig.setSameForBoth(checked);
-                    if (checked) {
-                        editingOutgoing = true;
-                    }
-                    currentStyle = NexusBubbleConfig.getStyleCopy(editingOutgoing);
-                    rebuildControls(context);
-                    if (previewView != null) {
-                        previewView.invalidate();
-                    }
-                    notifyThemeUpdated();
-                }));
+    private void persistEditingStyle(boolean broadcast) {
+        NexusBubbleStyle sanitized = editingStyle.copy().clamp();
+        editingStyle = sanitized;
+        if (NexusBubbleConfig.isSameForBoth() || editingOutgoing) {
+            outPreviewStyle = sanitized.copy();
+        } else {
+            inPreviewStyle = sanitized.copy();
+        }
+        if (broadcast) {
+            boolean wasEnabled = NexusBubbleConfig.isEnabled();
+            if (!wasEnabled && sanitized.isCustomized()) {
+                NexusBubbleConfig.setEnabled(true);
+                if (enableCell != null) {
+                    enableCell.setChecked(true);
+                }
+            }
+            NexusBubbleConfig.setStyle(editingOutgoing, sanitized);
+            notifyThemeUpdated();
+        }
+        if (previewView != null) {
+            previewView.invalidate();
+        }
+    }
 
-        if (!NexusBubbleConfig.isSameForBoth()) {
-            LinearLayout tabRow = new LinearLayout(context);
-            tabRow.setOrientation(LinearLayout.HORIZONTAL);
-            tabRow.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(2));
-            tabRow.addView(createTabButton(context, LocaleController.getString(R.string.NexusBubbleTabOutgoing), editingOutgoing, () -> {
-                if (!editingOutgoing) {
+    private void selectTab(int tab) {
+        currentTab = tab;
+        int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueButton);
+        int idle = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
+        for (int i = 0; i < 2; i++) {
+            boolean active = i == tab;
+            tabScrolls[i].setVisibility(active ? View.VISIBLE : View.GONE);
+            tabButtons[i].setTextColor(active ? accent : idle);
+            tabButtons[i].setTypeface(active ? AndroidUtilities.bold() : Typeface.DEFAULT);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(AndroidUtilities.dp(10));
+            bg.setColor(active ? ColorUtils.setAlphaComponent(accent, 28) : Color.TRANSPARENT);
+            tabButtons[i].setBackground(bg);
+        }
+    }
+
+    // ---- Stage & Tabs ----
+
+    private View buildPreviewStage(@NonNull Context context) {
+        FrameLayout stage = new FrameLayout(context);
+        previewView = new BubblePreviewView(context);
+        stage.addView(previewView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+        LinearLayout pills = new LinearLayout(context);
+        pills.setOrientation(LinearLayout.HORIZONTAL);
+        pills.setGravity(Gravity.CENTER_VERTICAL);
+
+        previewModeBtn = createOverlayPill(context, LocaleController.getString(R.string.NexusBubblePreviewModeChat));
+        previewModeBtn.setOnClickListener(v -> {
+            previewView.togglePhotoMode();
+            updatePreviewPills();
+        });
+        pills.addView(previewModeBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 28, 0, 0, 6, 0));
+
+        previewBackdropBtn = createOverlayPill(context, "🌙");
+        previewBackdropBtn.setOnClickListener(v -> {
+            previewView.toggleBackdrop();
+            updatePreviewPills();
+        });
+        pills.addView(previewBackdropBtn, LayoutHelper.createLinear(34, 28));
+
+        stage.addView(pills, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.END, 0, 8, 10, 0));
+        updatePreviewPills();
+        return stage;
+    }
+
+    private void updatePreviewPills() {
+        if (previewView == null) {
+            return;
+        }
+        previewModeBtn.setText(LocaleController.getString(
+                previewView.showPhotoMode ? R.string.NexusBubblePreviewModePhoto : R.string.NexusBubblePreviewModeChat
+        ));
+        previewBackdropBtn.setText(previewView.darkBackdrop ? "🌙" : "☀️");
+    }
+
+    private TextView createOverlayPill(@NonNull Context context, @NonNull String text) {
+        TextView tv = new TextView(context);
+        tv.setText(text);
+        tv.setGravity(Gravity.CENTER);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        tv.setTypeface(AndroidUtilities.bold());
+        tv.setTextColor(0xFFFFFFFF);
+        tv.setPadding(AndroidUtilities.dp(10), 0, AndroidUtilities.dp(10), 0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(AndroidUtilities.dp(14));
+        bg.setColor(0x88000000);
+        bg.setStroke(AndroidUtilities.dp(1), 0x33FFFFFF);
+        tv.setBackground(bg);
+        return tv;
+    }
+
+    private View buildTabBar(@NonNull Context context) {
+        LinearLayout bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        bar.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(5), AndroidUtilities.dp(10), AndroidUtilities.dp(5));
+
+        String[] titles = new String[]{
+                LocaleController.getString(R.string.NexusBubbleTabPresets),
+                LocaleController.getString(R.string.NexusBubbleTabEditor)
+        };
+        for (int i = 0; i < 2; i++) {
+            final int tabIdx = i;
+            TextView tv = new TextView(context);
+            tv.setText(titles[i]);
+            tv.setGravity(Gravity.CENTER);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setOnClickListener(v -> selectTab(tabIdx));
+            tabButtons[i] = tv;
+            bar.addView(tv, LayoutHelper.createLinear(0, 34, 1f, i == 0 ? 0 : 4, 0, i == 1 ? 0 : 4, 0));
+        }
+        return bar;
+    }
+
+    private ScrollView wrapInScroll(@NonNull Context context, @NonNull View content) {
+        ScrollView scroll = new ScrollView(context);
+        scroll.setFillViewport(true);
+        scroll.addView(content, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        return scroll;
+    }
+
+    // ---- Tab 1: Presets ----
+
+    private View buildPresetsTab(@NonNull Context context) {
+        LinearLayout container = createTabContent(context);
+
+        LinearLayout topCard = createCard(context, 0, 4, 0, 6);
+        enableCell = new TextCheckCell(context);
+        enableCell.setBackground(Theme.getSelectorDrawable(false));
+        enableCell.setTextAndCheck(LocaleController.getString(R.string.NexusBubbleEnable), NexusBubbleConfig.isEnabled(), false);
+        enableCell.setOnClickListener(v -> {
+            boolean next = !NexusBubbleConfig.isEnabled();
+            if (next && !outPreviewStyle.isCustomized() && !inPreviewStyle.isCustomized()) {
+                NexusBubbleStyle out = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_TIKTOK_BLUE, true);
+                NexusBubbleStyle in = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_TIKTOK_BLUE, false);
+                outPreviewStyle = out.copy();
+                inPreviewStyle = in.copy();
+                editingStyle = editingOutgoing ? out.copy() : in.copy();
+                NexusBubbleConfig.setStylePair(out, in);
+            }
+            NexusBubbleConfig.setEnabled(next);
+            notifyThemeUpdated();
+            syncUiFromState();
+        });
+        topCard.addView(enableCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        presetTargetRow = new LinearLayout(context);
+        presetTargetRow.setOrientation(LinearLayout.HORIZONTAL);
+        presetTargetRow.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(2), AndroidUtilities.dp(12), AndroidUtilities.dp(6));
+        String[] targetTitles = new String[]{
+                LocaleController.getString(R.string.NexusBubbleTargetPair),
+                LocaleController.getString(R.string.NexusBubbleTabOutgoing),
+                LocaleController.getString(R.string.NexusBubbleTabIncoming)
+        };
+        for (int i = 0; i < 3; i++) {
+            final int mode = i;
+            TextView btn = new TextView(context);
+            btn.setText(targetTitles[i]);
+            btn.setGravity(Gravity.CENTER);
+            btn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+            btn.setSingleLine(true);
+            btn.setEllipsize(TextUtils.TruncateAt.END);
+            btn.setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(6), AndroidUtilities.dp(6), AndroidUtilities.dp(6));
+            btn.setOnClickListener(v -> {
+                presetTargetMode = mode;
+                if (mode == PRESET_TARGET_OUT) {
                     editingOutgoing = true;
-                    currentStyle = NexusBubbleConfig.getStyleCopy(true);
-                    rebuildControls(context);
-                    if (previewView != null) {
-                        previewView.invalidate();
-                    }
-                }
-            }), LayoutHelper.createLinear(0, 38, 1f, 0, 0, 6, 0));
-            tabRow.addView(createTabButton(context, LocaleController.getString(R.string.NexusBubbleTabIncoming), !editingOutgoing, () -> {
-                if (editingOutgoing) {
+                    editingStyle = NexusBubbleConfig.getStyleCopy(true);
+                } else if (mode == PRESET_TARGET_IN) {
                     editingOutgoing = false;
-                    currentStyle = NexusBubbleConfig.getStyleCopy(false);
-                    rebuildControls(context);
-                    if (previewView != null) {
-                        previewView.invalidate();
-                    }
+                    editingStyle = NexusBubbleConfig.getStyleCopy(false);
                 }
-            }), LayoutHelper.createLinear(0, 38, 1f, 6, 0, 0, 0));
-            topCard.addView(tabRow);
+                syncUiFromState();
+            });
+            presetTargetButtons[i] = btn;
+            presetTargetRow.addView(btn, LayoutHelper.createLinear(0, 34, 1f, i == 0 ? 0 : 4, 0, i == 2 ? 0 : 4, 0));
         }
-        controlsContainer.addView(topCard);
+        topCard.addView(presetTargetRow);
+        container.addView(topCard);
 
-        // 2. Built-in Presets Carousel
-        LinearLayout presetsCard = createCard(context);
-        presetsCard.addView(createSectionHeader(context, LocaleController.getString(R.string.NexusBubbleSectionPresets)));
-        HorizontalScrollView hsv = new HorizontalScrollView(context);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout presetRow = new LinearLayout(context);
-        presetRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (String presetId : NexusBubbleStyle.BUILT_IN_PRESETS) {
-            presetRow.addView(createPresetChipCard(context, presetId));
+        // 2-column preset gallery
+        LinearLayout galleryHeaderCard = createCard(context, 12, 10, 12, 12);
+        galleryHeaderCard.addView(createSectionHeader(context, LocaleController.getString(R.string.NexusBubbleSectionPresets)));
+
+        presetCards.clear();
+        String[] presets = NexusBubbleStyle.BUILT_IN_PRESETS;
+        for (int i = 0; i < presets.length; i += 2) {
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.addView(createPresetGridCard(context, presets[i]), LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 4, 4, 4));
+            if (i + 1 < presets.length) {
+                row.addView(createPresetGridCard(context, presets[i + 1]), LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 4, 4, 0, 4));
+            } else {
+                View spacer = new View(context);
+                row.addView(spacer, LayoutHelper.createLinear(0, 1, 1f, 4, 4, 0, 4));
+            }
+            galleryHeaderCard.addView(row);
         }
-        hsv.addView(presetRow);
-        presetsCard.addView(hsv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 4));
-        controlsContainer.addView(presetsCard);
+        container.addView(galleryHeaderCard);
+        return container;
+    }
 
-        // 3. Shape
-        LinearLayout shapeCard = createCard(context);
+    private View createPresetGridCard(@NonNull Context context, @NonNull String presetId) {
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(10), AndroidUtilities.dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(AndroidUtilities.dp(14));
+        card.setBackground(bg);
+
+        // Header row with title + selected badge
+        LinearLayout header = new LinearLayout(context);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(context);
+        title.setText(getPresetTitle(presetId));
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        title.setTypeface(AndroidUtilities.bold());
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        header.addView(title, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+
+        TextView badge = new TextView(context);
+        badge.setText("✓");
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        badge.setTypeface(AndroidUtilities.bold());
+        badge.setGravity(Gravity.CENTER);
+        badge.setTextColor(0xFFFFFFFF);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setShape(GradientDrawable.OVAL);
+        badgeBg.setColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueButton));
+        badge.setBackground(badgeBg);
+        header.addView(badge, LayoutHelper.createLinear(18, 18, 4, 0, 0, 0));
+        card.addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
+
+        // Paired sample bubbles (incoming top, outgoing bottom)
+        NexusBubbleStyle sampleIn = NexusBubbleStyle.createPreset(presetId, false);
+        NexusBubbleStyle sampleOut = NexusBubbleStyle.createPreset(presetId, true);
+        MiniBubblePreviewView miniIn = new MiniBubblePreviewView(context, sampleIn, false);
+        MiniBubblePreviewView miniOut = new MiniBubblePreviewView(context, sampleOut, true);
+        card.addView(miniIn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 34, 0, 0, 0, 3));
+        card.addView(miniOut, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 34));
+
+        card.setOnClickListener(v -> applyBuiltInPreset(presetId));
+        presetCards.put(presetId, new PresetCardRefs(card, bg, miniOut, miniIn, badge, title));
+        return card;
+    }
+
+    private void applyBuiltInPreset(@NonNull String presetId) {
+        boolean isDefault = NexusBubbleStyle.PRESET_DEFAULT.equals(presetId);
+        if (!isDefault && !NexusBubbleConfig.isEnabled()) {
+            NexusBubbleConfig.setEnabled(true);
+        }
+        if (presetTargetMode == PRESET_TARGET_PAIR && !NexusBubbleConfig.isSameForBoth()) {
+            NexusBubbleStyle out = NexusBubbleStyle.createPreset(presetId, true);
+            NexusBubbleStyle in = NexusBubbleStyle.createPreset(presetId, false);
+            outPreviewStyle = out.copy();
+            inPreviewStyle = in.copy();
+            editingStyle = editingOutgoing ? out.copy() : in.copy();
+            NexusBubbleConfig.setStylePair(out, in);
+        } else {
+            boolean targetOut = NexusBubbleConfig.isSameForBoth() || (presetTargetMode == PRESET_TARGET_OUT) || (presetTargetMode == PRESET_TARGET_PAIR);
+            editingOutgoing = targetOut;
+            NexusBubbleStyle chosen = NexusBubbleStyle.createPreset(presetId, targetOut);
+            editingStyle = chosen.copy();
+            if (targetOut || NexusBubbleConfig.isSameForBoth()) {
+                outPreviewStyle = chosen.copy();
+            } else {
+                inPreviewStyle = chosen.copy();
+            }
+            NexusBubbleConfig.setStyle(targetOut, chosen);
+        }
+        notifyThemeUpdated();
+        syncUiFromState();
+    }
+
+    // ---- Tab 2: Editor ----
+
+    private View buildEditorTab(@NonNull Context context) {
+        LinearLayout container = createTabContent(context);
+
+        LinearLayout targetCard = createCard(context, 0, 4, 0, 6);
+        sameForBothCell = new TextCheckCell(context);
+        sameForBothCell.setBackground(Theme.getSelectorDrawable(false));
+        sameForBothCell.setTextAndCheck(LocaleController.getString(R.string.NexusBubbleSameForBoth), NexusBubbleConfig.isSameForBoth(), true);
+        sameForBothCell.setOnClickListener(v -> {
+            boolean next = !NexusBubbleConfig.isSameForBoth();
+            NexusBubbleConfig.setSameForBoth(next);
+            if (next) {
+                editingOutgoing = true;
+                presetTargetMode = PRESET_TARGET_OUT;
+            }
+            loadStylesFromConfig();
+            notifyThemeUpdated();
+            syncUiFromState();
+        });
+        targetCard.addView(sameForBothCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        editorTargetRow = new LinearLayout(context);
+        editorTargetRow.setOrientation(LinearLayout.HORIZONTAL);
+        editorTargetRow.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(6), AndroidUtilities.dp(12), AndroidUtilities.dp(6));
+        editorOutTabBtn = new TextView(context);
+        editorOutTabBtn.setText(LocaleController.getString(R.string.NexusBubbleTabOutgoing));
+        editorOutTabBtn.setGravity(Gravity.CENTER);
+        editorOutTabBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        editorOutTabBtn.setOnClickListener(v -> switchEditingSide(true));
+        editorInTabBtn = new TextView(context);
+        editorInTabBtn.setText(LocaleController.getString(R.string.NexusBubbleTabIncoming));
+        editorInTabBtn.setGravity(Gravity.CENTER);
+        editorInTabBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        editorInTabBtn.setOnClickListener(v -> switchEditingSide(false));
+        editorTargetRow.addView(editorOutTabBtn, LayoutHelper.createLinear(0, 36, 1f, 0, 0, 4, 0));
+        editorTargetRow.addView(editorInTabBtn, LayoutHelper.createLinear(0, 36, 1f, 4, 0, 0, 0));
+        targetCard.addView(editorTargetRow);
+        container.addView(targetCard);
+
+        // Shape card
+        LinearLayout shapeCard = createCard(context, 14, 12, 14, 12);
         shapeCard.addView(createSectionHeader(context, LocaleController.getString(R.string.NexusBubbleSectionShape)));
-        shapeCard.addView(createSliderRow(context, LocaleController.getString(R.string.NexusBubbleCornerRadius),
-                NexusBubbleStyle.MIN_CORNER_RADIUS_DP, NexusBubbleStyle.MAX_CORNER_RADIUS_DP, currentStyle.cornerRadiusDp, "dp",
-                val -> {
-                    currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                    currentStyle.cornerRadiusDp = val;
-                    applyStyle(currentStyle);
-                }));
-        shapeCard.addView(createChipGroup(context, LocaleController.getString(R.string.NexusBubbleTailMode),
+        tailModeGroup = createChipGroup(context, LocaleController.getString(R.string.NexusBubbleTailMode),
                 new String[]{
                         LocaleController.getString(R.string.NexusBubbleTailClassic),
                         LocaleController.getString(R.string.NexusBubbleTailNone),
                         LocaleController.getString(R.string.NexusBubbleTailCapsule),
-                        LocaleController.getString(R.string.NexusBubbleTailCutCorners)
-                }, currentStyle.tailMode, idx -> {
-                    currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                    currentStyle.tailMode = idx;
-                    applyStyle(currentStyle);
-                    rebuildControls(context);
-                }));
-        controlsContainer.addView(shapeCard);
+                        LocaleController.getString(R.string.NexusBubbleTailCutCorners),
+                        LocaleController.getString(R.string.NexusBubbleShapeCatEars),
+                        LocaleController.getString(R.string.NexusBubbleShapeBearEars),
+                        LocaleController.getString(R.string.NexusBubbleShapeCloud),
+                        LocaleController.getString(R.string.NexusBubbleShapePixel)
+                }, idx -> {
+                    if (updatingControls) return;
+                    editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+                    editingStyle.tailMode = idx;
+                    persistEditingStyle(true);
+                    syncUiFromState();
+                });
+        shapeCard.addView(tailModeGroup.root);
+        cornerRadiusSlider = createSliderRow(context, LocaleController.getString(R.string.NexusBubbleCornerRadius),
+                NexusBubbleStyle.MIN_CORNER_RADIUS_DP, NexusBubbleStyle.MAX_CORNER_RADIUS_DP,
+                val -> val + " dp", (val, stop) -> {
+                    if (updatingControls) return;
+                    editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+                    editingStyle.cornerRadiusDp = val;
+                    persistEditingStyle(stop);
+                    if (stop) syncUiFromState();
+                });
+        shapeCard.addView(cornerRadiusSlider.root);
+        container.addView(shapeCard);
 
-        // 4. Fill & Opacity
-        LinearLayout fillCard = createCard(context);
+        // Fill & Text card
+        LinearLayout fillCard = createCard(context, 14, 12, 14, 12);
         fillCard.addView(createSectionHeader(context, LocaleController.getString(R.string.NexusBubbleSectionFill)));
-        fillCard.addView(createChipGroup(context, LocaleController.getString(R.string.NexusBubbleFillType),
+        fillTypeGroup = createChipGroup(context, LocaleController.getString(R.string.NexusBubbleFillType),
                 new String[]{
                         LocaleController.getString(R.string.NexusBubbleFillTheme),
                         LocaleController.getString(R.string.NexusBubbleFillSolid),
                         LocaleController.getString(R.string.NexusBubbleFillGradient),
                         LocaleController.getString(R.string.NexusBubbleFillGlass)
-                }, currentStyle.fillType, idx -> {
-                    currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                    currentStyle.fillType = idx;
-                    applyStyle(currentStyle);
-                    rebuildControls(context);
-                }));
-        if (currentStyle.fillType != NexusBubbleStyle.FILL_THEME_DEFAULT) {
-            fillCard.addView(createColorRow(context, LocaleController.getString(R.string.NexusBubbleColorPrimary),
-                    currentStyle.fillColor1, c -> {
-                        currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                        currentStyle.fillColor1 = c;
-                        applyStyle(currentStyle);
-                    }));
-        }
-        if (currentStyle.fillType == NexusBubbleStyle.FILL_GRADIENT || currentStyle.fillType == NexusBubbleStyle.FILL_TRANSPARENT_GLASS) {
-            fillCard.addView(createColorRow(context, LocaleController.getString(R.string.NexusBubbleColorSecondary),
-                    currentStyle.fillColor2, c -> {
-                        currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                        currentStyle.fillColor2 = c;
-                        applyStyle(currentStyle);
-                    }));
-        }
-        if (currentStyle.fillType == NexusBubbleStyle.FILL_GRADIENT) {
-            fillCard.addView(createSliderRow(context, LocaleController.getString(R.string.NexusBubbleGradientAngle),
-                    0, 360, currentStyle.gradientAngle, "°", val -> {
-                        currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                        currentStyle.gradientAngle = val;
-                        applyStyle(currentStyle);
-                    }));
-        }
-        fillCard.addView(createSliderRow(context, LocaleController.getString(R.string.NexusBubbleOpacity),
-                NexusBubbleStyle.MIN_OPACITY_PERCENT, NexusBubbleStyle.MAX_OPACITY_PERCENT, currentStyle.opacityPercent, "%",
-                val -> {
-                    currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                    currentStyle.opacityPercent = val;
-                    applyStyle(currentStyle);
-                }));
-        controlsContainer.addView(fillCard);
+                }, idx -> {
+                    if (updatingControls) return;
+                    editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+                    editingStyle.fillType = idx;
+                    persistEditingStyle(true);
+                    syncUiFromState();
+                });
+        fillCard.addView(fillTypeGroup.root);
 
-        // 5. Border & Effects
-        LinearLayout effectsCard = createCard(context);
+        primaryColorRow = createColorRow(context, LocaleController.getString(R.string.NexusBubbleColorPrimary),
+                () -> editingStyle.fillColor1, false, c -> {
+                    editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+                    editingStyle.fillColor1 = c;
+                    persistEditingStyle(true);
+                    syncUiFromState();
+                });
+        fillCard.addView(primaryColorRow.root);
+
+        secondaryColorRow = createColorRow(context, LocaleController.getString(R.string.NexusBubbleColorSecondary),
+                () -> editingStyle.fillColor2, false, c -> {
+                    editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+                    editingStyle.fillColor2 = c;
+                    persistEditingStyle(true);
+                    syncUiFromState();
+                });
+        fillCard.addView(secondaryColorRow.root);
+
+        gradientAngleSlider = createSliderRow(context, LocaleController.getString(R.string.NexusBubbleGradientAngle),
+                0, 360, val -> val + "°", (val, stop) -> {
+                    if (updatingControls) return;
+                    editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+                    editingStyle.gradientAngle = val;
+                    persistEditingStyle(stop);
+                });
+        fillCard.addView(gradientAngleSlider.root);
+
+        opacitySlider = createSliderRow(context, LocaleController.getString(R.string.NexusBubbleOpacity),
+                NexusBubbleStyle.MIN_OPACITY_PERCENT, NexusBubbleStyle.MAX_OPACITY_PERCENT,
+                val -> val + "%", (val, stop) -> {
+                    if (updatingControls) return;
+                    editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+                    editingStyle.opacityPercent = val;
+                    persistEditingStyle(stop);
+                });
+        fillCard.addView(opacitySlider.root);
+
+        textColorModeGroup = createChipGroup(context, LocaleController.getString(R.string.NexusBubbleTextColorMode),
+                new String[]{
+                        LocaleController.getString(R.string.NexusBubbleTextAuto),
+                        LocaleController.getString(R.string.NexusBubbleTextTheme),
+                        LocaleController.getString(R.string.NexusBubbleTextLight),
+                        LocaleController.getString(R.string.NexusBubbleTextDark)
+                }, idx -> {
+                    if (updatingControls) return;
+                    editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+                    editingStyle.textColorMode = idx;
+                    persistEditingStyle(true);
+                    syncUiFromState();
+                });
+        fillCard.addView(textColorModeGroup.root);
+        container.addView(fillCard);
+
+        // Border & Decor card
+        LinearLayout effectsCard = createCard(context, 14, 12, 14, 12);
         effectsCard.addView(createSectionHeader(context, LocaleController.getString(R.string.NexusBubbleSectionEffects)));
-        effectsCard.addView(createSliderRow(context, LocaleController.getString(R.string.NexusBubbleStrokeWidth),
-                0, 30, Math.round(currentStyle.strokeWidthDp * 10f), "x0.1dp", val -> {
-                    currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                    currentStyle.strokeWidthDp = val / 10f;
-                    applyStyle(currentStyle);
-                }));
-        if (currentStyle.strokeWidthDp > 0.01f) {
-            effectsCard.addView(createColorRow(context, LocaleController.getString(R.string.NexusBubbleStrokeColor),
-                    currentStyle.strokeColor, c -> {
-                        currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                        currentStyle.strokeColor = c;
-                        applyStyle(currentStyle);
-                    }));
-        }
-        effectsCard.addView(createSwitchRow(context, LocaleController.getString(R.string.NexusBubbleGlow),
-                currentStyle.glowEnabled, checked -> {
-                    currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                    currentStyle.glowEnabled = checked;
-                    applyStyle(currentStyle);
-                    rebuildControls(context);
-                }));
-        if (currentStyle.glowEnabled) {
-            effectsCard.addView(createColorRow(context, LocaleController.getString(R.string.NexusBubbleGlowColor),
-                    currentStyle.glowColor, c -> {
-                        currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                        currentStyle.glowColor = c;
-                        applyStyle(currentStyle);
-                    }));
-        }
-        effectsCard.addView(createSwitchRow(context, LocaleController.getString(R.string.NexusBubbleAccentStripe),
-                currentStyle.accentStripeEnabled, checked -> {
-                    currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                    currentStyle.accentStripeEnabled = checked;
-                    applyStyle(currentStyle);
-                    rebuildControls(context);
-                }));
-        if (currentStyle.accentStripeEnabled) {
-            effectsCard.addView(createColorRow(context, LocaleController.getString(R.string.NexusBubbleAccentStripeColor),
-                    currentStyle.accentStripeColor, c -> {
-                        currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                        currentStyle.accentStripeColor = c;
-                        applyStyle(currentStyle);
-                    }));
-        }
-        effectsCard.addView(createSwitchRow(context, LocaleController.getString(R.string.NexusBubbleShadow),
-                currentStyle.shadowEnabled, checked -> {
-                    currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                    currentStyle.shadowEnabled = checked;
-                    applyStyle(currentStyle);
-                }));
-        controlsContainer.addView(effectsCard);
 
-        // 6. Ornaments
-        LinearLayout decorCard = createCard(context);
-        decorCard.addView(createSectionHeader(context, LocaleController.getString(R.string.NexusBubbleSectionDecor)));
-        decorCard.addView(createChipGroup(context, null,
+        strokeWidthSlider = createSliderRow(context, LocaleController.getString(R.string.NexusBubbleStrokeWidth),
+                0, Math.round(NexusBubbleStyle.MAX_STROKE_WIDTH_DP * 10f),
+                val -> String.format(Locale.US, "%.1f dp", val / 10f), (val, stop) -> {
+                    if (updatingControls) return;
+                    editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+                    editingStyle.strokeWidthDp = val / 10f;
+                    persistEditingStyle(stop);
+                    if (stop) syncUiFromState();
+                });
+        effectsCard.addView(strokeWidthSlider.root);
+
+        strokeColorRow = createColorRow(context, LocaleController.getString(R.string.NexusBubbleStrokeColor),
+                () -> editingStyle.strokeColor, true, c -> {
+                    editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+                    editingStyle.strokeColor = c;
+                    persistEditingStyle(true);
+                    syncUiFromState();
+                });
+        effectsCard.addView(strokeColorRow.root);
+
+        glowCell = new TextCheckCell(context);
+        glowCell.setBackground(Theme.getSelectorDrawable(false));
+        glowCell.setTextAndCheck(LocaleController.getString(R.string.NexusBubbleGlow), editingStyle.glowEnabled, true);
+        glowCell.setOnClickListener(v -> {
+            editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+            editingStyle.glowEnabled = !editingStyle.glowEnabled;
+            persistEditingStyle(true);
+            syncUiFromState();
+        });
+        effectsCard.addView(glowCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, -14, 4, -14, 0));
+
+        glowColorRow = createColorRow(context, LocaleController.getString(R.string.NexusBubbleGlowColor),
+                () -> editingStyle.glowColor, true, c -> {
+                    editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+                    editingStyle.glowColor = c;
+                    persistEditingStyle(true);
+                    syncUiFromState();
+                });
+        effectsCard.addView(glowColorRow.root);
+
+        shadowCell = new TextCheckCell(context);
+        shadowCell.setBackground(Theme.getSelectorDrawable(false));
+        shadowCell.setTextAndCheck(LocaleController.getString(R.string.NexusBubbleShadow), editingStyle.shadowEnabled, false);
+        shadowCell.setOnClickListener(v -> {
+            editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+            editingStyle.shadowEnabled = !editingStyle.shadowEnabled;
+            persistEditingStyle(true);
+            syncUiFromState();
+        });
+        effectsCard.addView(shadowCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, -14, 0, -14, 4));
+
+        ornamentGroup = createChipGroup(context, LocaleController.getString(R.string.NexusBubbleSectionFinish),
                 new String[]{
                         LocaleController.getString(R.string.NexusBubbleOrnamentNone),
-                        LocaleController.getString(R.string.NexusBubblePresetCapybara),
-                        LocaleController.getString(R.string.NexusBubblePresetCatEars),
-                        LocaleController.getString(R.string.NexusBubblePresetWinter),
-                        LocaleController.getString(R.string.NexusBubblePresetSakura),
-                        LocaleController.getString(R.string.NexusBubblePresetPixelRpg),
-                        LocaleController.getString(R.string.NexusBubblePresetCyberHud)
-                }, currentStyle.ornamentType, idx -> {
-                    currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                    currentStyle.ornamentType = idx;
-                    applyStyle(currentStyle);
-                    rebuildControls(context);
-                }));
-        controlsContainer.addView(decorCard);
-
-        // 7. Custom Sticker, 9-Slice Frame & Doodle
-        LinearLayout mediaCard = createCard(context);
-        mediaCard.addView(createSectionHeader(context, LocaleController.getString(R.string.NexusBubbleSectionCustomMedia)));
-
-        LinearLayout stickerBtnRow = new LinearLayout(context);
-        stickerBtnRow.setOrientation(LinearLayout.HORIZONTAL);
-        stickerBtnRow.addView(createActionButton(context, LocaleController.getString(R.string.NexusBubblePickSticker), true,
-                () -> launchImagePicker(REQ_PICK_STICKER)), LayoutHelper.createLinear(0, 40, 1f, 0, 4, 4, 4));
-        if (currentStyle.customStickerPath != null) {
-            stickerBtnRow.addView(createActionButton(context, LocaleController.getString(R.string.NexusBubbleClearSticker), false, () -> {
-                currentStyle.customStickerPath = null;
-                applyStyle(currentStyle);
-                rebuildControls(context);
-            }), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40, 4, 4, 0, 4));
-        }
-        mediaCard.addView(stickerBtnRow);
-
-        if (currentStyle.customStickerPath != null) {
-            mediaCard.addView(createChipGroup(context, LocaleController.getString(R.string.NexusBubbleStickerAnchor),
-                    new String[]{
-                            LocaleController.getString(R.string.NexusBubbleAnchorTopLeft),
-                            LocaleController.getString(R.string.NexusBubbleAnchorTopRight),
-                            LocaleController.getString(R.string.NexusBubbleAnchorTopCenter),
-                            LocaleController.getString(R.string.NexusBubbleAnchorBottomLeft),
-                            LocaleController.getString(R.string.NexusBubbleAnchorBottomRight)
-                    }, currentStyle.stickerAnchor, idx -> {
-                        currentStyle.stickerAnchor = idx;
-                        applyStyle(currentStyle);
-                        rebuildControls(context);
-                    }));
-            mediaCard.addView(createSliderRow(context, LocaleController.getString(R.string.NexusBubbleStickerSize),
-                    NexusBubbleStyle.MIN_STICKER_SIZE_DP, NexusBubbleStyle.MAX_STICKER_SIZE_DP, currentStyle.stickerSizeDp, "dp",
-                    val -> {
-                        currentStyle.stickerSizeDp = val;
-                        applyStyle(currentStyle);
-                    }));
-            mediaCard.addView(createSliderRow(context, LocaleController.getString(R.string.NexusBubbleStickerOffsetX),
-                    NexusBubbleStyle.MIN_STICKER_OFFSET_DP, NexusBubbleStyle.MAX_STICKER_OFFSET_DP, currentStyle.stickerOffsetXDp, "dp",
-                    val -> {
-                        currentStyle.stickerOffsetXDp = val;
-                        applyStyle(currentStyle);
-                    }));
-            mediaCard.addView(createSliderRow(context, LocaleController.getString(R.string.NexusBubbleStickerOffsetY),
-                    NexusBubbleStyle.MIN_STICKER_OFFSET_DP, NexusBubbleStyle.MAX_STICKER_OFFSET_DP, currentStyle.stickerOffsetYDp, "dp",
-                    val -> {
-                        currentStyle.stickerOffsetYDp = val;
-                        applyStyle(currentStyle);
-                    }));
-        }
-
-        LinearLayout frameBtnRow = new LinearLayout(context);
-        frameBtnRow.setOrientation(LinearLayout.HORIZONTAL);
-        frameBtnRow.addView(createActionButton(context, LocaleController.getString(R.string.NexusBubblePickFrame), true,
-                () -> launchImagePicker(REQ_PICK_FRAME)), LayoutHelper.createLinear(0, 40, 1f, 0, 4, 4, 4));
-        if (currentStyle.customFramePath != null) {
-            frameBtnRow.addView(createActionButton(context, LocaleController.getString(R.string.NexusBubbleClearFrame), false, () -> {
-                currentStyle.customFramePath = null;
-                applyStyle(currentStyle);
-                rebuildControls(context);
-            }), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40, 4, 4, 0, 4));
-        }
-        mediaCard.addView(frameBtnRow);
-
-        if (currentStyle.customFramePath != null) {
-            mediaCard.addView(createSliderRow(context, LocaleController.getString(R.string.NexusBubbleFrameInset),
-                    NexusBubbleStyle.MIN_FRAME_INSET_PERCENT, NexusBubbleStyle.MAX_FRAME_INSET_PERCENT, currentStyle.frameInsetPercent, "%",
-                    val -> {
-                        currentStyle.frameInsetPercent = val;
-                        applyStyle(currentStyle);
-                    }));
-        }
-
-        LinearLayout doodleBtnRow = new LinearLayout(context);
-        doodleBtnRow.setOrientation(LinearLayout.HORIZONTAL);
-        doodleBtnRow.addView(createActionButton(context, LocaleController.getString(R.string.NexusBubbleDrawDoodle), true,
-                () -> showDoodleDialog(context)), LayoutHelper.createLinear(0, 40, 1f, 0, 4, 4, 4));
-        if (currentStyle.customDoodlePath != null) {
-            doodleBtnRow.addView(createActionButton(context, LocaleController.getString(R.string.NexusBubbleClearDoodle), false, () -> {
-                currentStyle.customDoodlePath = null;
-                applyStyle(currentStyle);
-                rebuildControls(context);
-            }), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40, 4, 4, 0, 4));
-        }
-        mediaCard.addView(doodleBtnRow);
-        controlsContainer.addView(mediaCard);
-
-        // 8. My Presets & Import/Export
-        LinearLayout shareCard = createCard(context);
-        shareCard.addView(createSectionHeader(context, LocaleController.getString(R.string.NexusBubbleSectionMyPresets)));
-
-        shareCard.addView(createActionButton(context, LocaleController.getString(R.string.NexusBubbleSavePreset), true,
-                () -> showSavePresetDialog(context)), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, 4, 0, 6));
-
-        LinearLayout exportRow = new LinearLayout(context);
-        exportRow.setOrientation(LinearLayout.HORIZONTAL);
-        exportRow.addView(createActionButton(context, LocaleController.getString(R.string.NexusBubbleExportCode), false,
-                () -> exportToClipboard(context)), LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f, 0, 2, 4, 2));
-        exportRow.addView(createActionButton(context, LocaleController.getString(R.string.NexusBubbleExportFile), false,
-                () -> exportToShareFile(context)), LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f, 4, 2, 0, 2));
-        shareCard.addView(exportRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-        LinearLayout importRow = new LinearLayout(context);
-        importRow.setOrientation(LinearLayout.HORIZONTAL);
-        importRow.addView(createActionButton(context, LocaleController.getString(R.string.NexusBubbleImportCode), false,
-                () -> showImportCodeDialog(context)), LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f, 0, 4, 4, 4));
-        importRow.addView(createActionButton(context, LocaleController.getString(R.string.NexusBubbleImportFile), false,
-                this::launchImportFilePicker), LayoutHelper.createLinear(0, LayoutHelper.MATCH_PARENT, 1f, 4, 4, 0, 4));
-        shareCard.addView(importRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-        List<NexusBubbleConfig.SavedPreset> saved = NexusBubbleConfig.getSavedPresets();
-        if (saved.isEmpty()) {
-            TextView empty = new TextView(context);
-            empty.setText(LocaleController.getString(R.string.NexusBubbleNoSavedPresets));
-            empty.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            empty.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-            empty.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(8), AndroidUtilities.dp(4), AndroidUtilities.dp(2));
-            shareCard.addView(empty);
-        } else {
-            for (NexusBubbleConfig.SavedPreset preset : saved) {
-                LinearLayout row = new LinearLayout(context);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(6), AndroidUtilities.dp(4), AndroidUtilities.dp(6));
-
-                TextView nameView = new TextView(context);
-                nameView.setText(preset.name);
-                nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                nameView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-                nameView.setSingleLine(true);
-                nameView.setEllipsize(TextUtils.TruncateAt.END);
-                nameView.setOnClickListener(v -> {
-                    applyStyle(preset.style);
-                    rebuildControls(context);
-                    Toast.makeText(context, LocaleController.getString(R.string.NexusBubblePresetApplied), Toast.LENGTH_SHORT).show();
+                        LocaleController.getString(R.string.NexusBubbleFinishGloss),
+                        LocaleController.getString(R.string.NexusBubbleFinishDoubleFrame),
+                        LocaleController.getString(R.string.NexusBubbleFinishFrost),
+                        LocaleController.getString(R.string.NexusBubbleFinishSparkles),
+                        LocaleController.getString(R.string.NexusBubbleFinishBokeh),
+                        LocaleController.getString(R.string.NexusBubbleFinishCyber)
+                }, idx -> {
+                    if (updatingControls) return;
+                    editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+                    editingStyle.ornamentType = ORNAMENT_VALUES[idx];
+                    persistEditingStyle(true);
+                    syncUiFromState();
                 });
-                row.addView(nameView, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+        effectsCard.addView(ornamentGroup.root);
 
-                TextView delBtn = new TextView(context);
-                delBtn.setText("✕");
-                delBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-                delBtn.setTextColor(Theme.getColor(Theme.key_text_RedRegular));
-                delBtn.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(4), AndroidUtilities.dp(6), AndroidUtilities.dp(4));
-                delBtn.setOnClickListener(v -> {
-                    NexusBubbleConfig.deleteUserPreset(preset.id);
-                    rebuildControls(context);
-                    Toast.makeText(context, LocaleController.getString(R.string.NexusBubblePresetDeleted), Toast.LENGTH_SHORT).show();
-                });
-                row.addView(delBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-                shareCard.addView(row);
-            }
-        }
-        controlsContainer.addView(shareCard);
-    }
-
-    private void launchImagePicker(int requestCode) {
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-        intent.setType("image/*");
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        try {
-            startActivityForResult(Intent.createChooser(intent, ""), requestCode);
-        } catch (Throwable e) {
-            FileLog.e("NexusBubbleEditorActivity launchImagePicker failed", e);
-        }
-    }
-
-    private void launchImportFilePicker() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.setType("*/*");
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        try {
-            startActivityForResult(intent, REQ_IMPORT_FILE);
-        } catch (Throwable e) {
-            FileLog.e("NexusBubbleEditorActivity launchImportFilePicker failed", e);
-        }
-    }
-
-    @Override
-    public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
-        super.onActivityResultFragment(requestCode, resultCode, data);
-        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
-            return;
-        }
-        Context context = getParentActivity();
-        if (context == null) {
-            return;
-        }
-        Uri uri = data.getData();
-        if (requestCode == REQ_PICK_STICKER) {
-            String fileName = NexusBubbleConfig.importImageFromUri(context, uri, "sticker");
-            if (fileName != null) {
-                currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                currentStyle.customStickerPath = fileName;
-                NexusBubbleRenderer.clearBitmapCache();
-                applyStyle(currentStyle);
-                rebuildControls(context);
-            } else {
-                Toast.makeText(context, LocaleController.getString(R.string.NexusBubbleImageLoadFailed), Toast.LENGTH_SHORT).show();
-            }
-        } else if (requestCode == REQ_PICK_FRAME) {
-            String fileName = NexusBubbleConfig.importImageFromUri(context, uri, "frame");
-            if (fileName != null) {
-                currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                currentStyle.customFramePath = fileName;
-                NexusBubbleRenderer.clearBitmapCache();
-                applyStyle(currentStyle);
-                rebuildControls(context);
-            } else {
-                Toast.makeText(context, LocaleController.getString(R.string.NexusBubbleImageLoadFailed), Toast.LENGTH_SHORT).show();
-            }
-        } else if (requestCode == REQ_IMPORT_FILE) {
-            importFromUri(context, uri);
-        }
-    }
-
-    private void showDoodleDialog(@NonNull Context context) {
-        LinearLayout container = new LinearLayout(context);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(10), AndroidUtilities.dp(14), AndroidUtilities.dp(10));
-
-        NexusDoodleCanvasView canvasView = new NexusDoodleCanvasView(context);
-        canvasView.setPreviewStyle(currentStyle, editingOutgoing,
-                Theme.getColor(editingOutgoing ? Theme.key_chat_outBubble : Theme.key_chat_inBubble));
-        GradientDrawable canvasBg = new GradientDrawable();
-        canvasBg.setColor(0xFF1A2232);
-        canvasBg.setCornerRadius(AndroidUtilities.dp(14));
-        canvasView.setBackground(canvasBg);
-        container.addView(canvasView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 190, 0, 4, 0, 10));
-
-        // Color swatches for brush
-        HorizontalScrollView colorScroll = new HorizontalScrollView(context);
-        colorScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout colorRow = new LinearLayout(context);
-        colorRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int c : DOODLE_PALETTE) {
-            View swatch = createColorSwatch(context, c, c == canvasView.getBrushColor());
-            swatch.setOnClickListener(v -> canvasView.setBrushColor(c));
-            colorRow.addView(swatch);
-        }
-        colorScroll.addView(colorRow);
-        container.addView(colorScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
-
-        // Brush size slider
-        container.addView(createSliderRow(context, LocaleController.getString(R.string.NexusBubbleDoodleBrushSize),
-                2, 16, Math.round(canvasView.getBrushWidthDp()), "dp", canvasView::setBrushWidthDp));
-
-        // Tool buttons: Eraser, Undo, Clear
-        LinearLayout toolsRow = new LinearLayout(context);
-        toolsRow.setOrientation(LinearLayout.HORIZONTAL);
-        TextView eraserBtn = createActionButton(context, LocaleController.getString(R.string.NexusBubbleDoodleEraser), false, null);
-        eraserBtn.setOnClickListener(v -> {
-            boolean next = !canvasView.isEraserMode();
-            canvasView.setEraserMode(next);
-            styleButton(eraserBtn, next);
-        });
-        toolsRow.addView(eraserBtn, LayoutHelper.createLinear(0, 36, 1f, 0, 4, 4, 4));
-        toolsRow.addView(createActionButton(context, LocaleController.getString(R.string.NexusBubbleDoodleUndo), false,
-                canvasView::undo), LayoutHelper.createLinear(0, 36, 1f, 4, 4, 4, 4));
-        toolsRow.addView(createActionButton(context, LocaleController.getString(R.string.NexusBubbleDoodleClear), false,
-                canvasView::clearAll), LayoutHelper.createLinear(0, 36, 1f, 4, 4, 0, 4));
-        container.addView(toolsRow);
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        builder.setTitle(LocaleController.getString(R.string.NexusBubbleDoodleTitle));
-        builder.setView(container);
-        builder.setPositiveButton(LocaleController.getString(R.string.NexusBubbleDoodleSave), (d, w) -> {
-            Bitmap bmp = canvasView.exportDoodleBitmap();
-            if (bmp != null) {
-                String savedName = NexusBubbleConfig.saveBitmapAsset("doodle", bmp);
-                if (!bmp.isRecycled()) {
-                    bmp.recycle();
-                }
-                if (savedName != null) {
-                    currentStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
-                    currentStyle.customDoodlePath = savedName;
-                    NexusBubbleRenderer.clearBitmapCache();
-                    applyStyle(currentStyle);
-                    rebuildControls(context);
+        accentAutoCell = new TextCheckCell(context);
+        accentAutoCell.setBackground(Theme.getSelectorDrawable(false));
+        accentAutoCell.setTextAndCheck(LocaleController.getString(R.string.NexusBubbleAccentAuto), editingStyle.accentColorAuto, false);
+        accentAutoCell.setOnClickListener(v -> {
+            editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+            boolean nextAuto = !editingStyle.accentColorAuto;
+            if (!nextAuto) {
+                int currentAuto = editingStyle.resolveAccentColor(0xFF3B82F6);
+                if (editingStyle.accentColor == 0xFFFFFFFF || (editingStyle.accentColor >>> 24) < 0x40) {
+                    editingStyle.accentColor = currentAuto;
                 }
             }
+            editingStyle.accentColorAuto = nextAuto;
+            persistEditingStyle(true);
+            syncUiFromState();
         });
-        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        effectsCard.addView(accentAutoCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, -14, 2, -14, 0));
+
+        accentColorRow = createColorRow(context, LocaleController.getString(R.string.NexusBubbleAccentColor),
+                () -> editingStyle.accentColor, false, c -> {
+                    editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+                    editingStyle.accentColorAuto = false;
+                    editingStyle.accentColor = c;
+                    persistEditingStyle(true);
+                    syncUiFromState();
+                });
+        effectsCard.addView(accentColorRow.root);
+        container.addView(effectsCard);
+
+        return container;
     }
 
-    private void showSavePresetDialog(@NonNull Context context) {
-        EditText input = new EditText(context);
-        input.setHint(LocaleController.getString(R.string.NexusBubblePresetNameHint));
-        input.setSingleLine(true);
-        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        input.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint));
-        FrameLayout wrap = new FrameLayout(context);
-        wrap.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(8), AndroidUtilities.dp(20), AndroidUtilities.dp(4));
-        wrap.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        builder.setTitle(LocaleController.getString(R.string.NexusBubbleSavePreset));
-        builder.setView(wrap);
-        builder.setPositiveButton(LocaleController.getString(R.string.Save), (d, w) -> {
-            String name = input.getText() == null ? "" : input.getText().toString().trim();
-            NexusBubbleConfig.saveUserPreset(name.isEmpty() ? "My Bubble" : name, currentStyle);
-            rebuildControls(context);
-            Toast.makeText(context, LocaleController.getString(R.string.NexusBubblePresetSaved), Toast.LENGTH_SHORT).show();
-        });
-        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-        showDialog(builder.create());
+    private void switchEditingSide(boolean out) {
+        if (editingOutgoing == out) {
+            return;
+        }
+        editingOutgoing = out;
+        editingStyle = NexusBubbleConfig.getStyleCopy(out);
+        syncUiFromState();
     }
 
-    private void exportToClipboard(@NonNull Context context) {
+    // ---- In-place State Sync (zero scroll jump) ----
+
+    private void syncUiFromState() {
+        updatingControls = true;
         try {
-            String encoded = NexusBubbleCodec.exportPreset(
-                    currentStyle.presetId, currentStyle, NexusBubbleConfig.getBubblesDir(), true);
-            ClipboardManager cm = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("nexusbubble", encoded));
-                Toast.makeText(context, LocaleController.getString(R.string.NexusBubbleCopiedToClipboard), Toast.LENGTH_SHORT).show();
+            boolean enabled = NexusBubbleConfig.isEnabled();
+            boolean sameForBoth = NexusBubbleConfig.isSameForBoth();
+            if (enableCell != null) {
+                enableCell.setChecked(enabled);
             }
-        } catch (Throwable e) {
-            FileLog.e("NexusBubbleEditorActivity exportToClipboard failed", e);
-            Toast.makeText(context, e.getMessage(), Toast.LENGTH_SHORT).show();
+            if (sameForBothCell != null) {
+                sameForBothCell.setChecked(sameForBoth);
+            }
+            if (presetTargetRow != null) {
+                presetTargetRow.setVisibility(sameForBoth ? View.GONE : View.VISIBLE);
+                for (int i = 0; i < 3; i++) {
+                    styleButton(presetTargetButtons[i], i == presetTargetMode);
+                }
+            }
+            if (editorTargetRow != null) {
+                editorTargetRow.setVisibility(sameForBoth ? View.GONE : View.VISIBLE);
+                styleButton(editorOutTabBtn, editingOutgoing);
+                styleButton(editorInTabBtn, !editingOutgoing);
+            }
+
+            // Preset gallery selection highlight
+            int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueButton);
+            int cardBgColor = Theme.getColor(Theme.key_windowBackgroundGray);
+            String activeId;
+            if (presetTargetMode == PRESET_TARGET_PAIR && !sameForBoth) {
+                activeId = outPreviewStyle.presetId.equals(inPreviewStyle.presetId) ? outPreviewStyle.presetId : "";
+            } else {
+                activeId = editingStyle.presetId;
+            }
+            for (Map.Entry<String, PresetCardRefs> entry : presetCards.entrySet()) {
+                boolean selected = enabled && entry.getKey().equals(activeId)
+                        || (!enabled && NexusBubbleStyle.PRESET_DEFAULT.equals(entry.getKey()));
+                PresetCardRefs refs = entry.getValue();
+                refs.bg.setColor(selected ? ColorUtils.setAlphaComponent(accent, 28) : ColorUtils.setAlphaComponent(cardBgColor, 170));
+                refs.bg.setStroke(AndroidUtilities.dp(selected ? 2 : 1), selected ? accent : 0x22888888);
+                refs.badge.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
+                refs.miniOut.invalidate();
+                refs.miniIn.invalidate();
+            }
+
+            // Editor controls
+            if (tailModeGroup != null) {
+                updateChipGroup(tailModeGroup, editingStyle.tailMode);
+                boolean showCornerRadius = editingStyle.tailMode == NexusBubbleStyle.TAIL_CLASSIC
+                        || editingStyle.tailMode == NexusBubbleStyle.TAIL_NONE
+                        || editingStyle.tailMode == NexusBubbleStyle.TAIL_CUT_CORNERS
+                        || editingStyle.tailMode == NexusBubbleStyle.TAIL_CAT_EARS
+                        || editingStyle.tailMode == NexusBubbleStyle.TAIL_BEAR_EARS;
+                cornerRadiusSlider.root.setVisibility(showCornerRadius ? View.VISIBLE : View.GONE);
+                cornerRadiusSlider.setValue(editingStyle.cornerRadiusDp);
+                updateChipGroup(fillTypeGroup, editingStyle.fillType);
+
+                boolean showColor1 = editingStyle.fillType != NexusBubbleStyle.FILL_THEME_DEFAULT;
+                boolean showColor2 = editingStyle.fillType == NexusBubbleStyle.FILL_GRADIENT
+                        || editingStyle.fillType == NexusBubbleStyle.FILL_TRANSPARENT_GLASS;
+                boolean showAngle = editingStyle.fillType == NexusBubbleStyle.FILL_GRADIENT;
+                primaryColorRow.root.setVisibility(showColor1 ? View.VISIBLE : View.GONE);
+                secondaryColorRow.root.setVisibility(showColor2 ? View.VISIBLE : View.GONE);
+                gradientAngleSlider.root.setVisibility(showAngle ? View.VISIBLE : View.GONE);
+
+                updateColorRow(primaryColorRow, editingStyle.fillColor1);
+                updateColorRow(secondaryColorRow, editingStyle.fillColor2);
+                gradientAngleSlider.setValue(editingStyle.gradientAngle);
+                opacitySlider.setValue(editingStyle.opacityPercent);
+                updateChipGroup(textColorModeGroup, editingStyle.textColorMode);
+
+                strokeWidthSlider.setValue(Math.round(editingStyle.strokeWidthDp * 10f));
+                strokeColorRow.root.setVisibility(editingStyle.strokeWidthDp > 0.01f ? View.VISIBLE : View.GONE);
+                updateColorRow(strokeColorRow, editingStyle.strokeColor);
+
+                glowCell.setChecked(editingStyle.glowEnabled);
+                glowColorRow.root.setVisibility(editingStyle.glowEnabled ? View.VISIBLE : View.GONE);
+                updateColorRow(glowColorRow, editingStyle.glowColor);
+
+                shadowCell.setChecked(editingStyle.shadowEnabled);
+                int ornamentIdx = 0;
+                for (int i = 0; i < ORNAMENT_VALUES.length; i++) {
+                    if (ORNAMENT_VALUES[i] == editingStyle.ornamentType) {
+                        ornamentIdx = i;
+                        break;
+                    }
+                }
+                updateChipGroup(ornamentGroup, ornamentIdx);
+
+                accentAutoCell.setChecked(editingStyle.accentColorAuto);
+                accentColorRow.root.setVisibility(editingStyle.accentColorAuto ? View.GONE : View.VISIBLE);
+                updateColorRow(accentColorRow, editingStyle.accentColor);
+            }
+
+            if (previewView != null) {
+                previewView.invalidate();
+            }
+        } finally {
+            updatingControls = false;
         }
     }
 
-    private void exportToShareFile(@NonNull Context context) {
-        try {
-            String encoded = NexusBubbleCodec.exportPreset(
-                    currentStyle.presetId, currentStyle, NexusBubbleConfig.getBubblesDir(), false);
-            File cacheDir = new File(context.getCacheDir(), "nexus_bubbles_share");
-            if (!cacheDir.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                cacheDir.mkdirs();
-            }
-            File outFile = new File(cacheDir, "preset_" + System.currentTimeMillis() + NexusBubbleCodec.FILE_EXTENSION);
-            try (FileOutputStream fos = new FileOutputStream(outFile)) {
-                fos.write(encoded.getBytes(StandardCharsets.UTF_8));
-                fos.flush();
-            }
-            Uri uri = FileProvider.getUriForFile(context, ApplicationLoader.getApplicationId() + ".provider", outFile);
-            Intent share = new Intent(Intent.ACTION_SEND);
-            share.setType("application/octet-stream");
-            share.putExtra(Intent.EXTRA_STREAM, uri);
-            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            context.startActivity(Intent.createChooser(share, LocaleController.getString(R.string.NexusBubbleExportFile)));
-        } catch (Throwable e) {
-            FileLog.e("NexusBubbleEditorActivity exportToShareFile failed", e);
-            Toast.makeText(context, e.getMessage(), Toast.LENGTH_SHORT).show();
-        }
-    }
+    // ---- Custom Color Picker Dialog ----
 
-    private void showImportCodeDialog(@NonNull Context context) {
-        EditText input = new EditText(context);
-        input.setHint(LocaleController.getString(R.string.NexusBubbleImportHint));
-        input.setMinLines(3);
-        input.setMaxLines(6);
-        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        input.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint));
-        FrameLayout wrap = new FrameLayout(context);
-        wrap.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(8), AndroidUtilities.dp(20), AndroidUtilities.dp(4));
-        wrap.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+    private void showCustomColorDialog(@NonNull Context context, int initialColor, boolean preserveAlpha, @NonNull IntConsumer onApply) {
+        final int alpha = preserveAlpha
+                ? (Color.alpha(initialColor) < 0x40 ? 0xCC : Color.alpha(initialColor))
+                : 0xFF;
+        final int[] rgb = new int[]{Color.red(initialColor), Color.green(initialColor), Color.blue(initialColor)};
+        final boolean[] syncing = new boolean[]{false};
 
-        AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        builder.setTitle(LocaleController.getString(R.string.NexusBubbleImportCode));
-        builder.setView(wrap);
-        builder.setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> {
-            String raw = input.getText() == null ? "" : input.getText().toString();
+        LinearLayout wrap = new LinearLayout(context);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(10), AndroidUtilities.dp(20), AndroidUtilities.dp(4));
+
+        View previewSwatch = new View(context);
+        GradientDrawable swatchBg = new GradientDrawable();
+        swatchBg.setCornerRadius(AndroidUtilities.dp(12));
+        swatchBg.setStroke(AndroidUtilities.dp(1), 0x33888888);
+        previewSwatch.setBackground(swatchBg);
+        wrap.addView(previewSwatch, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 46, 0, 0, 0, 12));
+
+        EditTextBoldCursor hexInput = createDialogEditText(context);
+        hexInput.setHint(LocaleController.getString(R.string.NexusBubbleHexHint));
+        hexInput.setSingleLine(true);
+        hexInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        hexInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(7)});
+        wrap.addView(hexInput, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
+
+        final SliderRowHolder[] sliders = new SliderRowHolder[3];
+        Runnable applyVisuals = () -> {
+            int color = Color.argb(alpha, rgb[0], rgb[1], rgb[2]);
+            swatchBg.setColor(color);
+            syncing[0] = true;
             try {
-                NexusBubbleCodec.ImportedPreset imported = NexusBubbleCodec.importPreset(raw, NexusBubbleConfig.getBubblesDir());
-                NexusBubbleRenderer.clearBitmapCache();
-                NexusBubbleConfig.saveUserPreset(imported.name, imported.style);
-                applyStyle(imported.style);
-                rebuildControls(context);
-                Toast.makeText(context, LocaleController.getString(R.string.NexusBubbleImportSuccess), Toast.LENGTH_SHORT).show();
-            } catch (Throwable e) {
-                Toast.makeText(context, LocaleController.getString(R.string.NexusBubbleImportFailed), Toast.LENGTH_SHORT).show();
+                hexInput.setText(String.format(Locale.US, "#%02X%02X%02X", rgb[0], rgb[1], rgb[2]));
+                hexInput.setSelection(hexInput.length());
+                for (int i = 0; i < 3; i++) {
+                    sliders[i].setValue(rgb[i]);
+                }
+            } finally {
+                syncing[0] = false;
+            }
+        };
+
+        String[] channels = new String[]{"R", "G", "B"};
+        for (int i = 0; i < 3; i++) {
+            final int ch = i;
+            sliders[i] = createSliderRow(context, channels[i], 0, 255, String::valueOf, (val, stop) -> {
+                if (syncing[0]) return;
+                rgb[ch] = val;
+                applyVisuals.run();
+            });
+            wrap.addView(sliders[i].root);
+        }
+
+        hexInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (syncing[0] || s == null) return;
+                String text = s.toString().trim();
+                if (text.startsWith("#")) {
+                    text = text.substring(1);
+                }
+                if (text.length() == 6) {
+                    try {
+                        int parsed = Integer.parseInt(text, 16);
+                        rgb[0] = (parsed >> 16) & 0xFF;
+                        rgb[1] = (parsed >> 8) & 0xFF;
+                        rgb[2] = parsed & 0xFF;
+                        syncing[0] = true;
+                        try {
+                            swatchBg.setColor(Color.argb(alpha, rgb[0], rgb[1], rgb[2]));
+                            for (int i = 0; i < 3; i++) {
+                                sliders[i].setValue(rgb[i]);
+                            }
+                        } finally {
+                            syncing[0] = false;
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
             }
         });
+
+        applyVisuals.run();
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, getResourceProvider());
+        builder.setTitle(LocaleController.getString(R.string.NexusBubbleCustomColor));
+        builder.setView(wrap);
+        builder.setPositiveButton(LocaleController.getString(R.string.OK), (d, w) ->
+                onApply.accept(Color.argb(alpha, rgb[0], rgb[1], rgb[2])));
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         showDialog(builder.create());
-    }
-
-    private void importFromUri(@NonNull Context context, @NonNull Uri uri) {
-        try (InputStream is = context.getContentResolver().openInputStream(uri);
-             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
-            if (is == null) {
-                Toast.makeText(context, LocaleController.getString(R.string.NexusBubbleImportFailed), Toast.LENGTH_SHORT).show();
-                return;
-            }
-            byte[] buf = new byte[8192];
-            int total = 0;
-            int read;
-            while ((read = is.read(buf)) != -1) {
-                total += read;
-                if (total > NexusBubbleCodec.MAX_PAYLOAD_BYTES) {
-                    Toast.makeText(context, LocaleController.getString(R.string.NexusBubbleImportFailed), Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                bos.write(buf, 0, read);
-            }
-            NexusBubbleCodec.ImportedPreset imported = NexusBubbleCodec.importPreset(bos.toByteArray(), NexusBubbleConfig.getBubblesDir());
-            NexusBubbleRenderer.clearBitmapCache();
-            NexusBubbleConfig.saveUserPreset(imported.name, imported.style);
-            applyStyle(imported.style);
-            rebuildControls(context);
-            Toast.makeText(context, LocaleController.getString(R.string.NexusBubbleImportSuccess), Toast.LENGTH_SHORT).show();
-        } catch (Throwable e) {
-            FileLog.e("NexusBubbleEditorActivity importFromUri failed", e);
-            Toast.makeText(context, LocaleController.getString(R.string.NexusBubbleImportFailed), Toast.LENGTH_SHORT).show();
-        }
     }
 
     // ---- UI Builders ----
 
-    private LinearLayout createCard(@NonNull Context context) {
+    private LinearLayout createTabContent(@NonNull Context context) {
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(24));
+        return content;
+    }
+
+    private LinearLayout createCard(@NonNull Context context, int padL, int padT, int padR, int padB) {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(12), AndroidUtilities.dp(14), AndroidUtilities.dp(12));
+        card.setPadding(AndroidUtilities.dp(padL), AndroidUtilities.dp(padT), AndroidUtilities.dp(padR), AndroidUtilities.dp(padB));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Theme.getColor(Theme.key_windowBackgroundWhite));
         bg.setCornerRadius(AndroidUtilities.dp(14));
@@ -796,53 +1088,15 @@ public class NexusBubbleEditorActivity extends BaseFragment {
         return tv;
     }
 
-    private View createSwitchRow(@NonNull Context context, @NonNull String title, boolean checked, @NonNull BooleanConsumer listener) {
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(6));
-
-        TextView label = new TextView(context);
-        label.setText(title);
-        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        label.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-        row.addView(label, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
-
-        Switch sw = new Switch(context);
-        sw.setChecked(checked);
-        sw.setOnCheckedChangeListener((buttonView, isChecked) -> listener.accept(isChecked));
-        row.addView(sw, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-
-        row.setOnClickListener(v -> sw.toggle());
-        return row;
-    }
-
-    private TextView createTabButton(@NonNull Context context, @NonNull String title, boolean selected, @NonNull Runnable onClick) {
-        TextView tv = new TextView(context);
-        tv.setText(title);
-        tv.setGravity(Gravity.CENTER);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-        tv.setTypeface(selected ? AndroidUtilities.bold() : Typeface.DEFAULT);
-        styleButton(tv, selected);
-        tv.setOnClickListener(v -> onClick.run());
-        return tv;
-    }
-
-    private TextView createActionButton(@NonNull Context context, @NonNull String title, boolean primary, @Nullable Runnable onClick) {
-        TextView tv = new TextView(context);
-        tv.setText(title);
-        tv.setGravity(Gravity.CENTER);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        tv.setTypeface(AndroidUtilities.bold());
-        tv.setMinHeight(AndroidUtilities.dp(42));
-        tv.setMaxLines(2);
-        tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(10), AndroidUtilities.dp(8));
-        styleButton(tv, primary);
-        if (onClick != null) {
-            tv.setOnClickListener(v -> onClick.run());
-        }
-        return tv;
+    private EditTextBoldCursor createDialogEditText(@NonNull Context context) {
+        EditTextBoldCursor editText = new EditTextBoldCursor(context);
+        editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        editText.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
+        editText.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint, getResourceProvider()));
+        editText.setCursorColor(Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider()));
+        editText.setCursorSize(AndroidUtilities.dp(20));
+        editText.setCursorWidth(1.5f);
+        return editText;
     }
 
     private void styleButton(@NonNull TextView tv, boolean active) {
@@ -853,128 +1107,68 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             bg.setColor(accent);
             tv.setTextColor(0xFFFFFFFF);
         } else {
-            bg.setColor(ColorUtils.setAlphaComponent(accent, 28));
+            bg.setColor(ColorUtils.setAlphaComponent(accent, 26));
             tv.setTextColor(accent);
         }
         tv.setBackground(bg);
     }
 
-    private View createPresetChipCard(@NonNull Context context, @NonNull String presetId) {
-        boolean selected = presetId.equals(currentStyle.presetId);
-        LinearLayout box = new LinearLayout(context);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(8), AndroidUtilities.dp(8));
-
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(AndroidUtilities.dp(12));
-        int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueButton);
-        bg.setColor(selected ? ColorUtils.setAlphaComponent(accent, 34) : ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), 12));
-        bg.setStroke(AndroidUtilities.dp(selected ? 2 : 1), selected ? accent : 0x22888888);
-        box.setBackground(bg);
-
-        NexusBubbleStyle sample = NexusBubbleStyle.createPreset(presetId, editingOutgoing);
-        MiniBubblePreviewView mini = new MiniBubblePreviewView(context, sample, editingOutgoing);
-        box.addView(mini, LayoutHelper.createLinear(76, 44));
-
-        TextView name = new TextView(context);
-        name.setText(getPresetTitle(presetId));
-        name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        name.setSingleLine(true);
-        name.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-        name.setPadding(0, AndroidUtilities.dp(4), 0, 0);
-        box.addView(name, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(AndroidUtilities.dp(96), ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = AndroidUtilities.dp(8);
-        box.setLayoutParams(lp);
-        box.setOnClickListener(v -> {
-            if (!NexusBubbleConfig.isEnabled() && !NexusBubbleStyle.PRESET_DEFAULT.equals(presetId)) {
-                NexusBubbleConfig.setEnabled(true);
-            }
-            applyStyle(NexusBubbleStyle.createPreset(presetId, editingOutgoing));
-            rebuildControls(context);
-        });
-        return box;
-    }
-
-    private View createSliderRow(
+    private SliderRowHolder createSliderRow(
             @NonNull Context context,
             @NonNull String title,
             int min,
             int max,
-            int current,
-            @NonNull String unit,
-            @NonNull IntConsumer onChange
+            @NonNull ValueFormatter formatter,
+            @NonNull SliderConsumer onChange
     ) {
         LinearLayout wrap = new LinearLayout(context);
         wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4));
+        wrap.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(2));
 
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
         TextView label = new TextView(context);
         label.setText(title);
-        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
         label.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         header.addView(label, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
 
         TextView valueText = new TextView(context);
-        valueText.setText(formatSliderValue(current, unit));
+        valueText.setText(formatter.format(min));
         valueText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        valueText.setTypeface(AndroidUtilities.bold());
         valueText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText));
         header.addView(valueText, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
         wrap.addView(header);
 
-        SeekBar bar = new SeekBar(context);
-        bar.setMax(Math.max(1, max - min));
-        bar.setProgress(Math.max(0, Math.min(max - min, current - min)));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                int val = min + progress;
-                valueText.setText(formatSliderValue(val, unit));
-                if (fromUser) {
-                    onChange.accept(val);
-                }
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-            }
+        SeekBarView seekBar = new SeekBarView(context, getResourceProvider());
+        seekBar.setReportChanges(true);
+        seekBar.setDelegate((stop, progress) -> {
+            int val = min + Math.round(progress * (max - min));
+            valueText.setText(formatter.format(val));
+            onChange.onChange(val, stop);
         });
-        wrap.addView(bar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        return wrap;
+        wrap.addView(seekBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 38));
+
+        return new SliderRowHolder(wrap, valueText, seekBar, min, max, formatter);
     }
 
-    private String formatSliderValue(int value, @NonNull String unit) {
-        if ("x0.1dp".equals(unit)) {
-            return String.format(java.util.Locale.US, "%.1f dp", value / 10f);
-        }
-        return value + " " + unit;
-    }
-
-    private View createChipGroup(
+    private ChipGroupHolder createChipGroup(
             @NonNull Context context,
             @Nullable String label,
             @NonNull String[] items,
-            int selectedIndex,
             @NonNull IntConsumer onSelect
     ) {
         LinearLayout wrap = new LinearLayout(context);
         wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4));
+        wrap.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(6));
 
         if (label != null) {
             TextView tv = new TextView(context);
             tv.setText(label);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             tv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-            tv.setPadding(0, 0, 0, AndroidUtilities.dp(4));
+            tv.setPadding(0, 0, 0, AndroidUtilities.dp(5));
             wrap.addView(tv);
         }
 
@@ -982,70 +1176,115 @@ public class NexusBubbleEditorActivity extends BaseFragment {
         hsv.setHorizontalScrollBarEnabled(false);
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        TextView[] chips = new TextView[items.length];
         for (int i = 0; i < items.length; i++) {
             final int idx = i;
             TextView chip = new TextView(context);
             chip.setText(items[i]);
             chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            chip.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(6), AndroidUtilities.dp(12), AndroidUtilities.dp(6));
-            styleButton(chip, i == selectedIndex);
+            chip.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(7), AndroidUtilities.dp(12), AndroidUtilities.dp(7));
             chip.setOnClickListener(v -> onSelect.accept(idx));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.rightMargin = AndroidUtilities.dp(6);
             row.addView(chip, lp);
+            chips[i] = chip;
         }
         hsv.addView(row);
         wrap.addView(hsv);
-        return wrap;
+        return new ChipGroupHolder(wrap, chips);
     }
 
-    private View createColorRow(@NonNull Context context, @NonNull String label, int selectedColor, @NonNull IntConsumer onPick) {
+    private void updateChipGroup(@NonNull ChipGroupHolder holder, int selectedIdx) {
+        for (int i = 0; i < holder.chips.length; i++) {
+            styleButton(holder.chips[i], i == selectedIdx);
+        }
+    }
+
+    private ColorRowHolder createColorRow(
+            @NonNull Context context,
+            @NonNull String label,
+            @NonNull IntSupplier currentColorSupplier,
+            boolean preserveAlpha,
+            @NonNull IntConsumer onPick
+    ) {
         LinearLayout wrap = new LinearLayout(context);
         wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(4));
+        wrap.setPadding(0, AndroidUtilities.dp(4), 0, AndroidUtilities.dp(6));
 
         TextView tv = new TextView(context);
         tv.setText(label);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         tv.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-        tv.setPadding(0, 0, 0, AndroidUtilities.dp(4));
+        tv.setPadding(0, 0, 0, AndroidUtilities.dp(5));
         wrap.addView(tv);
 
         HorizontalScrollView hsv = new HorizontalScrollView(context);
         hsv.setHorizontalScrollBarEnabled(false);
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        for (int c : COLOR_PALETTE) {
-            boolean isSel = (c & 0x00FFFFFF) == (selectedColor & 0x00FFFFFF);
-            View swatch = createColorSwatch(context, c, isSel);
-            swatch.setOnClickListener(v -> {
-                onPick.accept(c);
-                rebuildControls(context);
-            });
-            row.addView(swatch);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        // "+" Custom color button
+        TextView customBtn = new TextView(context);
+        customBtn.setText("+");
+        customBtn.setGravity(Gravity.CENTER);
+        customBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        customBtn.setTypeface(AndroidUtilities.bold());
+        customBtn.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueButton));
+        GradientDrawable customBg = new GradientDrawable();
+        customBg.setShape(GradientDrawable.OVAL);
+        customBg.setColor(ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhiteBlueButton), 26));
+        customBg.setStroke(AndroidUtilities.dp(1), ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhiteBlueButton), 96));
+        customBtn.setBackground(customBg);
+        customBtn.setOnClickListener(v -> showCustomColorDialog(context, currentColorSupplier.get(), preserveAlpha, onPick));
+        LinearLayout.LayoutParams plusLp = new LinearLayout.LayoutParams(AndroidUtilities.dp(30), AndroidUtilities.dp(30));
+        plusLp.rightMargin = AndroidUtilities.dp(8);
+        row.addView(customBtn, plusLp);
+
+        View[] swatches = new View[COLOR_PALETTE.length];
+        GradientDrawable[] drawables = new GradientDrawable[COLOR_PALETTE.length];
+        for (int i = 0; i < COLOR_PALETTE.length; i++) {
+            final int c = COLOR_PALETTE[i];
+            View v = new View(context);
+            GradientDrawable gd = new GradientDrawable();
+            gd.setShape(GradientDrawable.OVAL);
+            gd.setColor(c);
+            v.setBackground(gd);
+            v.setOnClickListener(view -> onPick.accept(c));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(AndroidUtilities.dp(30), AndroidUtilities.dp(30));
+            lp.rightMargin = AndroidUtilities.dp(8);
+            row.addView(v, lp);
+            swatches[i] = v;
+            drawables[i] = gd;
         }
         hsv.addView(row);
         wrap.addView(hsv);
-        return wrap;
+        return new ColorRowHolder(wrap, swatches, drawables);
     }
 
-    private View createColorSwatch(@NonNull Context context, int color, boolean selected) {
-        View v = new View(context);
-        GradientDrawable gd = new GradientDrawable();
-        gd.setShape(GradientDrawable.OVAL);
-        gd.setColor(color);
-        gd.setStroke(AndroidUtilities.dp(selected ? 3 : 1), selected ? Theme.getColor(Theme.key_windowBackgroundWhiteBlueButton) : 0x55888888);
-        v.setBackground(gd);
-        int size = AndroidUtilities.dp(30);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-        lp.rightMargin = AndroidUtilities.dp(8);
-        v.setLayoutParams(lp);
-        return v;
+    private void updateColorRow(@NonNull ColorRowHolder holder, int selectedColor) {
+        int accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueButton);
+        for (int i = 0; i < COLOR_PALETTE.length; i++) {
+            boolean isSel = (COLOR_PALETTE[i] & 0x00FFFFFF) == (selectedColor & 0x00FFFFFF);
+            holder.swatchDrawables[i].setStroke(AndroidUtilities.dp(isSel ? 3 : 1), isSel ? accent : 0x55888888);
+        }
+    }
+
+    private interface IntSupplier {
+        int get();
     }
 
     @NonNull
-    private static String getPresetTitle(@NonNull String presetId) {
+    public static String getPresetTitle(@NonNull String presetId) {
         switch (presetId) {
+            case NexusBubbleStyle.PRESET_TIKTOK_BLUE:
+                return LocaleController.getString(R.string.NexusBubblePresetTikTokBlue);
+            case NexusBubbleStyle.PRESET_TIKTOK_PULSE:
+                return LocaleController.getString(R.string.NexusBubblePresetTikTokPulse);
+            case NexusBubbleStyle.PRESET_SUNSET:
+                return LocaleController.getString(R.string.NexusBubblePresetSunset);
+            case NexusBubbleStyle.PRESET_MINT:
+                return LocaleController.getString(R.string.NexusBubblePresetMint);
             case NexusBubbleStyle.PRESET_CAPYBARA:
                 return LocaleController.getString(R.string.NexusBubblePresetCapybara);
             case NexusBubbleStyle.PRESET_CAT_EARS:
@@ -1060,35 +1299,56 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                 return LocaleController.getString(R.string.NexusBubblePresetCyberHud);
             case NexusBubbleStyle.PRESET_GLASS:
                 return LocaleController.getString(R.string.NexusBubblePresetGlass);
+            case NexusBubbleStyle.PRESET_CUSTOM:
+                return LocaleController.getString(R.string.NexusBubblePresetCustom);
             case NexusBubbleStyle.PRESET_DEFAULT:
             default:
                 return LocaleController.getString(R.string.NexusBubblePresetDefault);
         }
     }
 
-    private interface BooleanConsumer {
-        void accept(boolean value);
-    }
-
-    private interface IntConsumer {
-        void accept(int value);
-    }
-
-    // ---- Live Preview Views ----
+    // ---- Zero-allocation Live Preview Views ----
 
     private final class BubblePreviewView extends View {
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint timePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Rect inBounds = new Rect();
-        private final Rect outBounds = new Rect();
+        private final Paint photoPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint photoAccentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint timeBadgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint timePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint badgeTextPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final Rect bubbleRect = new Rect();
+        private final RectF photoRectF = new RectF();
+        private final RectF badgeRectF = new RectF();
+        private final Path photoPath = new Path();
+        private final NexusBubbleStyle defaultIn = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_DEFAULT, false);
+        private final NexusBubbleStyle defaultOut = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_DEFAULT, true);
+
+        boolean darkBackdrop = true;
+        boolean showPhotoMode = false;
+
         private int lastW;
         private int lastH;
+        private boolean lastDark;
 
         BubblePreviewView(@NonNull Context context) {
             super(context);
-            textPaint.setTextSize(AndroidUtilities.dp(14));
-            timePaint.setTextSize(AndroidUtilities.dp(11));
+            textPaint.setTextSize(AndroidUtilities.dp(13));
+            timePaint.setTextSize(AndroidUtilities.dp(10));
+            badgeTextPaint.setTextSize(AndroidUtilities.dp(10));
+            badgeTextPaint.setTypeface(AndroidUtilities.bold());
+            photoAccentPaint.setColor(0x66FFFFFF);
+            timeBadgePaint.setColor(0x77000000);
+        }
+
+        void toggleBackdrop() {
+            darkBackdrop = !darkBackdrop;
+            invalidate();
+        }
+
+        void togglePhotoMode() {
+            showPhotoMode = !showPhotoMode;
+            invalidate();
         }
 
         @Override
@@ -1099,40 +1359,114 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             if (w <= 0 || h <= 0) {
                 return;
             }
-            if (w != lastW || h != lastH) {
+            if (w != lastW || h != lastH || lastDark != darkBackdrop) {
                 lastW = w;
                 lastH = h;
-                bgPaint.setShader(new LinearGradient(
-                        0f, 0f, w, h,
-                        new int[]{0xFF1A2538, 0xFF283C5A, 0xFF1E334D},
-                        null, Shader.TileMode.CLAMP
-                ));
+                lastDark = darkBackdrop;
+                int[] colors = darkBackdrop
+                        ? new int[]{0xFF121B2B, 0xFF1E2D45, 0xFF162235}
+                        : new int[]{0xFFE6EEF6, 0xFFD9E6F2, 0xFFEDF3F8};
+                bgPaint.setShader(new LinearGradient(0f, 0f, w, h, colors, null, Shader.TileMode.CLAMP));
+                photoPaint.setShader(new LinearGradient(0f, 0f, AndroidUtilities.dp(148), AndroidUtilities.dp(86),
+                        new int[]{0xFF38BDF8, 0xFF818CF8, 0xFFF472B6}, null, Shader.TileMode.CLAMP));
             }
             canvas.drawRect(0, 0, w, h, bgPaint);
 
+            boolean enabled = NexusBubbleConfig.isEnabled();
+            boolean sameForBoth = NexusBubbleConfig.isSameForBoth();
+            NexusBubbleStyle activeOut = enabled ? outPreviewStyle : defaultOut;
+            NexusBubbleStyle activeIn = enabled ? (sameForBoth ? outPreviewStyle : inPreviewStyle) : defaultIn;
+
+            int inFallback = darkBackdrop ? 0xFF222D3D : 0xFFFFFFFF;
+            int outFallback = darkBackdrop ? 0xFF2B5278 : 0xFFEEFFDE;
+
             int padX = AndroidUtilities.dp(14);
-            int bubbleW = Math.min(w - padX * 3, AndroidUtilities.dp(250));
-            int bubbleH = AndroidUtilities.dp(62);
+            int bubbleW = Math.min(w - padX * 4, AndroidUtilities.dp(248));
+            int gap = AndroidUtilities.dp(4);
 
-            // Incoming bubble (top-left)
-            inBounds.set(padX, AndroidUtilities.dp(22), padX + bubbleW, AndroidUtilities.dp(22) + bubbleH);
-            NexusBubbleStyle inStyle = NexusBubbleConfig.isEnabled()
-                    ? NexusBubbleConfig.getStyleCopy(false)
-                    : NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_DEFAULT, false);
-            int inFallback = Theme.getColor(Theme.key_chat_inBubble);
-            NexusBubbleRenderer.drawBubble(canvas, inBounds, false, false, false, false, false, false, 255, inFallback, null, null, null, 0, inStyle);
-            drawSampleText(canvas, inBounds, false, inStyle, inFallback,
-                    LocaleController.getString(R.string.NexusBubblePreviewIncoming), "12:40");
+            if (showPhotoMode) {
+                // 1. Incoming custom text bubble
+                int y = AndroidUtilities.dp(36);
+                int bh = AndroidUtilities.dp(40);
+                bubbleRect.set(padX, y, padX + bubbleW, y + bh);
+                NexusBubbleRenderer.drawBubble(canvas, bubbleRect, false, false, false, false, false, false, 255, inFallback, null, null, null, 0, activeIn);
+                drawSampleText(canvas, bubbleRect, false, activeIn, inFallback,
+                        LocaleController.getString(R.string.NexusBubblePreviewIncoming), "12:40");
 
-            // Outgoing bubble (bottom-right)
-            outBounds.set(w - padX - bubbleW, AndroidUtilities.dp(106), w - padX, AndroidUtilities.dp(106) + bubbleH);
-            NexusBubbleStyle outStyle = NexusBubbleConfig.isEnabled()
-                    ? NexusBubbleConfig.getStyleCopy(true)
-                    : NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_DEFAULT, true);
-            int outFallback = Theme.getColor(Theme.key_chat_outBubble);
-            NexusBubbleRenderer.drawBubble(canvas, outBounds, true, false, false, false, false, false, 255, outFallback, null, null, null, 0, outStyle);
-            drawSampleText(canvas, outBounds, true, outStyle, outFallback,
-                    LocaleController.getString(R.string.NexusBubblePreviewOutgoing), "12:41 ✓✓");
+                // 2. Outgoing stock rounded photo placeholder (ZERO custom bubble applied!)
+                y += bh + AndroidUtilities.dp(8);
+                int photoW = AndroidUtilities.dp(148);
+                int photoH = AndroidUtilities.dp(74);
+                float photoLeft = w - padX - photoW;
+                photoRectF.set(0, 0, photoW, photoH);
+                photoPath.rewind();
+                float pr = AndroidUtilities.dp(16);
+                photoPath.addRoundRect(photoRectF, pr, pr, Path.Direction.CW);
+                canvas.save();
+                canvas.translate(photoLeft, y);
+                canvas.save();
+                canvas.translate(0f, AndroidUtilities.dp(1));
+                timeBadgePaint.setColor(0x28000000);
+                canvas.drawPath(photoPath, timeBadgePaint);
+                canvas.restore();
+                canvas.drawPath(photoPath, photoPaint);
+
+                canvas.save();
+                canvas.clipPath(photoPath);
+                canvas.drawCircle(AndroidUtilities.dp(34), AndroidUtilities.dp(24), AndroidUtilities.dp(12), photoAccentPaint);
+                canvas.restore();
+
+                String photoLabel = LocaleController.getString(R.string.NexusBubblePreviewPhotoLabel);
+                float labelW = badgeTextPaint.measureText(photoLabel);
+                badgeRectF.set(
+                        AndroidUtilities.dp(8),
+                        photoH - AndroidUtilities.dp(24),
+                        AndroidUtilities.dp(20) + labelW,
+                        photoH - AndroidUtilities.dp(6)
+                );
+                timeBadgePaint.setColor(0x78000000);
+                canvas.drawRoundRect(badgeRectF, AndroidUtilities.dp(9), AndroidUtilities.dp(9), timeBadgePaint);
+                badgeTextPaint.setColor(0xFFFFFFFF);
+                canvas.drawText(photoLabel, badgeRectF.left + AndroidUtilities.dp(6), badgeRectF.bottom - AndroidUtilities.dp(5), badgeTextPaint);
+                canvas.restore();
+
+                // 3. Outgoing custom text bubble right below photo
+                y += photoH + AndroidUtilities.dp(8);
+                bubbleRect.set(w - padX - bubbleW, y, w - padX, y + bh);
+                NexusBubbleRenderer.drawBubble(canvas, bubbleRect, true, false, false, false, false, false, 255, outFallback, null, null, null, 0, activeOut);
+                drawSampleText(canvas, bubbleRect, true, activeOut, outFallback,
+                        LocaleController.getString(R.string.NexusBubblePreviewOutgoing2), "12:41 ✓✓");
+            } else {
+                int bh = AndroidUtilities.dp(39);
+                int y = AndroidUtilities.dp(38);
+
+                // Incoming #1 (first in sequence -> consistent unified silhouette)
+                bubbleRect.set(padX, y, padX + Math.round(bubbleW * 0.88f), y + bh);
+                NexusBubbleRenderer.drawBubble(canvas, bubbleRect, false, false, false, true, false, false, 255, inFallback, null, null, null, 0, activeIn);
+                drawSampleText(canvas, bubbleRect, false, activeIn, inFallback,
+                        LocaleController.getString(R.string.NexusBubblePreviewIncoming), "12:40");
+
+                // Incoming #2 (continuation -> identical silhouette, cleanly separated)
+                y += bh + gap;
+                bubbleRect.set(padX, y, padX + bubbleW, y + bh);
+                NexusBubbleRenderer.drawBubble(canvas, bubbleRect, false, false, true, false, false, false, 255, inFallback, null, null, null, 0, activeIn);
+                drawSampleText(canvas, bubbleRect, false, activeIn, inFallback,
+                        LocaleController.getString(R.string.NexusBubblePreviewIncoming2), "12:40");
+
+                // Outgoing #1 (first in sequence -> consistent unified silhouette)
+                y += bh + AndroidUtilities.dp(10);
+                bubbleRect.set(w - padX - bubbleW, y, w - padX, y + bh);
+                NexusBubbleRenderer.drawBubble(canvas, bubbleRect, true, false, false, true, false, false, 255, outFallback, null, null, null, 0, activeOut);
+                drawSampleText(canvas, bubbleRect, true, activeOut, outFallback,
+                        LocaleController.getString(R.string.NexusBubblePreviewOutgoing), "12:41 ✓✓");
+
+                // Outgoing #2 (continuation -> identical silhouette, cleanly separated)
+                y += bh + gap;
+                bubbleRect.set(w - padX - Math.round(bubbleW * 0.86f), y, w - padX, y + bh);
+                NexusBubbleRenderer.drawBubble(canvas, bubbleRect, true, false, true, false, false, false, 255, outFallback, null, null, null, 0, activeOut);
+                drawSampleText(canvas, bubbleRect, true, activeOut, outFallback,
+                        LocaleController.getString(R.string.NexusBubblePreviewOutgoing2), "12:41 ✓✓");
+            }
         }
 
         private void drawSampleText(
@@ -1144,19 +1478,28 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                 @NonNull String message,
                 @NonNull String time
         ) {
-            int sampleBg = style.fillType == NexusBubbleStyle.FILL_THEME_DEFAULT ? fallbackBg : style.fillColor1;
-            boolean darkBg = ColorUtils.calculateLuminance(sampleBg) < 0.45 && style.fillType != NexusBubbleStyle.FILL_TRANSPARENT_GLASS;
-            int textColor = darkBg ? 0xFFF8FAFC : (style.fillType == NexusBubbleStyle.FILL_TRANSPARENT_GLASS ? 0xFFFFFFFF : 0xFF111827);
+            NexusBubbleStyle.TextColors resolved = style.resolveTextColors(fallbackBg, darkBackdrop);
+            int textColor;
+            int timeColor;
+            if (resolved != null) {
+                textColor = resolved.textColor;
+                timeColor = resolved.timeColor;
+            } else {
+                boolean dark = ColorUtils.calculateLuminance(fallbackBg) < 0.45;
+                textColor = dark ? 0xFFF8FAFC : 0xFF18181B;
+                timeColor = ColorUtils.setAlphaComponent(textColor, 165);
+            }
             textPaint.setColor(textColor);
-            timePaint.setColor(ColorUtils.setAlphaComponent(textColor, 175));
+            timePaint.setColor(timeColor);
 
-            float startX = bounds.left + AndroidUtilities.dp(isOut ? 14 : 20);
-            float maxTextW = bounds.width() - AndroidUtilities.dp(34);
-            String clipped = TextUtils.ellipsize(message, new android.text.TextPaint(textPaint), maxTextW, TextUtils.TruncateAt.END).toString();
-            canvas.drawText(clipped, startX, bounds.top + AndroidUtilities.dp(28), textPaint);
-
+            float startX = bounds.left + AndroidUtilities.dp(isOut ? 13 : 19);
             float timeW = timePaint.measureText(time);
-            canvas.drawText(time, bounds.right - AndroidUtilities.dp(isOut ? 18 : 12) - timeW, bounds.bottom - AndroidUtilities.dp(11), timePaint);
+            float endX = bounds.right - AndroidUtilities.dp(isOut ? 18 : 12);
+            float maxTextW = Math.max(AndroidUtilities.dp(24), endX - startX - timeW - AndroidUtilities.dp(8));
+            CharSequence clipped = TextUtils.ellipsize(message, textPaint, maxTextW, TextUtils.TruncateAt.END);
+            float textY = bounds.centerY() + AndroidUtilities.dp(4.5f);
+            canvas.drawText(clipped, 0, clipped.length(), startX, textY, textPaint);
+            canvas.drawText(time, endX - timeW, textY + AndroidUtilities.dp(1.5f), timePaint);
         }
     }
 
@@ -1164,6 +1507,8 @@ public class NexusBubbleEditorActivity extends BaseFragment {
         private final NexusBubbleStyle style;
         private final boolean isOut;
         private final Rect rect = new Rect();
+        private final RectF barRect = new RectF();
+        private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         MiniBubblePreviewView(@NonNull Context context, @NonNull NexusBubbleStyle style, boolean isOut) {
             super(context);
@@ -1174,11 +1519,29 @@ public class NexusBubbleEditorActivity extends BaseFragment {
         @Override
         protected void onDraw(@NonNull Canvas canvas) {
             super.onDraw(canvas);
-            int padX = AndroidUtilities.dp(4);
-            int padY = AndroidUtilities.dp(10);
-            rect.set(padX, padY, Math.max(padX + 8, getWidth() - padX), Math.max(padY + 8, getHeight() - AndroidUtilities.dp(4)));
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) {
+                return;
+            }
+            int insetL = AndroidUtilities.dp(isOut ? 10 : 2);
+            int insetR = AndroidUtilities.dp(isOut ? 2 : 10);
+            int insetY = AndroidUtilities.dp(2);
+            rect.set(insetL, insetY, Math.max(insetL + 16, w - insetR), Math.max(insetY + 12, h - insetY));
+            boolean dark = Theme.isCurrentThemeDark();
             int fallback = Theme.getColor(isOut ? Theme.key_chat_outBubble : Theme.key_chat_inBubble);
             NexusBubbleRenderer.drawBubble(canvas, rect, isOut, false, false, false, false, false, 255, fallback, null, null, null, 0, style);
+
+            NexusBubbleStyle.TextColors tc = style.resolveTextColors(fallback, dark);
+            int barColor = tc != null ? tc.textColor : (ColorUtils.calculateLuminance(fallback) < 0.45 ? 0xFFFFFFFF : 0xFF18181B);
+            barPaint.setColor(ColorUtils.setAlphaComponent(barColor, 140));
+            float barLeft = rect.left + AndroidUtilities.dp(isOut ? 11 : 17);
+            float barRight = rect.right - AndroidUtilities.dp(isOut ? 17 : 11);
+            if (barRight > barLeft + AndroidUtilities.dp(10)) {
+                float cy = rect.centerY();
+                barRect.set(barLeft, cy - AndroidUtilities.dp(2), barRight, cy + AndroidUtilities.dp(2));
+                canvas.drawRoundRect(barRect, AndroidUtilities.dp(2), AndroidUtilities.dp(2), barPaint);
+            }
         }
     }
 }

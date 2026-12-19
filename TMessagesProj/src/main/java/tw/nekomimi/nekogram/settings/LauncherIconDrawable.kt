@@ -16,7 +16,7 @@ import androidx.graphics.shapes.toPath
 import org.telegram.ui.LauncherIconController
 import kotlin.math.min
 
-private class LauncherIconDrawable(
+class LauncherIconDrawable(
     context: Context,
     icon: LauncherIconController.LauncherIcon
 ) : Drawable() {

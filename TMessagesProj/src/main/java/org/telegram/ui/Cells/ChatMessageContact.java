@@ -17,6 +17,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell.InstantViewButton;
 import org.telegram.ui.Components.ButtonBounce;
 import org.telegram.ui.Components.ReplyMessageLine;
+import tw.nekomimi.nekogram.nexus.bubbles.NexusBubbleStyle;
 
 import java.util.ArrayList;
 
@@ -224,6 +225,11 @@ class ChatMessageContact {
             Theme.chat_contactPhonePaint.setColor(cell.getThemedColor(Theme.key_chat_messageTextOut));
         } else {
             Theme.chat_contactPhonePaint.setColor(cell.getThemedColor(Theme.key_chat_messageTextIn));
+        }
+        NexusBubbleStyle.TextColors nc = cell.resolveNexusTextColors();
+        if (nc != null) {
+            Theme.chat_contactNamePaint.setColor(cell.resolveNexusReadableColor(nameColor));
+            Theme.chat_contactPhonePaint.setColor(nc.textColor);
         }
         if (cell.titleLayout != null) {
             canvas.save();

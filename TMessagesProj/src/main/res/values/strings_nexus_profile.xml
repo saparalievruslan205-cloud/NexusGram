@@ -3,7 +3,7 @@
     <string name="NexusProfileStudio">Nexus Profile Studio</string>
     <string name="NexusProfileStudioSubtitle">Custom profile backdrop, adaptive colors &amp; Liquid Glass</string>
     <string name="NexusProfileCustomBackdrop">Custom Profile Backdrop</string>
-    <string name="NexusProfileCustomBackdropInfo">Applies only to your own profile without affecting other profiles or standard themes.</string>
+    <string name="NexusProfileCustomBackdropInfo">Customizes your profile header with Liquid Glass buttons while keeping your active Telegram theme for the rest of the profile.</string>
     <string name="NexusProfilePickImage">Choose Image from Gallery</string>
     <string name="NexusProfilePresets">Glass Presets</string>
     <string name="NexusProfilePresetAurora">Aurora</string>
@@ -11,6 +11,22 @@
     <string name="NexusProfilePresetSunsetSilk">Sunset Silk</string>
     <string name="NexusProfilePresetWinterFrost">Winter Frost</string>
     <string name="NexusProfilePresetCyberNeon">Cyber Neon</string>
+    <string name="NexusProfilePresetEmeraldMist">Emerald Mist</string>
+    <string name="NexusProfilePresetRoseQuartz">Rose Quartz</string>
+    <string name="NexusProfilePresetObsidianGold">Obsidian Gold</string>
+    <string name="NexusProfileTabBackdrop">Backdrop</string>
+    <string name="NexusProfileTabEffects">Effects</string>
+    <string name="NexusProfileSectionPhoto">Custom Photo</string>
+    <string name="NexusProfilePhotoActive">Active as profile backdrop</string>
+    <string name="NexusProfilePhotoSaved">Saved photo ready to apply</string>
+    <string name="NexusProfilePhotoNone">Pick a photo from your gallery</string>
+    <string name="NexusProfileUsePhoto">Apply</string>
+    <string name="NexusProfileRemovePhoto">Remove</string>
+    <string name="NexusProfilePhotoRemoved">Custom photo removed</string>
+    <string name="NexusProfileCustomAccent">Custom accent</string>
+    <string name="NexusProfileAutoAccent">Auto</string>
+    <string name="NexusProfileResetConfirmTitle">Reset profile backdrop?</string>
+    <string name="NexusProfileResetConfirmMsg">Turn off the custom backdrop, remove your saved photo, and restore defaults?</string>
     <string name="NexusProfileBlurRadius">Background Blur</string>
     <string name="NexusProfileDimAlpha">Background Dim</string>
     <string name="NexusProfileLiquidGlass">Liquid Glass Intensity</string>
@@ -28,4 +44,11 @@
     <string name="NexusProfilePreviewActionSettings">Settings</string>
     <string name="NexusProfilePreviewDefaultName">Your Profile</string>
     <string name="NexusProfilePreviewOnline">online</string>
+    <string name="NexusProfileCropTitle">Frame Backdrop</string>
+    <string name="NexusProfileCropHint">Drag and pinch to position the photo behind your profile header</string>
+    <string name="NexusProfileCropApply">Apply</string>
+    <string name="NexusProfileCropRotate">Rotate</string>
+    <string name="NexusProfileCropGuide">Header Guide</string>
+    <string name="NexusProfileCropReset">Reset</string>
+    <string name="NexusProfileAdjustCrop">Frame</string>
 </resources>

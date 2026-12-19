@@ -25,6 +25,7 @@ import java.io.FileReader;
 import java.util.List;
 
 import tw.nekomimi.nekogram.NekoConfig;
+import tw.nekomimi.nekogram.nexus.fonts.NexusFontManager;
 
 public class TypefaceHelper {
 
@@ -123,7 +124,18 @@ public class TypefaceHelper {
         return null;
     }
 
+    public static void resetCachedSupport() {
+        mediumWeightSupported = null;
+        italicSupported = null;
+    }
+
     public static Typeface createTypeface(int weight, boolean italic) {
+        if (NexusFontManager.isCustomFontActive()) {
+            Typeface custom = NexusFontManager.getTypefaceForWeight(weight, italic);
+            if (custom != null) {
+                return custom;
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             return Typeface.create(null, weight, italic);
         }
