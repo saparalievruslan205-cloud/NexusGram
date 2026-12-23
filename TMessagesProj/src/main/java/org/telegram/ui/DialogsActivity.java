@@ -194,6 +194,11 @@ import org.telegram.ui.Components.DialogsActivityTopBubblesFadeView;
 import org.telegram.ui.Components.DialogsActivityTopPanelLayout;
 import org.telegram.ui.Components.FragmentFloatingButton;
 import org.telegram.ui.Components.FragmentSearchField;
+
+import tw.nekomimi.nekogram.nexus.icons.NexusIconConfig;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconDrawable;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconManager;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconSlot;
 import org.telegram.ui.Components.IconBackgroundColors;
 import org.telegram.ui.Components.ImageUpdater;
 import org.telegram.ui.Components.PermissionRequest;
@@ -3231,6 +3236,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             passcodeItem = menu.addItem(1, R.drawable.outline_header_lock_24);
             passcodeItem.setContentDescription(getString(R.string.AccDescrPasscodeLock));
+            applyNexusPasscodeIcon();
 
             downloadsItem = menu.addItem(3, new ColorDrawable(Color.TRANSPARENT));
             downloadsItem.addView(downloadProgressIcon = new DownloadProgressIcon(currentAccount, context));
@@ -4741,6 +4747,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         floatingButton3 = new FragmentFloatingButton(context, resourceProvider);
         contentView.addView(floatingButton3, FragmentFloatingButton.createDefaultLayoutParams());
+        applyNexusFabIcons();
+        lastNexusIconConfigVersion = NexusIconConfig.getConfigVersion();
         floatingButton3.setOnClickListener(v -> {
             if (parentLayout != null && parentLayout.isInPreviewMode()) {
                 finishPreviewFragment();
@@ -7162,9 +7170,52 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         listViews.moved();
     }
 
+    private long lastNexusIconConfigVersion = -1L;
+
+    private void applyNexusPasscodeIcon() {
+        if (passcodeItem == null) {
+            return;
+        }
+        NexusIconDrawable custom = NexusIconManager.createDrawable(NexusIconSlot.DIALOGS_PASSCODE, 24);
+        if (custom != null) {
+            custom.attachToView(passcodeItem.getIconView());
+            if (!custom.isTintWithTheme() && passcodeItem.getIconView() != null) {
+                passcodeItem.getIconView().clearColorFilter();
+            }
+            passcodeItem.setIcon(custom);
+        } else {
+            passcodeItem.setIcon(R.drawable.outline_header_lock_24);
+        }
+    }
+
+    private void applyNexusFabIcons() {
+        if (floatingButtonStories != null) {
+            NexusIconDrawable storiesCustom = NexusIconManager.createDrawable(NexusIconSlot.FAB_STORIES, 24);
+            if (storiesCustom != null) {
+                floatingButtonStories.setImageDrawable(storiesCustom);
+            } else {
+                floatingButtonStories.setImageResource(R.drawable.outline_fab_story_24);
+            }
+        }
+        if (floatingButton3 != null && initialDialogsType != DIALOGS_TYPE_WIDGET) {
+            NexusIconDrawable composeCustom = NexusIconManager.createDrawable(NexusIconSlot.FAB_COMPOSE, 28);
+            if (composeCustom != null) {
+                floatingButton3.setImageDrawable(composeCustom);
+            } else {
+                floatingButton3.setImageResource(R.drawable.filled_fab_compose_32);
+            }
+        }
+    }
+
     @Override
     public void onResume() {
         super.onResume();
+        long iconVer = NexusIconConfig.getConfigVersion();
+        if (lastNexusIconConfigVersion != iconVer) {
+            lastNexusIconConfigVersion = iconVer;
+            applyNexusPasscodeIcon();
+            applyNexusFabIcons();
+        }
         if (viewPages != null && filterTabsView != null) {
             restoringFolderState = true;
             try {
@@ -9070,7 +9121,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             floatingButton3.setImageResource(R.drawable.floating_check);
             floatingButton3.setContentDescription(LocaleController.getString(R.string.Done));
         } else {
-            floatingButton3.setImageResource(R.drawable.filled_fab_compose_32);
+            NexusIconDrawable composeCustom = NexusIconManager.createDrawable(NexusIconSlot.FAB_COMPOSE, 28);
+            if (composeCustom != null) {
+                floatingButton3.setImageDrawable(composeCustom);
+            } else {
+                floatingButton3.setImageResource(R.drawable.filled_fab_compose_32);
+            }
             floatingButton3.setContentDescription(LocaleController.getString(R.string.NewMessageTitle));
         }
     }

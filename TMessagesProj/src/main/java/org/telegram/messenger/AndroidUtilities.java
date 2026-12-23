@@ -2591,6 +2591,9 @@ public class AndroidUtilities {
                             }
                     }
                     typefaceCache.put(assetPath, t);
+                    if (t != null && NexusFontManager.isProtectedAssetPath(assetPath)) {
+                        NexusFontManager.registerProtectedTypeface(t);
+                    }
                 } catch (Exception e) {
                     if (BuildVars.LOGS_ENABLED) {
                         FileLog.e("Could not get typeface '" + assetPath + "' because " + e.getMessage());

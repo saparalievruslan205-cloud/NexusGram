@@ -14,6 +14,11 @@ import org.telegram.ui.LaunchActivity;
 import java.util.Locale;
 import java.util.function.Consumer;
 
+import tw.nekomimi.nekogram.nexus.icons.NexusIconStudioActivity;
+import tw.nekomimi.nekogram.nexus.reactions.NexusQuickReactionsActivity;
+import tw.nekomimi.nekogram.nexus.settings.NexusCategorySettingsActivity;
+import tw.nekomimi.nekogram.nexus.settings.NexusSettingsActivity;
+import tw.nekomimi.nekogram.nexus.settings.NexusSettingsCategory;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoAppearanceSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoChatSettingsActivity;
@@ -71,6 +76,30 @@ public class SettingsHelper {
                         break;
                     case "update":
                         LaunchActivity.instance.checkAppUpdate(true, progress);
+                        return;
+                    case "nexus":
+                        fragment = new NexusSettingsActivity();
+                        break;
+                    case "nexus_appearance":
+                        fragment = new NexusCategorySettingsActivity(NexusSettingsCategory.APPEARANCE);
+                        break;
+                    case "nexus_media":
+                        fragment = new NexusCategorySettingsActivity(NexusSettingsCategory.MEDIA_QUALITY);
+                        break;
+                    case "nexus_safety":
+                        fragment = new NexusCategorySettingsActivity(NexusSettingsCategory.CAMERA_SAFETY);
+                        break;
+                    case "nexus_privacy":
+                        fragment = new NexusCategorySettingsActivity(NexusSettingsCategory.PRIVACY_NOTIFICATIONS);
+                        break;
+                    case "nexus_dictation":
+                        fragment = new NexusCategorySettingsActivity(NexusSettingsCategory.DICTATION_AI);
+                        break;
+                    case "nexus_icons":
+                        callback.accept(new NexusIconStudioActivity());
+                        return;
+                    case "nexus_reactions":
+                        callback.accept(new NexusQuickReactionsActivity());
                         return;
                     default:
                         unknown.run();

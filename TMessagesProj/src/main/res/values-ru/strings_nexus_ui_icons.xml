@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings & Studio header -->
+    <string name="NexusIconStudioTitle">Иконки и кнопки</string>
+    <string name="NexusIconStudioSubtitle">Стикеры вместо иконок кнопок и порядок вкладок</string>
+    <string name="NexusIconStudioSubtitleCount">Настроено: %1$d</string>
+    <string name="NexusIconStudioSubtitleOrderOnly">Свой порядок вкладок</string>
+
+    <!-- Studio 5 tabs -->
+    <string name="NexusIconTabBottomBar">Нижняя панель</string>
+    <string name="NexusIconTabTopBar">Верхняя панель</string>
+    <string name="NexusIconTabProfile">Профиль</string>
+    <string name="NexusIconTabChats">Чаты</string>
+    <string name="NexusIconTabSettings">Настройки</string>
+
+    <!-- Bottom-bar logical tab reordering card -->
+    <string name="NexusIconBottomOrderTitle">Порядок вкладок нижней панели</string>
+    <string name="NexusIconBottomOrderHint">Перетаскивайте за ручку для изменения порядка. Применится при возврате на главный экран.</string>
+    <string name="NexusIconBottomOrderReset">Сбросить порядок</string>
+    <string name="NexusIconBottomOrderResetDone">Порядок вкладок сброшен</string>
+    <string name="NexusIconTabSlotChats">Чаты</string>
+    <string name="NexusIconTabSlotNewsContacts">Контакты / Новости</string>
+    <string name="NexusIconTabSlotSettingsCalls">Настройки / Звонки</string>
+    <string name="NexusIconTabSlotProfile">Профиль</string>
+
+    <!-- Section headers, hints & statuses -->
+    <string name="NexusIconSectionSlots">Иконки кнопок</string>
+    <string name="NexusIconTopBarNote">Применяется глобально в верхних панелях чатов, профиля, настроек и списка чатов.</string>
+    <string name="NexusIconOpenProfileLayout">Открыть конструктор макета профиля</string>
+    <string name="NexusIconStatusDefault">По умолчанию</string>
+    <string name="NexusIconStatusCustomSticker">Стикер</string>
+    <string name="NexusIconStatusCustomEmoji">Кастомный эмодзи</string>
+    <string name="NexusIconStatusCustomImage">Изображение</string>
+
+    <!-- Bottom Bar slot labels (6) -->
+    <string name="NexusIconSlotTabChats">Чаты</string>
+    <string name="NexusIconSlotTabContacts">Контакты</string>
+    <string name="NexusIconSlotTabCalls">Звонки</string>
+    <string name="NexusIconSlotTabSettings">Настройки</string>
+    <string name="NexusIconSlotTabNews">Новости</string>
+    <string name="NexusIconSlotTabProfile">Профиль</string>
+
+    <!-- Top Bar slot labels (4) -->
+    <string name="NexusIconSlotGlobalOverflow">Меню (3 точки)</string>
+    <string name="NexusIconSlotGlobalSearch">Поиск</string>
+    <string name="NexusIconSlotGlobalBack">Назад</string>
+    <string name="NexusIconSlotGlobalQr">QR-код</string>
+
+    <!-- Profile slot labels (10) -->
+    <string name="NexusIconSlotProfileSetPhoto">Выбрать фото</string>
+    <string name="NexusIconSlotProfileEdit">Редактировать</string>
+    <string name="NexusIconSlotProfileSettings">Настройки</string>
+    <string name="NexusIconSlotProfileShare">Поделиться</string>
+    <string name="NexusIconSlotProfileMessage">Написать</string>
+    <string name="NexusIconSlotProfileCall">Позвонить</string>
+    <string name="NexusIconSlotProfileVideo">Видеозвонок</string>
+    <string name="NexusIconSlotProfileMute">Уведомления</string>
+    <string name="NexusIconSlotProfileStory">История</string>
+    <string name="NexusIconSlotProfileStudio">Студия профиля</string>
+
+    <!-- Chats slot labels (7) -->
+    <string name="NexusIconSlotFabCompose">Кнопка нового сообщения</string>
+    <string name="NexusIconSlotFabStories">Кнопка историй</string>
+    <string name="NexusIconSlotDialogsPasscode">Блокировка код-паролем</string>
+    <string name="NexusIconSlotChatAttach">Прикрепить</string>
+    <string name="NexusIconSlotChatEmoji">Эмодзи и стикеры</string>
+    <string name="NexusIconSlotChatVoiceVideo">Голосовое / кружок</string>
+    <string name="NexusIconSlotChatSend">Отправить</string>
+
+    <!-- Picker sheet -->
+    <string name="NexusIconPickerTabStickers">Стикеры</string>
+    <string name="NexusIconPickerTabEmoji">Эмодзи</string>
+    <string name="NexusIconPickerTabGallery">Галерея</string>
+    <string name="NexusIconPickerPreview24">24dp</string>
+    <string name="NexusIconPickerPreview28">28dp</string>
+    <string name="NexusIconPickerOptionAnimate">Анимация иконки</string>
+    <string name="NexusIconPickerOptionTint">Красить в цвет темы</string>
+    <string name="NexusIconPickerOptionTintHint">Подходит для монохромных иконок с прозрачным фоном</string>
+    <string name="NexusIconPickerOptionScale">Масштаб</string>
+    <string name="NexusIconPickerResetSlot">Сбросить</string>
+    <string name="NexusIconPickerChooseGallery">Выбрать PNG / WebP из галереи</string>
+    <string name="NexusIconPickerGalleryDesc">Изображения автоматически сжимаются до 192px и сохраняются локально.</string>
+    <string name="NexusIconPickerEmptyStickers">Стикерпаки ещё не загружены. Откройте панель стикеров в любом чате.</string>
+    <string name="NexusIconPickerEmptyEmoji">Кастомные наборы эмодзи не найдены.</string>
+    <string name="NexusIconPickerRecentHeader">Недавние</string>
+    <string name="NexusIconPickerDownloading">Загрузка стикера...</string>
+    <string name="NexusIconPickerApplied">Иконка обновлена</string>
+    <string name="NexusIconPickerCleared">Иконка сброшена</string>
+    <string name="NexusIconPickerLoadFailed">Не удалось импортировать иконку</string>
+
+    <!-- Settings tab & Pack Import/Export -->
+    <string name="NexusIconSettingsAnimations">Анимация стикер-иконок</string>
+    <string name="NexusIconSettingsAnimationsDesc">Отключите, чтобы показывать только первый кадр и экономить заряд</string>
+    <string name="NexusIconPackTitle">Импорт и экспорт пака</string>
+    <string name="NexusIconPackExport">Экспортировать пак (JSON)</string>
+    <string name="NexusIconPackImport">Импортировать пак (JSON)</string>
+    <string name="NexusIconPackExported">JSON пака иконок скопирован в буфер</string>
+    <string name="NexusIconPackImportTitle">Импорт пака иконок</string>
+    <string name="NexusIconPackImportHint">Вставьте скопированный JSON сюда</string>
+    <string name="NexusIconPackImported">Импортировано иконок: %1$d</string>
+    <string name="NexusIconPackImportFailed">Некорректный или пустой JSON пака</string>
+    <string name="NexusIconResetAllTitle">Сбросить все иконки?</string>
+    <string name="NexusIconResetAllMsg">Все кастомные иконки кнопок и порядок вкладок будут сброшены по умолчанию.</string>
+    <string name="NexusIconResetAllButton">Сбросить все иконки и порядок</string>
+    <string name="NexusIconResetAllDone">Все иконки и порядок сброшены</string>
+    <string name="NexusIntroMessage">NexusGram — **неофициальный** клиент,\nиспользующий Telegram API.</string>
+</resources>

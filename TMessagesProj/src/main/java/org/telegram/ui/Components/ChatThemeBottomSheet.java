@@ -79,6 +79,7 @@ import org.telegram.ui.PhotoViewer;
 import org.telegram.ui.StatisticActivity;
 import org.telegram.ui.ThemePreviewActivity;
 import org.telegram.ui.WallpapersListActivity;
+import tw.nekomimi.nekogram.nexus.wallpaper.NexusChatWallpaperConfig;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -129,10 +130,16 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
     private FrameLayout chatAttachButton;
     private AnimatedTextView chatAttachButtonText;
     private boolean themesLoading;
+    private final boolean nexusLocalOnly;
 
 
     public ChatThemeBottomSheet(final ChatActivity chatActivity, ChatActivity.ThemeDelegate themeDelegate) {
+        this(chatActivity, themeDelegate, false);
+    }
+
+    public ChatThemeBottomSheet(final ChatActivity chatActivity, ChatActivity.ThemeDelegate themeDelegate, boolean nexusLocalOnly) {
         super(chatActivity.getParentActivity(), true, themeDelegate);
+        this.nexusLocalOnly = nexusLocalOnly;
         this.chatActivity = chatActivity;
         this.themeDelegate = themeDelegate;
         this.originalTheme = themeDelegate.getCurrentTheme();
@@ -158,7 +165,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
         titleView.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         titleView.setLines(1);
         titleView.setSingleLine(true);
-        titleView.setText(LocaleController.getString(R.string.SelectTheme));
+        titleView.setText(LocaleController.getString(nexusLocalOnly ? R.string.NexusLocalWallpaperTitle : R.string.SelectTheme));
         ThemeBind.textColor(titleView, Theme.key_dialogTextBlack, resourcesProvider);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
         titleView.setTypeface(AndroidUtilities.bold());
@@ -320,17 +327,38 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
         applySubTextView.setTranslationY(dp(11));
         rootLayout.addView(applySubTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.START, 16, 162, 16, 16));
 
-        if (currentWallpaper != null) {
+        final long sheetDialogId = chatActivity.getDialogId();
+        final boolean hasLocalOverride = nexusLocalOnly && NexusChatWallpaperConfig.hasOverride(currentAccount, sheetDialogId);
+        if (currentWallpaper != null || (nexusLocalOnly && (originalTheme != null || hasLocalOverride))) {
             cancelOrResetTextView = new TextView(getContext());
             cancelOrResetTextView.setEllipsize(TextUtils.TruncateAt.END);
             cancelOrResetTextView.setGravity(Gravity.CENTER);
             cancelOrResetTextView.setLines(1);
             cancelOrResetTextView.setSingleLine(true);
-            cancelOrResetTextView.setText(LocaleController.getString(R.string.RestToDefaultBackground));
+            if (nexusLocalOnly) {
+                cancelOrResetTextView.setText(LocaleController.getString(hasLocalOverride ? R.string.NexusLocalWallpaperReset : R.string.NexusLocalWallpaperHideGroup));
+            } else {
+                cancelOrResetTextView.setText(LocaleController.getString(R.string.RestToDefaultBackground));
+            }
 
             cancelOrResetTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             cancelOrResetTextView.setOnClickListener(v -> {
-                if (currentWallpaper != null) {
+                if (nexusLocalOnly) {
+                    if (hasLocalOverride) {
+                        NexusChatWallpaperConfig.clear(currentAccount, sheetDialogId);
+                        ChatThemeController ctc = ChatThemeController.getInstance(currentAccount);
+                        themeDelegate.setCurrentTheme(ctc.getDialogTheme(sheetDialogId), ctc.getDialogWallpaper(sheetDialogId), true, originalIsDark);
+                        isApplyClicked = true;
+                        dismiss();
+                        BulletinFactory.of(chatActivity).createSimpleBulletin(R.raw.info, LocaleController.getString(R.string.NexusLocalWallpaperResetDone)).show();
+                    } else {
+                        NexusChatWallpaperConfig.setHideGroupWallpaper(currentAccount, sheetDialogId);
+                        themeDelegate.setCurrentTheme(null, null, true, originalIsDark);
+                        isApplyClicked = true;
+                        dismiss();
+                        BulletinFactory.of(chatActivity).createSimpleBulletin(R.raw.contact_check, LocaleController.getString(R.string.NexusLocalWallpaperApplied)).show();
+                    }
+                } else if (currentWallpaper != null) {
                     currentWallpaper = null;
                     dismiss();
                     ChatThemeController.getInstance(currentAccount).clearWallpaper(chatActivity.getDialogId(), true);
@@ -346,13 +374,17 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
             themeHintTextView.setGravity(Gravity.CENTER);
             themeHintTextView.setLines(1);
             themeHintTextView.setSingleLine(true);
-            String name = "";
-            if (chatActivity.getCurrentUser() != null) {
-                name = UserObject.getFirstName(chatActivity.getCurrentUser());
-            } else if (chatActivity.getCurrentChat() != null) {
-                name = chatActivity.getCurrentChat().title;
+            if (nexusLocalOnly) {
+                themeHintTextView.setText(LocaleController.getString(R.string.NexusLocalWallpaperHint));
+            } else {
+                String name = "";
+                if (chatActivity.getCurrentUser() != null) {
+                    name = UserObject.getFirstName(chatActivity.getCurrentUser());
+                } else if (chatActivity.getCurrentChat() != null) {
+                    name = chatActivity.getCurrentChat().title;
+                }
+                themeHintTextView.setText(LocaleController.formatString("ChatThemeApplyHint", R.string.ChatThemeApplyHint, name));
             }
-            themeHintTextView.setText(LocaleController.formatString("ChatThemeApplyHint", R.string.ChatThemeApplyHint, name));
             themeHintTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
             rootLayout.addView(themeHintTextView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.START, 16, 214, 16, 12));
         }
@@ -397,7 +429,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
     private ColoredImageSpan lockSpan;
     private void updateState(boolean animated) {
         TLRPC.Chat chat = chatActivity.getCurrentChat();
-        if (chat != null) {
+        if (chat != null && !nexusLocalOnly) {
             checkBoostsLevel();
         }
         if (!dataLoaded) {
@@ -420,7 +452,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                     applyTextView.setText(LocaleController.getString(R.string.ChatResetTheme));
                 } else {
                     applyTextView.setText(LocaleController.getString(R.string.ChatApplyTheme));
-                    if (chat != null && boostsStatus != null && boostsStatus.level < chatActivity.getMessagesController().config.channelWallpaperLevelMin.get()) {
+                    if (!nexusLocalOnly && chat != null && boostsStatus != null && boostsStatus.level < chatActivity.getMessagesController().config.channelWallpaperLevelMin.get()) {
                         showSubText = true;
                         SpannableStringBuilder text = new SpannableStringBuilder("l");
                         if (lockSpan == null) {
@@ -1110,6 +1142,33 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
     }
 
     private void applySelectedTheme(boolean ignoreGiftReplace) {
+        if (nexusLocalOnly) {
+            EmojiThemes chatTheme = selectedItem != null ? selectedItem.chatTheme : null;
+            if (chatTheme != null) {
+                final long dId = chatActivity.getDialogId();
+                final ThemeRevealView reveal = forceDark != originalIsDark ? captureChatForReveal() : null;
+                if (chatTheme.showAsDefaultStub) {
+                    TLRPC.ChatFull chatFull = dId < 0 ? chatActivity.getMessagesController().getChatFull(-dId) : null;
+                    if (chatFull != null && chatFull.wallpaper != null) {
+                        NexusChatWallpaperConfig.setHideGroupWallpaper(currentAccount, dId);
+                    } else {
+                        NexusChatWallpaperConfig.clear(currentAccount, dId);
+                    }
+                    themeDelegate.setCurrentTheme(null, null, reveal == null, originalIsDark);
+                } else {
+                    ThemeKey key = chatTheme.getThemeKey();
+                    if (key != null) {
+                        NexusChatWallpaperConfig.saveLocalTheme(currentAccount, dId, key);
+                    }
+                    themeDelegate.setCurrentTheme(chatTheme, null, reveal == null, originalIsDark);
+                }
+                startChatReveal(reveal);
+                isApplyClicked = true;
+            }
+            dismiss();
+            BulletinFactory.of(chatActivity).createSimpleBulletin(R.raw.contact_check, LocaleController.getString(R.string.NexusLocalWallpaperApplied)).show();
+            return;
+        }
         if (checkingBoostsLevel) {
             return;
         }
@@ -1571,11 +1630,19 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                                 }
                             };
                             themePreviewActivity.boostsStatus = boostsStatus;
+                            themePreviewActivity.setNexusLocalOnly(nexusLocalOnly);
                             themePreviewActivity.setInitialModes(false, false, .20f);
                             themePreviewActivity.setDialogId(chatActivity.getDialogId());
                             themePreviewActivity.setDelegate(wallPaper -> {
+                                if (nexusLocalOnly && wallPaper != null) {
+                                    themeDelegate.setCurrentTheme(null, wallPaper, true, originalIsDark);
+                                    isApplyClicked = true;
+                                }
                                 chatAttachAlert.dismissInternal();
                                 dismiss();
+                                if (nexusLocalOnly && wallPaper != null) {
+                                    BulletinFactory.of(chatActivity).createSimpleBulletin(R.raw.contact_check, LocaleController.getString(R.string.NexusLocalWallpaperApplied)).show();
+                                }
                             });
                             showAsSheet(themePreviewActivity);
                         }
@@ -1594,10 +1661,18 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                     }
                 };
                 wallpaperActivity.boostsStatus = boostsStatus;
+                wallpaperActivity.setNexusLocalOnly(nexusLocalOnly);
                 wallpaperActivity.setDialogId(chatActivity.getDialogId());
                 wallpaperActivity.setDelegate(wallPaper -> {
+                    if (nexusLocalOnly && wallPaper != null) {
+                        themeDelegate.setCurrentTheme(null, wallPaper, true, originalIsDark);
+                        isApplyClicked = true;
+                    }
                     chatAttachAlert.dismissInternal();
                     dismiss();
+                    if (nexusLocalOnly && wallPaper != null) {
+                        BulletinFactory.of(chatActivity).createSimpleBulletin(R.raw.contact_check, LocaleController.getString(R.string.NexusLocalWallpaperApplied)).show();
+                    }
                 });
                 showAsSheet(wallpaperActivity);
             }

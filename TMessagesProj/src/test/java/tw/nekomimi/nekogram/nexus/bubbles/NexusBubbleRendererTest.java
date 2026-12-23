@@ -55,7 +55,9 @@ public class NexusBubbleRendererTest {
             NexusBubbleStyle.TAIL_CAT_EARS,
             NexusBubbleStyle.TAIL_BEAR_EARS,
             NexusBubbleStyle.TAIL_CLOUD,
-            NexusBubbleStyle.TAIL_PIXEL
+            NexusBubbleStyle.TAIL_PIXEL,
+            NexusBubbleStyle.TAIL_TICKET,
+            NexusBubbleStyle.TAIL_DIAMOND
     };
 
     private static final int[] ALL_FINISHES = new int[]{
@@ -65,7 +67,9 @@ public class NexusBubbleRendererTest {
             NexusBubbleStyle.ORNAMENT_FROST,
             NexusBubbleStyle.ORNAMENT_SPARKLES,
             NexusBubbleStyle.ORNAMENT_BOKEH,
-            NexusBubbleStyle.ORNAMENT_CYBER_HUD
+            NexusBubbleStyle.ORNAMENT_CYBER_HUD,
+            NexusBubbleStyle.ORNAMENT_MINECRAFT,
+            NexusBubbleStyle.ORNAMENT_NEON_SCAN
     };
 
     @Test
@@ -180,7 +184,7 @@ public class NexusBubbleRendererTest {
 
     @Test
     public void allSurfaceFinishesStayClearOfTextSafeZone() {
-        for (int tailMode : new int[]{NexusBubbleStyle.TAIL_NONE, NexusBubbleStyle.TAIL_CAT_EARS, NexusBubbleStyle.TAIL_CLOUD, NexusBubbleStyle.TAIL_PIXEL}) {
+        for (int tailMode : new int[]{NexusBubbleStyle.TAIL_NONE, NexusBubbleStyle.TAIL_CAT_EARS, NexusBubbleStyle.TAIL_CLOUD, NexusBubbleStyle.TAIL_PIXEL, NexusBubbleStyle.TAIL_TICKET, NexusBubbleStyle.TAIL_DIAMOND}) {
             for (int finish : ALL_FINISHES) {
                 if (finish == NexusBubbleStyle.ORNAMENT_NONE) {
                     continue;
@@ -309,6 +313,42 @@ public class NexusBubbleRendererTest {
             assertEquals("caption bubble leaked BR corner for " + presetId, 0, Color.alpha(bmp.getPixel(118, 118)));
             assertTrue("Expected filled caption bubble center for " + presetId,
                     Color.alpha(bmp.getPixel(70, 70)) > 0);
+        }
+    }
+
+    @Test
+    public void glassFillFadesToZeroAlphaWhenDrawableAlphaIsZero() {
+        NexusBubbleStyle glass = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_GLASS, true);
+        glass.shadowEnabled = false;
+        glass.glowEnabled = false;
+        Bitmap bmp = Bitmap.createBitmap(CANVAS_W, CANVAS_H, Bitmap.Config.ARGB_8888);
+        NexusBubbleRenderer.drawBubble(new Canvas(bmp), new Rect(LEFT, TOP, RIGHT, BOTTOM),
+                true, false, false, false, false, false, 0, 0xFF4488AA,
+                null, null, null, 0, glass);
+        assertEquals("Glass bubble must be completely transparent at alpha=0",
+                0, nonTransparentPixels(bmp, 0, CANVAS_H));
+    }
+
+    @Test
+    public void customNineSliceFrameIsClippedToBubblePath() {
+        String asset = "frame-clip-test.png";
+        Bitmap frame = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888);
+        frame.eraseColor(Color.MAGENTA);
+        LruCache<String, Bitmap> cache = ReflectionHelpers.getStaticField(NexusBubbleRenderer.class, "BITMAP_CACHE");
+        cache.put(asset, frame);
+        try {
+            NexusBubbleStyle style = testStyle(NexusBubbleStyle.ORNAMENT_NONE);
+            style.tailMode = NexusBubbleStyle.TAIL_CAPSULE;
+            style.strokeWidthDp = 0f;
+            style.customFramePath = asset;
+            style.frameInsetPercent = 25;
+            Bitmap bmp = render(style, true, false, false);
+            int cornerPixel = bmp.getPixel(LEFT + 3, BODY_TOP + 1);
+            assertEquals("9-slice frame must be clipped outside capsule corner", 0, Color.alpha(cornerPixel));
+            int centerPixel = bmp.getPixel((LEFT + RIGHT) / 2, (BODY_TOP + BOTTOM) / 2);
+            assertTrue("Expected non-transparent center", Color.alpha(centerPixel) > 0);
+        } finally {
+            cache.remove(asset);
         }
     }
 

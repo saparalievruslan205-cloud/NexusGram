@@ -43,6 +43,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
+import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.util.Consumer;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -92,6 +93,10 @@ import org.telegram.ui.Stories.recorder.HintView2;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+
+import tw.nekomimi.nekogram.nexus.reactions.NexusQuickReactionsConfig;
+import tw.nekomimi.nekogram.nexus.reactions.NexusQuickReactionsResolver;
 
 public class ReactionsContainerLayout extends FrameLayout implements NotificationCenter.NotificationCenterDelegate, Theme.Colorable {
 
@@ -1211,6 +1216,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             allReactionsAvailable = true;
             fillRecentReactionsList(visibleReactions);
         }
+        applyNexusPinnedReactions(visibleReactions, reactionsChat);
         filterReactions(visibleReactions);
         showExpandableReactions = !hitLimit && (!allReactionsAvailable && visibleReactions.size() > 16 || allReactionsAvailable && !UserConfig.getInstance(currentAccount).isPremium() && MessagesController.getInstance(currentAccount).premiumFeaturesBlocked());
         if (type == TYPE_TAGS && !UserConfig.getInstance(currentAccount).isPremium()) {
@@ -1370,11 +1376,48 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         HashSet<ReactionsLayoutInBubble.VisibleReaction> set = new HashSet<>();
         for (int i = 0; i < visibleReactions.size(); i++) {
             if (set.contains(visibleReactions.get(i))) {
-                i--;
                 visibleReactions.remove(i);
+                i--;
             } else {
                 set.add(visibleReactions.get(i));
             }
+        }
+    }
+
+    private void applyNexusPinnedReactions(List<ReactionsLayoutInBubble.VisibleReaction> visibleReactions, @Nullable TLRPC.ChatFull reactionsChat) {
+        if (type != TYPE_DEFAULT || !NexusQuickReactionsConfig.isEnabled() || visibleReactions.isEmpty()) {
+            return;
+        }
+        List<NexusQuickReactionsConfig.ReactionEntry> pinned = NexusQuickReactionsConfig.getPinnedReactions();
+        if (pinned.isEmpty()) {
+            return;
+        }
+        List<ReactionsLayoutInBubble.VisibleReaction> resolved = null;
+        if (hitLimit || (reactionsChat != null && reactionsChat.available_reactions instanceof TLRPC.TL_chatReactionsSome)) {
+            resolved = NexusQuickReactionsResolver.resolveForRestrictedList(visibleReactions, pinned, hasStar);
+        } else if (reactionsChat == null || reactionsChat.available_reactions instanceof TLRPC.TL_chatReactionsAll) {
+            boolean isPremium = UserConfig.getInstance(currentAccount).isPremium();
+            boolean allowCustom = reactionsChat == null
+                    ? isPremium
+                    : (isPremium && ((TLRPC.TL_chatReactionsAll) reactionsChat.available_reactions).allow_custom && !channelReactions);
+            List<TLRPC.TL_availableReaction> enabledList = MediaDataController.getInstance(currentAccount).getEnabledReactionsList();
+            Set<String> enabledStandard = new HashSet<>(enabledList.size());
+            Set<String> premiumOnlyStandard = new HashSet<>();
+            for (int i = 0; i < enabledList.size(); i++) {
+                TLRPC.TL_availableReaction r = enabledList.get(i);
+                if (r != null && !TextUtils.isEmpty(r.reaction)) {
+                    enabledStandard.add(r.reaction);
+                    if (r.premium) {
+                        premiumOnlyStandard.add(r.reaction);
+                    }
+                }
+            }
+            resolved = NexusQuickReactionsResolver.resolveForUnrestrictedChat(
+                    visibleReactions, pinned, hasStar, allowCustom, isPremium, enabledStandard, premiumOnlyStandard);
+        }
+        if (resolved != null) {
+            visibleReactions.clear();
+            visibleReactions.addAll(resolved);
         }
     }
 
@@ -1660,6 +1703,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     MediaDataController.getInstance(currentAccount).clearRecentReactions();
                     List<ReactionsLayoutInBubble.VisibleReaction> visibleReactions = new ArrayList<>();
                     fillRecentReactionsList(visibleReactions);
+                    applyNexusPinnedReactions(visibleReactions, null);
                     setVisibleReactionsList(visibleReactions, true);
                     lastVisibleViews.clear();
                     reactionsWindow.setRecentReactions(visibleReactions);

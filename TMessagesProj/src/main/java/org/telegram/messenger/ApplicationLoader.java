@@ -33,6 +33,7 @@ import android.telephony.TelephonyManager;
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import com.google.android.gms.common.ConnectionResult;
@@ -229,7 +230,6 @@ public class ApplicationLoader extends Application {
                         ConnectionsManager cm = ConnectionsManager.getInstance(a);
                         cm.checkConnection();
                         if (aggressiveReconnect && NexusPushConfig.isAccountPushConnectionEnabled(a)) {
-                            cm.setPushConnectionEnabled(true);
                             cm.resumeNetworkMaybe();
                         }
                         FileLoader.getInstance(a).onNetworkChanged(isSlow);
@@ -420,6 +420,24 @@ public class ApplicationLoader extends Application {
         NotificationCenter.sanitize();
     });
 
+    public static boolean isApplicationInited() {
+        return applicationInited;
+    }
+
+    public static boolean canStartForegroundServiceNow(@Nullable Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return true;
+        }
+        if (context == null) {
+            return false;
+        }
+        ForegroundDetector detector = ForegroundDetector.getInstance();
+        if (detector != null && !detector.isBackground()) {
+            return true;
+        }
+        return tw.nekomimi.nekogram.nexus.push.NexusRomOptimizationHelper.isIgnoringBatteryOptimizations(context);
+    }
+
     public static void startPushService() {
         if (applicationContext == null) {
             return;
@@ -431,19 +449,36 @@ public class ApplicationLoader extends Application {
             if (applicationInited) {
                 NexusPushWatchdog.ensurePushConnections(false);
             }
+            boolean wantForeground = NexusPushConfig.isEffectiveForegroundPushEnabled() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O;
+            boolean canForeground = wantForeground && canStartForegroundServiceNow(applicationContext);
+            ForegroundDetector detector = ForegroundDetector.getInstance();
+            boolean inForeground = detector != null && !detector.isBackground();
             try {
-                if (NexusPushConfig.isEffectiveForegroundPushEnabled() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (canForeground) {
                     serviceIntent.putExtra(NotificationsService.EXTRA_STARTED_AS_FOREGROUND, true);
                     ContextCompat.startForegroundService(applicationContext, serviceIntent);
-                } else {
+                } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || inForeground) {
                     applicationContext.startService(serviceIntent);
+                } else {
+                    if (applicationLoaderInstance != null && !applicationInited) {
+                        AndroidUtilities.runOnUIThread(ApplicationLoader::postInitApplication);
+                    }
+                    KeepAliveJob.startJob();
+                    if (applicationInited) {
+                        NexusPushWatchdog.ensurePushConnections(NexusPushConfig.isAggressiveReconnectEnabled());
+                    }
                 }
             } catch (Throwable e) {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.e("startPushService fallback to KeepAliveJob", e);
                 }
+                if (applicationLoaderInstance != null && !applicationInited) {
+                    AndroidUtilities.runOnUIThread(ApplicationLoader::postInitApplication);
+                }
                 KeepAliveJob.startJob();
-                NotificationsService.scheduleForegroundStartRetry(applicationContext);
+                if (wantForeground) {
+                    NotificationsService.scheduleForegroundStartRetry(applicationContext);
+                }
             }
         } else {
             NotificationsService.resetForegroundRetryBackoff();

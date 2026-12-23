@@ -26,6 +26,15 @@ public final class NexusAvatarFrameStyle {
     public static final String PRESET_SAKURA_WREATH = "SAKURA_WREATH";
     public static final String PRESET_CYBER_ORBIT = "CYBER_ORBIT";
     public static final String PRESET_LIQUID_GLASS = "LIQUID_GLASS";
+    public static final String PRESET_DEVIL_HORNS = "DEVIL_HORNS";
+    public static final String PRESET_ANGEL_HALO = "ANGEL_HALO";
+    public static final String PRESET_PIXEL_BLOCK = "PIXEL_BLOCK";
+    public static final String PRESET_FOX_EARS = "FOX_EARS";
+    public static final String PRESET_DRAGON_FLAME = "DRAGON_FLAME";
+    public static final String PRESET_GALAXY_MOON = "GALAXY_MOON";
+    public static final String PRESET_THUNDER_AURA = "THUNDER_AURA";
+    public static final String PRESET_RIBBON_BOW = "RIBBON_BOW";
+    public static final String PRESET_ROYAL_DIAMOND = "ROYAL_DIAMOND";
     public static final String PRESET_CUSTOM = "CUSTOM";
 
     public static final List<String> ALL_PRESETS = Collections.unmodifiableList(Arrays.asList(
@@ -37,6 +46,15 @@ public final class NexusAvatarFrameStyle {
             PRESET_SAKURA_WREATH,
             PRESET_CYBER_ORBIT,
             PRESET_LIQUID_GLASS,
+            PRESET_DEVIL_HORNS,
+            PRESET_ANGEL_HALO,
+            PRESET_PIXEL_BLOCK,
+            PRESET_FOX_EARS,
+            PRESET_DRAGON_FLAME,
+            PRESET_GALAXY_MOON,
+            PRESET_THUNDER_AURA,
+            PRESET_RIBBON_BOW,
+            PRESET_ROYAL_DIAMOND,
             PRESET_CUSTOM
     ));
 
@@ -57,8 +75,17 @@ public final class NexusAvatarFrameStyle {
     public static final float DEFAULT_ALPHA = 1.0f;
 
     public static final float MIN_IMAGE_SCALE = 0.85f;
-    public static final float MAX_IMAGE_SCALE = 1.35f;
+    public static final float MAX_IMAGE_SCALE = 2.0f;
     public static final float DEFAULT_IMAGE_SCALE = 1.0f;
+
+    public static final float MIN_IMAGE_OFFSET = -0.5f;
+    public static final float MAX_IMAGE_OFFSET = 0.5f;
+    public static final float DEFAULT_IMAGE_OFFSET = 0.0f;
+
+    public static final float LEGACY_DOODLE_CANVAS_RATIO = 1.0f;
+    public static final float DEFAULT_DOODLE_CANVAS_RATIO = 1.45f;
+    public static final float MIN_DOODLE_CANVAS_RATIO = 1.0f;
+    public static final float MAX_DOODLE_CANVAS_RATIO = 1.8f;
 
     public static final float MIN_IMAGE_ROTATION = -180.0f;
     public static final float MAX_IMAGE_ROTATION = 180.0f;
@@ -90,6 +117,9 @@ public final class NexusAvatarFrameStyle {
     public final float imageScale;
     public final float imageRotation;
     public final float imageAlpha;
+    public final float imageOffsetX;
+    public final float imageOffsetY;
+    public final float doodleCanvasRatio;
     @Nullable
     public final String customDoodlePath;
 
@@ -107,6 +137,9 @@ public final class NexusAvatarFrameStyle {
         this.imageScale = clamp(b.imageScale, MIN_IMAGE_SCALE, MAX_IMAGE_SCALE, DEFAULT_IMAGE_SCALE);
         this.imageRotation = clamp(b.imageRotation, MIN_IMAGE_ROTATION, MAX_IMAGE_ROTATION, DEFAULT_IMAGE_ROTATION);
         this.imageAlpha = clamp(b.imageAlpha, MIN_IMAGE_ALPHA, MAX_IMAGE_ALPHA, DEFAULT_IMAGE_ALPHA);
+        this.imageOffsetX = clamp(b.imageOffsetX, MIN_IMAGE_OFFSET, MAX_IMAGE_OFFSET, DEFAULT_IMAGE_OFFSET);
+        this.imageOffsetY = clamp(b.imageOffsetY, MIN_IMAGE_OFFSET, MAX_IMAGE_OFFSET, DEFAULT_IMAGE_OFFSET);
+        this.doodleCanvasRatio = clamp(b.doodleCanvasRatio, MIN_DOODLE_CANVAS_RATIO, MAX_DOODLE_CANVAS_RATIO, DEFAULT_DOODLE_CANVAS_RATIO);
         this.customDoodlePath = normalizePath(b.customDoodlePath);
     }
 
@@ -167,6 +200,69 @@ public final class NexusAvatarFrameStyle {
                         .setSecondaryColor(0xFFB3E5FC)
                         .setStrokeWidthDp(2.8f)
                         .setGlowIntensity(0.45f)
+                        .setGradientAngle(135f)
+                        .build();
+            case PRESET_DEVIL_HORNS:
+                return b.setPrimaryColor(0xFFFF1744)
+                        .setSecondaryColor(0xFF7C4DFF)
+                        .setStrokeWidthDp(2.6f)
+                        .setGlowIntensity(0.70f)
+                        .setGradientAngle(90f)
+                        .build();
+            case PRESET_ANGEL_HALO:
+                return b.setPrimaryColor(0xFFFFE082)
+                        .setSecondaryColor(0xFFFFFFFF)
+                        .setStrokeWidthDp(2.4f)
+                        .setGlowIntensity(0.75f)
+                        .setGradientAngle(90f)
+                        .build();
+            case PRESET_PIXEL_BLOCK:
+                return b.setPrimaryColor(0xFF22D3EE)
+                        .setSecondaryColor(0xFF34D399)
+                        .setStrokeWidthDp(2.8f)
+                        .setGlowIntensity(0.60f)
+                        .setGradientAngle(45f)
+                        .build();
+            case PRESET_FOX_EARS:
+                return b.setPrimaryColor(0xFFFF7043)
+                        .setSecondaryColor(0xFFFFD180)
+                        .setStrokeWidthDp(2.5f)
+                        .setGlowIntensity(0.55f)
+                        .setGradientAngle(90f)
+                        .build();
+            case PRESET_DRAGON_FLAME:
+                return b.setPrimaryColor(0xFFFF5722)
+                        .setSecondaryColor(0xFFFFD54F)
+                        .setStrokeWidthDp(2.7f)
+                        .setGlowIntensity(0.80f)
+                        .setGradientAngle(45f)
+                        .build();
+            case PRESET_GALAXY_MOON:
+                return b.setPrimaryColor(0xFFA855F7)
+                        .setSecondaryColor(0xFF38BDF8)
+                        .setStrokeWidthDp(2.5f)
+                        .setGlowIntensity(0.75f)
+                        .setGradientAngle(30f)
+                        .build();
+            case PRESET_THUNDER_AURA:
+                return b.setPrimaryColor(0xFFFACC15)
+                        .setSecondaryColor(0xFF38BDF8)
+                        .setStrokeWidthDp(2.6f)
+                        .setGlowIntensity(0.80f)
+                        .setGradientAngle(15f)
+                        .build();
+            case PRESET_RIBBON_BOW:
+                return b.setPrimaryColor(0xFFFF6B9D)
+                        .setSecondaryColor(0xFFFFE0EB)
+                        .setStrokeWidthDp(2.5f)
+                        .setGlowIntensity(0.50f)
+                        .setGradientAngle(90f)
+                        .build();
+            case PRESET_ROYAL_DIAMOND:
+                return b.setPrimaryColor(0xFF60A5FA)
+                        .setSecondaryColor(0xFFE0F2FE)
+                        .setStrokeWidthDp(2.6f)
+                        .setGlowIntensity(0.65f)
                         .setGradientAngle(135f)
                         .build();
             case PRESET_CUSTOM:
@@ -230,6 +326,9 @@ public final class NexusAvatarFrameStyle {
             obj.put("imageScale", (double) imageScale);
             obj.put("imageRotation", (double) imageRotation);
             obj.put("imageAlpha", (double) imageAlpha);
+            obj.put("imageOffsetX", (double) imageOffsetX);
+            obj.put("imageOffsetY", (double) imageOffsetY);
+            obj.put("doodleCanvasRatio", (double) doodleCanvasRatio);
             if (includeLocalPaths) {
                 if (customFrameImagePath != null) {
                     obj.put("customFrameImagePath", customFrameImagePath);
@@ -261,6 +360,10 @@ public final class NexusAvatarFrameStyle {
         b.setImageScale((float) obj.optDouble("imageScale", DEFAULT_IMAGE_SCALE));
         b.setImageRotation((float) obj.optDouble("imageRotation", DEFAULT_IMAGE_ROTATION));
         b.setImageAlpha((float) obj.optDouble("imageAlpha", DEFAULT_IMAGE_ALPHA));
+        b.setImageOffsetX((float) obj.optDouble("imageOffsetX", DEFAULT_IMAGE_OFFSET));
+        b.setImageOffsetY((float) obj.optDouble("imageOffsetY", DEFAULT_IMAGE_OFFSET));
+        b.setDoodleCanvasRatio((float) obj.optDouble("doodleCanvasRatio",
+                obj.has("doodleCanvasRatio") ? DEFAULT_DOODLE_CANVAS_RATIO : LEGACY_DOODLE_CANVAS_RATIO));
         if (allowLocalPaths) {
             b.setCustomFrameImagePath(obj.optString("customFrameImagePath", null));
             b.setCustomDoodlePath(obj.optString("customDoodlePath", null));
@@ -333,6 +436,9 @@ public final class NexusAvatarFrameStyle {
                 && Float.compare(that.imageScale, imageScale) == 0
                 && Float.compare(that.imageRotation, imageRotation) == 0
                 && Float.compare(that.imageAlpha, imageAlpha) == 0
+                && Float.compare(that.imageOffsetX, imageOffsetX) == 0
+                && Float.compare(that.imageOffsetY, imageOffsetY) == 0
+                && Float.compare(that.doodleCanvasRatio, doodleCanvasRatio) == 0
                 && id.equals(that.id)
                 && name.equals(that.name)
                 && presetId.equals(that.presetId)
@@ -344,7 +450,7 @@ public final class NexusAvatarFrameStyle {
     public int hashCode() {
         return Objects.hash(id, name, presetId, primaryColor, secondaryColor, strokeWidthDp,
                 glowIntensity, gradientAngle, alpha, customFrameImagePath, imageScale,
-                imageRotation, imageAlpha, customDoodlePath);
+                imageRotation, imageAlpha, imageOffsetX, imageOffsetY, doodleCanvasRatio, customDoodlePath);
     }
 
     public static final class Builder {
@@ -362,6 +468,9 @@ public final class NexusAvatarFrameStyle {
         private float imageScale = DEFAULT_IMAGE_SCALE;
         private float imageRotation = DEFAULT_IMAGE_ROTATION;
         private float imageAlpha = DEFAULT_IMAGE_ALPHA;
+        private float imageOffsetX = DEFAULT_IMAGE_OFFSET;
+        private float imageOffsetY = DEFAULT_IMAGE_OFFSET;
+        private float doodleCanvasRatio = DEFAULT_DOODLE_CANVAS_RATIO;
         @Nullable
         private String customDoodlePath;
 
@@ -382,6 +491,9 @@ public final class NexusAvatarFrameStyle {
             this.imageScale = src.imageScale;
             this.imageRotation = src.imageRotation;
             this.imageAlpha = src.imageAlpha;
+            this.imageOffsetX = src.imageOffsetX;
+            this.imageOffsetY = src.imageOffsetY;
+            this.doodleCanvasRatio = src.doodleCanvasRatio;
             this.customDoodlePath = src.customDoodlePath;
         }
 
@@ -447,6 +559,21 @@ public final class NexusAvatarFrameStyle {
 
         public Builder setImageAlpha(float imageAlpha) {
             this.imageAlpha = imageAlpha;
+            return this;
+        }
+
+        public Builder setImageOffsetX(float imageOffsetX) {
+            this.imageOffsetX = imageOffsetX;
+            return this;
+        }
+
+        public Builder setImageOffsetY(float imageOffsetY) {
+            this.imageOffsetY = imageOffsetY;
+            return this;
+        }
+
+        public Builder setDoodleCanvasRatio(float doodleCanvasRatio) {
+            this.doodleCanvasRatio = doodleCanvasRatio;
             return this;
         }
 

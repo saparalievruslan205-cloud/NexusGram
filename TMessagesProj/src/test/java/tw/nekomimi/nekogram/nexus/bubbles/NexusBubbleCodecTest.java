@@ -114,7 +114,7 @@ public class NexusBubbleCodecTest {
         s.clamp();
 
         assertEquals(NexusBubbleStyle.MAX_CORNER_RADIUS_DP, s.cornerRadiusDp);
-        assertEquals(NexusBubbleStyle.TAIL_PIXEL, s.tailMode);
+        assertEquals(NexusBubbleStyle.TAIL_DIAMOND, s.tailMode);
         assertEquals(NexusBubbleStyle.MIN_OPACITY_PERCENT, s.opacityPercent);
         assertEquals(NexusBubbleStyle.TEXT_COLOR_DARK, s.textColorMode);
         assertEquals(NexusBubbleStyle.MAX_STROKE_WIDTH_DP, s.strokeWidthDp, 0.001f);
@@ -295,8 +295,8 @@ public class NexusBubbleCodecTest {
         // Default preset keeps stock theme text colors
         assertNull(NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_DEFAULT, true).resolveTextColors(0xFF2B5278, true));
 
-        // Verify all 12 built-in presets exist and have readable contrast >= 3.0
-        assertEquals(12, NexusBubbleStyle.BUILT_IN_PRESETS.length);
+        // Verify all 21 built-in presets (default + 20 custom) exist and have readable contrast >= 3.0
+        assertEquals(21, NexusBubbleStyle.BUILT_IN_PRESETS.length);
         for (String presetId : NexusBubbleStyle.BUILT_IN_PRESETS) {
             if (NexusBubbleStyle.PRESET_DEFAULT.equals(presetId)) {
                 continue;

@@ -47,8 +47,8 @@ public final class NexusAvatarFrameConfig {
     private static final Object LOCK = new Object();
     private static final AtomicLong CONFIG_VERSION = new AtomicLong(1L);
     @Nullable
-    private static Context loadedContext;
-    private static boolean loaded;
+    private static volatile Context loadedContext;
+    private static volatile boolean loaded;
     private static volatile boolean enabled = false;
     @NonNull
     private static volatile NexusAvatarFrameStyle activeStyle = NexusAvatarFrameStyle.createDefault();
@@ -87,16 +87,25 @@ public final class NexusAvatarFrameConfig {
     }
 
     public static void setActiveStyle(@NonNull NexusAvatarFrameStyle style) {
+        Set<String> referencedSnapshot = null;
         synchronized (LOCK) {
             ensureLoadedLocked();
+            boolean pathsChanged = !android.text.TextUtils.equals(activeStyle.customFrameImagePath, style.customFrameImagePath)
+                    || !android.text.TextUtils.equals(activeStyle.customDoodlePath, style.customDoodlePath);
             activeStyle = style;
             SharedPreferences prefs = getPreferences();
             if (prefs != null) {
                 prefs.edit().putString(KEY_ACTIVE_STYLE, style.toJson(true).toString()).apply();
             }
             CONFIG_VERSION.incrementAndGet();
+            if (pathsChanged) {
+                referencedSnapshot = snapshotReferencedPathsLocked();
+            }
         }
         NexusAvatarFrameRenderer.clearMissingPaths();
+        if (referencedSnapshot != null) {
+            scheduleOrphanCleanup(referencedSnapshot);
+        }
     }
 
     public static void resetToDefaults() {
@@ -129,11 +138,13 @@ public final class NexusAvatarFrameConfig {
 
     @NonNull
     public static NexusAvatarFrameStyle savePreset(@NonNull NexusAvatarFrameStyle preset) {
+        NexusAvatarFrameStyle normalized;
+        Set<String> referencedSnapshot = null;
         synchronized (LOCK) {
             ensureLoadedLocked();
             String id = preset.id.isEmpty() ? UUID.randomUUID().toString() : preset.id;
             String name = preset.name.isEmpty() ? preset.presetId : preset.name;
-            NexusAvatarFrameStyle normalized = preset.toBuilder()
+            normalized = preset.toBuilder()
                     .setId(id)
                     .setName(name)
                     .build();
@@ -145,17 +156,26 @@ public final class NexusAvatarFrameConfig {
                     break;
                 }
             }
+            boolean evictedOrReplaced = false;
             if (existingIndex >= 0) {
                 savedPresets.set(existingIndex, normalized);
+                evictedOrReplaced = true;
             } else {
                 savedPresets.add(0, normalized);
                 while (savedPresets.size() > MAX_SAVED_PRESETS) {
                     savedPresets.remove(savedPresets.size() - 1);
+                    evictedOrReplaced = true;
                 }
             }
             persistSavedPresetsLocked();
-            return normalized;
+            if (evictedOrReplaced) {
+                referencedSnapshot = snapshotReferencedPathsLocked();
+            }
         }
+        if (referencedSnapshot != null) {
+            scheduleOrphanCleanup(referencedSnapshot);
+        }
+        return normalized;
     }
 
     public static boolean deletePreset(@Nullable String presetId) {
@@ -318,6 +338,9 @@ public final class NexusAvatarFrameConfig {
 
     private static void ensureLoaded() {
         Context context = ApplicationLoader.applicationContext;
+        if (context == null) {
+            return;
+        }
         if (loaded && context == loadedContext) {
             return;
         }
@@ -328,19 +351,19 @@ public final class NexusAvatarFrameConfig {
 
     private static void ensureLoadedLocked() {
         Context context = ApplicationLoader.applicationContext;
+        if (context == null) {
+            return;
+        }
         if (loaded && context == loadedContext) {
             return;
         }
-        loadedContext = context;
-        loaded = true;
-        enabled = false;
-        activeStyle = NexusAvatarFrameStyle.createDefault();
-        savedPresets = new ArrayList<>();
-
         SharedPreferences prefs = getPreferences();
         if (prefs == null) {
             return;
         }
+        enabled = false;
+        activeStyle = NexusAvatarFrameStyle.createDefault();
+        savedPresets = new ArrayList<>();
         try {
             enabled = prefs.getBoolean(KEY_ENABLED, false);
             String activeJson = prefs.getString(KEY_ACTIVE_STYLE, null);
@@ -361,6 +384,8 @@ public final class NexusAvatarFrameConfig {
         } catch (Throwable e) {
             FileLog.e("NexusAvatarFrameConfig load failed", e);
         }
+        loadedContext = context;
+        loaded = true;
     }
 
     private static void persistSavedPresetsLocked() {

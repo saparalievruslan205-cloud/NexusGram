@@ -235,6 +235,9 @@ import tw.nekomimi.nekogram.helpers.ActionConfirmHelper;
 import tw.nekomimi.nekogram.helpers.ImeHelper;
 import tw.nekomimi.nekogram.helpers.MediaPreviewState;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconDrawable;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconManager;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconSlot;
 
 public class ChatActivityEnterView extends FrameLayout implements
     NotificationCenter.NotificationCenterDelegate,
@@ -4150,6 +4153,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         int padding = dp(7.5f);
         emojiButton.setPadding(padding, padding, padding, padding);
         ThemeBind.colorFilter(emojiButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
+        applyNexusEmojiIcon();
         emojiButton.setBackground(Theme.createInsetRoundRectDrawable(getThemedColor(Theme.key_listSelector), dp(19), dp(1), dp(3)));
         emojiButton.setOnClickListener(v -> {
             if (dictTrashShown()) { // [DICT-VOICE] the bin: the dictated text goes
@@ -4307,6 +4311,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             attachButton.setScaleType(ImageView.ScaleType.CENTER);
             ThemeBind.colorFilter(attachButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
             attachButton.setImageResource(R.drawable.msg_input_attach2);
+            applyNexusAttachIcon();
             ThemeBind.selectorBackground(attachButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
             messageEditTextContainer.addView(attachButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT, Gravity.BOTTOM | Gravity.RIGHT));
             attachButton.setOnClickListener(v -> {
@@ -4976,6 +4981,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         padding = dp(10f);
         audioVideoSendButton.setPadding(padding, padding, padding, padding);
         audioVideoButtonContainer.addView(audioVideoSendButton, LayoutHelper.createFrame(DEFAULT_HEIGHT, DEFAULT_HEIGHT));
+        applyNexusVoiceIcon();
 
         cancelBotButton = new ImageView(context);
         cancelBotButton.setVisibility(INVISIBLE);
@@ -10552,7 +10558,12 @@ public class ChatActivityEnterView extends FrameLayout implements
                         // at rest: EXACTLY the stock icon colour, alpha included (the semi-transparent composer grey)
                         if (dictEmojiTint == 0) return;
                         dictEmojiTint = 0;
-                        emojiButton.setColorFilter(new PorterDuffColorFilter(base, PorterDuff.Mode.SRC_IN));
+                        if (emojiButton.getDrawable() instanceof NexusIconDrawable
+                                && !((NexusIconDrawable) emojiButton.getDrawable()).isTintWithTheme()) {
+                            emojiButton.clearColorFilter();
+                        } else {
+                            emojiButton.setColorFilter(new PorterDuffColorFilter(base, PorterDuff.Mode.SRC_IN));
+                        }
                         return;
                     }
                     // the tint blends in proportionally to the glow, alpha too (stock alpha → opaque bright colour)
@@ -10566,7 +10577,12 @@ public class ChatActivityEnterView extends FrameLayout implements
                         if (dictEmojiFilters.size() > 512) dictEmojiFilters.clear();
                         dictEmojiFilters.put(q, f);
                     }
-                    emojiButton.setColorFilter(f);
+                    if (emojiButton.getDrawable() instanceof NexusIconDrawable
+                            && !((NexusIconDrawable) emojiButton.getDrawable()).isTintWithTheme()) {
+                        emojiButton.clearColorFilter();
+                    } else {
+                        emojiButton.setColorFilter(f);
+                    }
                 }
                 @Override public void setEmojiShown(float t) {
                     dictationEmojiShown = t;
@@ -11050,8 +11066,13 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         audioVideoButtonContainer.setAlpha(audioVideoButtonContainerForbidden ? 0.5f : 1.0f);
         audioVideoButtonContainer.invalidate();
-        audioVideoSendButton.setColorFilter(new PorterDuffColorFilter(audioVideoButtonContainerForbidden ?
-            getThemedColor(Theme.key_glass_defaultIcon) : Color.WHITE, PorterDuff.Mode.SRC_IN));
+        if (audioVideoSendButton.getDrawable() instanceof NexusIconDrawable
+                && !((NexusIconDrawable) audioVideoSendButton.getDrawable()).isTintWithTheme()) {
+            audioVideoSendButton.clearColorFilter();
+        } else {
+            audioVideoSendButton.setColorFilter(new PorterDuffColorFilter(audioVideoButtonContainerForbidden ?
+                getThemedColor(Theme.key_glass_defaultIcon) : Color.WHITE, PorterDuff.Mode.SRC_IN));
+        }
         audioVideoSendButton.invalidate();
         updateFieldHint(false);
         boolean currentModeVideo = isInVideoMode;
@@ -13348,6 +13369,63 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private int lastAttachVisible;
+    public void refreshNexusIcons() {
+        applyNexusAttachIcon();
+        applyNexusEmojiIcon();
+        applyNexusVoiceIcon();
+        if (sendButton != null) {
+            sendButton.refreshNexusSendIcon();
+        }
+    }
+
+    private void applyNexusAttachIcon() {
+        if (attachButton == null) {
+            return;
+        }
+        NexusIconDrawable custom = NexusIconManager.createDrawable(NexusIconSlot.CHAT_ATTACH, 24);
+        if (custom != null) {
+            custom.attachToView(attachButton);
+            if (!custom.isTintWithTheme()) {
+                attachButton.clearColorFilter();
+            }
+            attachButton.setImageDrawable(custom);
+        } else {
+            attachButton.setImageResource(R.drawable.msg_input_attach2);
+        }
+    }
+
+    private void applyNexusEmojiIcon() {
+        if (emojiButton == null) {
+            return;
+        }
+        NexusIconDrawable custom = NexusIconManager.createDrawable(NexusIconSlot.CHAT_EMOJI, 24);
+        if (custom != null) {
+            custom.attachToView(emojiButton);
+            if (!custom.isTintWithTheme()) {
+                emojiButton.clearColorFilter();
+            }
+            emojiButton.setCustomNexusIcon(custom);
+        } else {
+            emojiButton.setCustomNexusIcon(null);
+        }
+    }
+
+    private void applyNexusVoiceIcon() {
+        if (audioVideoSendButton == null) {
+            return;
+        }
+        NexusIconDrawable custom = NexusIconManager.createDrawable(NexusIconSlot.CHAT_VOICE_VIDEO, 24);
+        if (custom != null) {
+            custom.attachToView(audioVideoSendButton);
+            if (!custom.isTintWithTheme()) {
+                audioVideoSendButton.clearColorFilter();
+            }
+            audioVideoSendButton.setCustomNexusIcon(custom);
+        } else {
+            audioVideoSendButton.setCustomNexusIcon(null);
+        }
+    }
+
     private void updateFieldRight(int attachVisible) {
         lastAttachVisible = attachVisible;
         if (messageEditText == null || (editingMessageObject != null && !editingMessageObject.needResendWhenEdit())) {
@@ -17194,11 +17272,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                             } else if (gif instanceof TLRPC.BotInlineResult) {
                                 TLRPC.BotInlineResult result = (TLRPC.BotInlineResult) gif;
 
-                                if (result.document != null) {
-                                    MediaDataController.getInstance(currentAccount).addRecentGif(result.document, (int) (System.currentTimeMillis() / 1000), false);
-                                    if (DialogObject.isEncryptedDialog(dialog_id)) {
-                                        accountInstance.getMessagesController().saveGif(parent, result.document);
-                                    }
+                                if (result.document != null && DialogObject.isEncryptedDialog(dialog_id)) {
+                                    accountInstance.getMessagesController().saveGif(parent, result.document);
                                 }
 
                                 TLRPC.User bot = (TLRPC.User) parent;
@@ -20048,6 +20123,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             drawable = context.getResources().getDrawable(resId).mutate();
             inactiveDrawable = context.getResources().getDrawable(resId).mutate();
             drawableInverse = context.getResources().getDrawable(resId).mutate();
+            refreshNexusSendIcon();
             emojiDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(this, dp(14));
 
             loadingPaint.setStyle(Paint.Style.STROKE);
@@ -20077,8 +20153,27 @@ public class ChatActivityEnterView extends FrameLayout implements
                 drawable = getContext().getResources().getDrawable(resId).mutate();
                 inactiveDrawable = getContext().getResources().getDrawable(resId).mutate();
                 drawableInverse = getContext().getResources().getDrawable(resId).mutate();
+                refreshNexusSendIcon();
                 invalidate();
             }
+        }
+
+        public void refreshNexusSendIcon() {
+            if (resId == R.drawable.send_plane_24) {
+                NexusIconDrawable custom = NexusIconManager.createDrawable(NexusIconSlot.CHAT_SEND, 24);
+                if (custom != null) {
+                    custom.attachToView(this);
+                    drawable = custom;
+                    inactiveDrawable = custom;
+                    drawableInverse = custom;
+                    invalidate();
+                    return;
+                }
+            }
+            drawable = getContext().getResources().getDrawable(resId).mutate();
+            inactiveDrawable = getContext().getResources().getDrawable(resId).mutate();
+            drawableInverse = getContext().getResources().getDrawable(resId).mutate();
+            invalidate();
         }
 
         private int circleWidth = -1, circleHeight = -1;

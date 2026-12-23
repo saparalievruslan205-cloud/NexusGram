@@ -7,7 +7,11 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.Application;
 import android.content.Context;
+import android.net.Uri;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
 import android.util.SparseIntArray;
 
 import org.junit.Before;
@@ -19,15 +23,22 @@ import org.robolectric.annotation.Config;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.utils.localization.Localization;
 
 import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import tw.nekomimi.nekogram.ProLinks;
+import tw.nekomimi.nekogram.helpers.SettingsHelper;
 import tw.nekomimi.nekogram.nexus.dictation.NexusDictationConfig;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconStudioActivity;
+import tw.nekomimi.nekogram.nexus.reactions.NexusQuickReactionsActivity;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, application = Application.class)
@@ -91,6 +102,76 @@ public class NexusSettingsCategoryTest {
             assertFalse("provider label must not be empty for " + provider, label.trim().isEmpty());
             assertFalse("provider label must not be LOC_ERR for " + provider, label.startsWith("LOC_ERR"));
         }
+    }
+
+    @Test
+    public void highlightRangeIsSafeUnderTurkishLocale() {
+        String title = "AİB";
+        int[] range = NexusSettingsActivity.computeHighlightRange(title, "b", new Locale("tr", "TR"));
+        assertNotNull(range);
+        assertEquals(2, range[0]);
+        assertEquals(3, range[1]);
+        SpannableStringBuilder ssb = new SpannableStringBuilder(title);
+        ssb.setSpan(new ForegroundColorSpan(0xFF0000FF), range[0], range[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    @Test
+    public void deepLinksResolveNexusSettingsAndAllCategories() {
+        String[] paths = new String[]{
+                "nexus",
+                "nexus_appearance",
+                "nexus_media",
+                "nexus_safety",
+                "nexus_privacy",
+                "nexus_dictation"
+        };
+        for (int i = 0; i < paths.length; i++) {
+            AtomicReference<BaseFragment> opened = new AtomicReference<>();
+            AtomicBoolean unknownCalled = new AtomicBoolean(false);
+            SettingsHelper.processDeepLink(
+                    Uri.parse("https://t.me/nekosettings/" + paths[i]),
+                    opened::set,
+                    () -> unknownCalled.set(true),
+                    null
+            );
+            assertFalse("unknown called for " + paths[i], unknownCalled.get());
+            assertNotNull("fragment null for " + paths[i], opened.get());
+            if (i == 0) {
+                assertTrue(opened.get() instanceof NexusSettingsActivity);
+            } else {
+                assertTrue(opened.get() instanceof NexusCategorySettingsActivity);
+            }
+        }
+    }
+
+    @Test
+    public void deepLinkResolvesNexusIconsStudio() {
+        AtomicReference<BaseFragment> opened = new AtomicReference<>();
+        AtomicBoolean unknownCalled = new AtomicBoolean(false);
+        SettingsHelper.processDeepLink(
+                Uri.parse("https://t.me/nekosettings/nexus_icons"),
+                opened::set,
+                () -> unknownCalled.set(true),
+                null
+        );
+        assertFalse("unknown called for nexus_icons", unknownCalled.get());
+        assertNotNull("fragment null for nexus_icons", opened.get());
+        assertTrue(opened.get() instanceof NexusIconStudioActivity);
+    }
+
+    @Test
+    public void deepLinkResolvesNexusQuickReactions() {
+        AtomicReference<BaseFragment> opened = new AtomicReference<>();
+        AtomicBoolean unknownCalled = new AtomicBoolean(false);
+        SettingsHelper.processDeepLink(
+                Uri.parse("https://t.me/nekosettings/nexus_reactions"),
+                opened::set,
+                () -> unknownCalled.set(true),
+                null
+        );
+        assertFalse("unknown called for nexus_reactions", unknownCalled.get());
+        assertNotNull("fragment null for nexus_reactions", opened.get());
+        assertTrue(opened.get() instanceof NexusQuickReactionsActivity);
     }
 
     @Test

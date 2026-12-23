@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexusQuickReactionsTitle">Quick Reactions</string>
+    <string name="NexusQuickReactionsSubtitle">Pin custom emojis in the first reactions row</string>
+    <string name="NexusQuickReactionsEnable">Enable Pinned Quick Reactions</string>
+    <string name="NexusQuickReactionsEnableDesc">Replaces recent/frequent emojis in the first row with your pinned order. Automatically adapts to restricted channels and groups.</string>
+    <string name="NexusQuickReactionsPreviewTitle">First Row Preview</string>
+    <string name="NexusQuickReactionsAdaptHint">In channels with limited reactions, matching pinned emojis appear first and allowed channel emojis fill the rest. Leaving the channel restores your full list.</string>
+    <string name="NexusQuickReactionsPinnedHeader">Pinned Order (drag to reorder)</string>
+    <string name="NexusQuickReactionsPinnedEmpty">No pinned reactions yet. Tap emojis below to add.</string>
+    <string name="NexusQuickReactionsPickerHeader">Add or Remove Reactions</string>
+    <string name="NexusQuickReactionsTabStandard">Standard</string>
+    <string name="NexusQuickReactionsTabCustom">Custom Emoji</string>
+    <string name="NexusQuickReactionsCustomPremiumHint">Custom emoji reactions require Telegram Premium and are automatically hidden in chats where custom reactions are disabled.</string>
+    <string name="NexusQuickReactionsCustomEmpty">No custom emoji packs loaded yet.</string>
+    <string name="NexusQuickReactionsMaxReached">Maximum %1$d pinned reactions reached</string>
+    <string name="NexusQuickReactionsResetTitle">Reset Quick Reactions?</string>
+    <string name="NexusQuickReactionsResetMsg">Restore the default reaction list and disable custom pinning?</string>
+    <string name="NexusQuickReactionsResetDone">Quick reactions reset</string>
+    <string name="NexusQuickReactionsCustomLabel">Custom emoji</string>
+    <string name="NexusQuickReactionsSectionStandard">Standard Reactions</string>
+    <string name="NexusQuickReactionsStandardLabel">Standard reaction</string>
+</resources>

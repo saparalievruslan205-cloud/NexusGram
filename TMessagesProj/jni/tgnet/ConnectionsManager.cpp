@@ -1886,6 +1886,7 @@ void ConnectionsManager::sendPing(Datacenter *datacenter, bool usePushConnection
     NativeByteBuffer *transportData = datacenter->createRequestsData(array, nullptr, connection, false);
     if (usePushConnection) {
         if (LOGS_ENABLED) DEBUG_D("dc%d send ping to push connection", datacenter->getDatacenterId());
+        lastPushPingTime = getCurrentTimeMonotonicMillis();
         sendingPushPing = true;
     } else {
         sendingPing = true;
@@ -3741,26 +3742,34 @@ void ConnectionsManager::setDelegate(ConnectiosManagerDelegate *connectiosManage
 }
 
 void ConnectionsManager::setPushConnectionEnabled(bool value) {
-    pushConnectionEnabled = value;
-    Datacenter *datacenter = getDatacenterWithId(currentDatacenterId);
-    if (engineMode) {
-        // The main session stands for the push connection in tgnet's sleep (engineSessionSleeps).
-        scheduleTask([&] {
+    scheduleTask([&, value] {
+        bool changed = (pushConnectionEnabled != value);
+        pushConnectionEnabled = value;
+        if (engineMode) {
+            // The main session stands for the push connection in tgnet's sleep (engineSessionSleeps).
             engineApplyPause();
-        });
-        return;
-    }
-    if (datacenter != nullptr) {
-        if (!pushConnectionEnabled) {
-            Connection *connection = datacenter->getPushConnection(false);
-            if (connection != nullptr) {
-                connection->suspendConnection();
-            }
-        } else {
-            datacenter->createPushConnection()->setSessionId(pushSessionId);
-            sendPing(datacenter, true);
+            return;
         }
-    }
+        Datacenter *datacenter = getDatacenterWithId(currentDatacenterId);
+        if (datacenter != nullptr) {
+            if (!pushConnectionEnabled) {
+                Connection *connection = datacenter->getPushConnection(false);
+                if (connection != nullptr) {
+                    connection->suspendConnection();
+                }
+            } else {
+                if (!registeredForInternalPush && currentUserId != 0) {
+                    registerForInternalPushUpdates();
+                }
+                Connection *existing = datacenter->getPushConnection(false);
+                if (changed || existing == nullptr || existing->getConnectionToken() == 0) {
+                    datacenter->createPushConnection()->setSessionId(pushSessionId);
+                    lastPushPingTime = getCurrentTimeMonotonicMillis();
+                    sendPing(datacenter, true);
+                }
+            }
+        }
+    });
 }
 
 inline bool checkPhoneByPrefixesRules(std::string phone, std::string rules) {

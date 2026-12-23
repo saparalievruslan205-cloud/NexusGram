@@ -49,8 +49,8 @@ public final class NexusBubbleConfig {
 
     private static final Object LOCK = new Object();
     @Nullable
-    private static Context loadedContext;
-    private static boolean loaded;
+    private static volatile Context loadedContext;
+    private static volatile boolean loaded;
 
     private static volatile boolean enabled = DEFAULT_ENABLED;
     private static volatile boolean sameForBoth = DEFAULT_SAME_FOR_BOTH;
@@ -554,6 +554,9 @@ public final class NexusBubbleConfig {
 
     private static void ensureLoaded() {
         Context context = ApplicationLoader.applicationContext;
+        if (context == null) {
+            return;
+        }
         if (loaded && context == loadedContext) {
             return;
         }
@@ -564,11 +567,12 @@ public final class NexusBubbleConfig {
 
     private static void ensureLoadedLocked() {
         Context context = ApplicationLoader.applicationContext;
+        if (context == null) {
+            return;
+        }
         if (loaded && context == loadedContext) {
             return;
         }
-        loadedContext = context;
-        loaded = true;
         SharedPreferences prefs = getPreferences();
         if (prefs == null) {
             return;
@@ -581,6 +585,8 @@ public final class NexusBubbleConfig {
         } catch (Throwable e) {
             FileLog.e("NexusBubbleConfig load failed", e);
         }
+        loadedContext = context;
+        loaded = true;
     }
 
     @NonNull

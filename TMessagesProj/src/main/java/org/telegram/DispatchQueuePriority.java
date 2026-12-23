@@ -38,6 +38,7 @@ public class DispatchQueuePriority {
         }
     };
 
+    private final Object pauseLock = new Object();
     private volatile CountDownLatch pauseLatch;
 
     public DispatchQueuePriority(String threadName) {
@@ -72,16 +73,20 @@ public class DispatchQueuePriority {
     }
 
     public void pause() {
-        if (pauseLatch == null) {
-            pauseLatch = new CountDownLatch(1);
+        synchronized (pauseLock) {
+            if (pauseLatch == null) {
+                pauseLatch = new CountDownLatch(1);
+            }
         }
     }
 
     public void resume() {
-        CountDownLatch latch = pauseLatch;
-        if (latch != null) {
-            latch.countDown();
-            pauseLatch = null;
+        synchronized (pauseLock) {
+            CountDownLatch latch = pauseLatch;
+            if (latch != null) {
+                latch.countDown();
+                pauseLatch = null;
+            }
         }
     }
 

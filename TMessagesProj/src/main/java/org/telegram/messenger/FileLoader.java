@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -1286,10 +1287,13 @@ public class FileLoader extends BaseController {
         final CountDownLatch semaphore = new CountDownLatch(1);
         final FileLoadOperation[] result = new FileLoadOperation[1];
         fileLoaderQueue.postRunnable(() -> {
-            if (!(stream instanceof FileStreamLoadOperation) || !((FileStreamLoadOperation) stream).isCancelled()) {
-                result[0] = loadFileInternal(document, null, null, document == null && location != null ? location.location : null, location, parentObject, document == null && location != null ? "mp4" : null, document == null && location != null ? location.currentSize : 0, loadingPriority, stream, offset, priority, cacheType);
+            try {
+                if (!(stream instanceof FileStreamLoadOperation) || !((FileStreamLoadOperation) stream).isCancelled()) {
+                    result[0] = loadFileInternal(document, null, null, document == null && location != null ? location.location : null, location, parentObject, document == null && location != null ? "mp4" : null, document == null && location != null ? location.currentSize : 0, loadingPriority, stream, offset, priority, cacheType);
+                }
+            } finally {
+                semaphore.countDown();
             }
-            semaphore.countDown();
         });
         awaitFileLoadOperation(semaphore);
         return result[0];
@@ -1303,10 +1307,17 @@ public class FileLoader extends BaseController {
      */
     private void awaitFileLoadOperation(CountDownLatch latch) {
         boolean interrupted = false;
+        long deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
         try {
             while (true) {
+                long remainingNs = deadlineNs - System.nanoTime();
+                if (remainingNs <= 0) {
+                    return;
+                }
                 try {
-                    latch.await();
+                    if (latch.await(remainingNs, TimeUnit.NANOSECONDS)) {
+                        return;
+                    }
                     return;
                 } catch (InterruptedException e) {
                     interrupted = true;

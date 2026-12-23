@@ -67,6 +67,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private String lastSearchString;
 
     private FrameLayout topView;
+    private ImageView logoView;
 
     @Override
     public View createView(Context context) {
@@ -76,9 +77,9 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         topView = new FrameLayout(context);
 
         var logoContainer = new FrameLayout(context);
-        var logoView = new ImageView(context);
+        logoView = new ImageView(context);
 
-        logoView.setImageDrawable(new LauncherIconDrawable(context, LauncherIconController.LauncherIcon.DEFAULT));
+        logoView.setImageDrawable(new LauncherIconDrawable(context, LauncherIconController.getActiveIcon()));
         ScaleStateListAnimator.apply(logoContainer);
         logoContainer.setOnClickListener(v -> {
             presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
@@ -93,7 +94,7 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         titleView.setGravity(Gravity.CENTER);
         titleView.setSingleLine();
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        titleView.setText(LocaleController.getString(R.string.Nekogram));
+        titleView.setText(LocaleController.getString(R.string.NexusGramName));
         ThemeBind.textColor(titleView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
         topView.addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 138.333f - 12, 0, 0));
 
@@ -306,6 +307,15 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
                 items.add(SettingsSearchCell.Factory.of(resultNames.get(i), searchResults.get(i)));
             }
             if (!searchResults.isEmpty()) items.add(UItem.asShadow(null));
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        Context ctx = getParentActivity();
+        if (logoView != null && ctx != null) {
+            logoView.setImageDrawable(new LauncherIconDrawable(ctx, LauncherIconController.getActiveIcon()));
         }
     }
 

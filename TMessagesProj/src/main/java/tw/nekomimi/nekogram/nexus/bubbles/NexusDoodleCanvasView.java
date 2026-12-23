@@ -201,6 +201,11 @@ public class NexusDoodleCanvasView extends View {
     }
 
     private void ensureLayerRendered() {
+        if ((layerBitmap == null || layerBitmap.isRecycled()) && getWidth() > 0 && getHeight() > 0) {
+            layerBitmap = Bitmap.createBitmap(getWidth(), getHeight(), Bitmap.Config.ARGB_8888);
+            layerCanvas = new Canvas(layerBitmap);
+            layerDirty = true;
+        }
         if (!layerDirty || layerCanvas == null || layerBitmap == null) {
             return;
         }

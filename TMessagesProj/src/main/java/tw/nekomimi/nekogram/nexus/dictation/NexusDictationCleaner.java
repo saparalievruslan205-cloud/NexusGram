@@ -426,7 +426,10 @@ public final class NexusDictationCleaner {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < parts.length(); i++) {
                 JSONObject part = parts.optJSONObject(i);
-                if (part != null && part.has("text")) {
+                if (part == null || part.optBoolean("thought", false)) {
+                    continue;
+                }
+                if (part.has("text")) {
                     sb.append(part.optString("text", ""));
                 }
             }

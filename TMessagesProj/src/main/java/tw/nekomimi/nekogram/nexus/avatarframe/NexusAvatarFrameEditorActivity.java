@@ -63,6 +63,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import tw.nekomimi.nekogram.nexus.fonts.NexusFontManager;
+
 /**
  * Redesigned studio for Nexus Avatar Frames:
  * - Pinned 3-size live avatar preview stage (86dp profile, 46dp chat list, 30dp mini) with dark/light toggle.
@@ -85,7 +87,16 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
             NexusAvatarFrameStyle.PRESET_CAPYBARA_CROWN,
             NexusAvatarFrameStyle.PRESET_SAKURA_WREATH,
             NexusAvatarFrameStyle.PRESET_CYBER_ORBIT,
-            NexusAvatarFrameStyle.PRESET_LIQUID_GLASS
+            NexusAvatarFrameStyle.PRESET_LIQUID_GLASS,
+            NexusAvatarFrameStyle.PRESET_DEVIL_HORNS,
+            NexusAvatarFrameStyle.PRESET_ANGEL_HALO,
+            NexusAvatarFrameStyle.PRESET_PIXEL_BLOCK,
+            NexusAvatarFrameStyle.PRESET_FOX_EARS,
+            NexusAvatarFrameStyle.PRESET_DRAGON_FLAME,
+            NexusAvatarFrameStyle.PRESET_GALAXY_MOON,
+            NexusAvatarFrameStyle.PRESET_THUNDER_AURA,
+            NexusAvatarFrameStyle.PRESET_RIBBON_BOW,
+            NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND
     };
 
     private static final int[] COLOR_PALETTE = new int[]{
@@ -133,6 +144,8 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
     private SliderRowHolder imageScaleSlider;
     private SliderRowHolder imageRotationSlider;
     private SliderRowHolder imageAlphaSlider;
+    private SliderRowHolder imageOffsetXSlider;
+    private SliderRowHolder imageOffsetYSlider;
     private TextView removeDoodleBtn;
 
     private static final class PresetCardRefs {
@@ -250,7 +263,7 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
         root.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
 
         // 1. Pinned 3-Size Live Preview Stage
-        root.addView(buildPreviewStage(context), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 194));
+        root.addView(buildPreviewStage(context), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 218));
 
         // 2. Clean 2-Tab Bar
         root.addView(buildTabBar(context), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 46));
@@ -326,7 +339,7 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
             boolean active = i == tab;
             tabScrolls[i].setVisibility(active ? View.VISIBLE : View.GONE);
             tabButtons[i].setTextColor(active ? accent : idle);
-            tabButtons[i].setTypeface(active ? AndroidUtilities.bold() : Typeface.DEFAULT);
+            tabButtons[i].setTypeface(active ? AndroidUtilities.bold() : NexusFontManager.getRegularTypeface());
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(AndroidUtilities.dp(10));
             bg.setColor(active ? ColorUtils.setAlphaComponent(accent, 28) : Color.TRANSPARENT);
@@ -338,6 +351,8 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
 
     private View buildPreviewStage(@NonNull Context context) {
         FrameLayout stage = new FrameLayout(context);
+        stage.setClipChildren(false);
+        stage.setClipToPadding(false);
         previewStageBg = new PreviewStageBackground(context);
         stage.addView(previewStageBg, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
@@ -345,36 +360,44 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
-        row.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(26), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
+        row.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(22), AndroidUtilities.dp(12), AndroidUtilities.dp(14));
 
         // Large profile preview
         LinearLayout largeCol = new LinearLayout(context);
         largeCol.setOrientation(LinearLayout.VERTICAL);
         largeCol.setGravity(Gravity.CENTER_HORIZONTAL);
+        largeCol.setClipChildren(false);
+        largeCol.setClipToPadding(false);
         largePreview = new AvatarFramePreviewView(context, 86, currentUser);
-        largeCol.addView(largePreview, LayoutHelper.createLinear(98, 98));
+        largeCol.addView(largePreview, LayoutHelper.createLinear(136, 136));
         largeLabel = createStageCaption(context, LocaleController.getString(R.string.NexusAvatarFramePreviewLarge));
-        largeCol.addView(largeLabel, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
-        row.addView(largeCol, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.3f));
+        largeCol.addView(largeLabel, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
+        row.addView(largeCol, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1.45f));
 
         // Medium chat list preview
         LinearLayout medCol = new LinearLayout(context);
         medCol.setOrientation(LinearLayout.VERTICAL);
         medCol.setGravity(Gravity.CENTER_HORIZONTAL);
+        medCol.setClipChildren(false);
+        medCol.setClipToPadding(false);
         mediumPreview = new AvatarFramePreviewView(context, 46, currentUser);
-        medCol.addView(mediumPreview, LayoutHelper.createLinear(58, 58, 0, 20, 0, 0));
+        medCol.addView(mediumPreview, LayoutHelper.createLinear(76, 76, 0, 60, 0, 0));
         mediumLabel = createStageCaption(context, LocaleController.getString(R.string.NexusAvatarFramePreviewSmall));
-        medCol.addView(mediumLabel, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
+        medCol.addView(mediumLabel, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
         row.addView(medCol, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
 
         // Mini preview
         LinearLayout miniCol = new LinearLayout(context);
         miniCol.setOrientation(LinearLayout.VERTICAL);
         miniCol.setGravity(Gravity.CENTER_HORIZONTAL);
+        miniCol.setClipChildren(false);
+        miniCol.setClipToPadding(false);
         miniPreview = new AvatarFramePreviewView(context, 30, currentUser);
-        miniCol.addView(miniPreview, LayoutHelper.createLinear(42, 42, 0, 28, 0, 0));
+        miniCol.addView(miniPreview, LayoutHelper.createLinear(52, 52, 0, 84, 0, 0));
         miniLabel = createStageCaption(context, LocaleController.getString(R.string.NexusAvatarFramePreviewMini));
-        miniCol.addView(miniLabel, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
+        miniCol.addView(miniLabel, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
         row.addView(miniCol, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 0.8f));
 
         stage.addView(row, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
@@ -633,7 +656,7 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
                 frameEnabled = true;
                 persistAndBroadcast();
                 syncUiFromState();
-                showBulletin(R.raw.contact_check, LocaleController.getString(R.string.NexusAvatarFramePresetSaved).replace("!", ""));
+                showBulletin(R.raw.contact_check, LocaleController.getString(R.string.NexusAvatarFramePresetApplied));
             });
             savedPresetsContainer.addView(row);
         }
@@ -737,7 +760,7 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
         imageControlsContainer = new LinearLayout(context);
         imageControlsContainer.setOrientation(LinearLayout.VERTICAL);
         imageScaleSlider = createSliderRow(context, LocaleController.getString(R.string.NexusAvatarFrameImageScale),
-                85, 135, v -> v + "%", (v, stop) -> {
+                85, 200, v -> v + "%", (v, stop) -> {
                     if (updatingControls) return;
                     editingStyle = editingStyle.toBuilder().setImageScale(v / 100f).build();
                     if (stop) {
@@ -771,6 +794,30 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
                     }
                 });
         imageControlsContainer.addView(imageAlphaSlider.root);
+
+        imageOffsetXSlider = createSliderRow(context, LocaleController.getString(R.string.NexusAvatarFrameImageOffsetX),
+                -50, 50, v -> v + "%", (v, stop) -> {
+                    if (updatingControls) return;
+                    editingStyle = editingStyle.toBuilder().setImageOffsetX(v / 100f).build();
+                    if (stop) {
+                        persistAndBroadcast();
+                    } else {
+                        invalidatePreviews();
+                    }
+                });
+        imageControlsContainer.addView(imageOffsetXSlider.root);
+
+        imageOffsetYSlider = createSliderRow(context, LocaleController.getString(R.string.NexusAvatarFrameImageOffsetY),
+                -50, 50, v -> v + "%", (v, stop) -> {
+                    if (updatingControls) return;
+                    editingStyle = editingStyle.toBuilder().setImageOffsetY(v / 100f).build();
+                    if (stop) {
+                        persistAndBroadcast();
+                    } else {
+                        invalidatePreviews();
+                    }
+                });
+        imageControlsContainer.addView(imageOffsetYSlider.root);
         layersCard.addView(imageControlsContainer);
 
         View divider = new View(context);
@@ -839,6 +886,8 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
                 imageScaleSlider.setValue(Math.round(editingStyle.imageScale * 100f));
                 imageRotationSlider.setValue(Math.round(editingStyle.imageRotation));
                 imageAlphaSlider.setValue(Math.round(editingStyle.imageAlpha * 100f));
+                imageOffsetXSlider.setValue(Math.round(editingStyle.imageOffsetX * 100f));
+                imageOffsetYSlider.setValue(Math.round(editingStyle.imageOffsetY * 100f));
             }
 
             if (removeDoodleBtn != null) {
@@ -1019,17 +1068,19 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
         hint.setText(LocaleController.getString(R.string.NexusAvatarFrameDoodleHint));
         container.addView(hint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
 
-        int stageDp = 240;
+        int stageDp = 248;
         FrameLayout stage = new FrameLayout(context);
+        stage.setClipChildren(false);
+        stage.setClipToPadding(false);
         GradientDrawable stageBg = new GradientDrawable();
         stageBg.setCornerRadius(AndroidUtilities.dp(18));
         stageBg.setColor(0xFF141C2B);
         stage.setBackground(stageBg);
 
-        int avatarDp = Math.round(stageDp * 0.96f);
+        int avatarDp = Math.round(stageDp / NexusAvatarFrameRenderer.DOODLE_CANVAS_RATIO);
         AvatarFramePreviewView backdrop = new AvatarFramePreviewView(context, avatarDp, getUserConfig().getCurrentUser());
         backdrop.setStyle(editingStyle.toBuilder().setCustomDoodlePath(null).build());
-        stage.addView(backdrop, LayoutHelper.createFrame(avatarDp, avatarDp, Gravity.CENTER));
+        stage.addView(backdrop, LayoutHelper.createFrame(stageDp, stageDp, Gravity.CENTER));
 
         NexusAvatarDoodleView doodleView = new NexusAvatarDoodleView(context);
         doodleView.setBrushColor(editingStyle.primaryColor);
@@ -1141,7 +1192,10 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
                 AndroidUtilities.runOnUIThread(() -> {
                     if (!isUiAlive(gen)) return;
                     if (path != null) {
-                        editingStyle = editingStyle.toBuilder().setCustomDoodlePath(path).build();
+                        editingStyle = editingStyle.toBuilder()
+                                .setCustomDoodlePath(path)
+                                .setDoodleCanvasRatio(NexusAvatarFrameRenderer.DOODLE_CANVAS_RATIO)
+                                .build();
                         frameEnabled = true;
                         persistAndBroadcast();
                         syncUiFromState();
@@ -1167,7 +1221,19 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
                 return;
             }
             if (existing != null && !existing.isRecycled()) {
-                doodleView.setBaseBitmap(existing);
+                float savedRatio = editingStyle.doodleCanvasRatio;
+                float targetRatio = NexusAvatarFrameRenderer.DOODLE_CANVAS_RATIO;
+                if (Math.abs(savedRatio - targetRatio) > 0.01f) {
+                    Bitmap rescaled = Bitmap.createBitmap(NexusAvatarDoodleView.EXPORT_SIZE_PX, NexusAvatarDoodleView.EXPORT_SIZE_PX, Bitmap.Config.ARGB_8888);
+                    Canvas c = new Canvas(rescaled);
+                    float drawSize = NexusAvatarDoodleView.EXPORT_SIZE_PX * (savedRatio / targetRatio);
+                    float offset = (NexusAvatarDoodleView.EXPORT_SIZE_PX - drawSize) * 0.5f;
+                    android.graphics.RectF dst = new android.graphics.RectF(offset, offset, offset + drawSize, offset + drawSize);
+                    c.drawBitmap(existing, null, dst, new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG));
+                    doodleView.setBaseBitmap(rescaled);
+                } else {
+                    doodleView.setBaseBitmap(existing);
+                }
             }
             baseReady.run();
         });
@@ -1254,6 +1320,24 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
                 return LocaleController.getString(R.string.NexusAvatarFramePresetCyber);
             case NexusAvatarFrameStyle.PRESET_LIQUID_GLASS:
                 return LocaleController.getString(R.string.NexusAvatarFramePresetGlass);
+            case NexusAvatarFrameStyle.PRESET_DEVIL_HORNS:
+                return LocaleController.getString(R.string.NexusAvatarFramePresetDevil);
+            case NexusAvatarFrameStyle.PRESET_ANGEL_HALO:
+                return LocaleController.getString(R.string.NexusAvatarFramePresetHalo);
+            case NexusAvatarFrameStyle.PRESET_PIXEL_BLOCK:
+                return LocaleController.getString(R.string.NexusAvatarFramePresetPixel);
+            case NexusAvatarFrameStyle.PRESET_FOX_EARS:
+                return LocaleController.getString(R.string.NexusAvatarFramePresetFox);
+            case NexusAvatarFrameStyle.PRESET_DRAGON_FLAME:
+                return LocaleController.getString(R.string.NexusAvatarFramePresetFlame);
+            case NexusAvatarFrameStyle.PRESET_GALAXY_MOON:
+                return LocaleController.getString(R.string.NexusAvatarFramePresetMoon);
+            case NexusAvatarFrameStyle.PRESET_THUNDER_AURA:
+                return LocaleController.getString(R.string.NexusAvatarFramePresetThunder);
+            case NexusAvatarFrameStyle.PRESET_RIBBON_BOW:
+                return LocaleController.getString(R.string.NexusAvatarFramePresetRibbon);
+            case NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND:
+                return LocaleController.getString(R.string.NexusAvatarFramePresetDiamond);
             case NexusAvatarFrameStyle.PRESET_CUSTOM:
                 return LocaleController.getString(R.string.NexusAvatarFramePresetCustom);
             case NexusAvatarFrameStyle.PRESET_NONE:
@@ -1536,7 +1620,7 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
         protected void onDraw(@NonNull Canvas canvas) {
             super.onDraw(canvas);
             float side = Math.min(getWidth(), getHeight());
-            float avatarSize = side * 0.92f;
+            float avatarSize = side * 0.68f;
             float x = (getWidth() - avatarSize) * 0.5f;
             float y = (getHeight() - avatarSize) * 0.5f;
             canvas.drawCircle(getWidth() * 0.5f, getHeight() * 0.5f, avatarSize * 0.48f, circlePaint);

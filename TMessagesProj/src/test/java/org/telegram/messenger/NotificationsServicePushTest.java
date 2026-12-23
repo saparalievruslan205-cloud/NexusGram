@@ -125,4 +125,20 @@ public class NotificationsServicePushTest {
         assertEquals(6, NotificationsService.getForegroundRetryAttemptsForTests());
         assertEquals(0, shadowAlarmManager.getScheduledAlarms().size());
     }
+
+    @Test
+    public void stickyRestartWithoutForegroundExtraStaysAliveOnForegroundRejection() {
+        NexusPushConfig.setKeepAliveForegroundEnabled(true);
+
+        Intent startIntent = new Intent(app, RejectingNotificationsService.class);
+        RejectingNotificationsService service = Robolectric.buildService(RejectingNotificationsService.class, startIntent)
+                .create()
+                .get();
+
+        int result = service.onStartCommand(null, 0, 1);
+        ShadowService shadowService = Shadows.shadowOf(service);
+
+        assertEquals(Service.START_STICKY, result);
+        org.junit.Assert.assertFalse(shadowService.isStoppedBySelf());
+    }
 }

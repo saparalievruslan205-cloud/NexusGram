@@ -354,6 +354,11 @@ public class FileRefController extends BaseController {
 
     @SuppressWarnings("unchecked")
     public void requestReference(Object parentObject, Object... args) {
+        if (Utilities.stageQueue != null && Thread.currentThread() != Utilities.stageQueue) {
+            final Object initialParentObject = parentObject;
+            Utilities.stageQueue.postRunnable(() -> requestReference(initialParentObject, args));
+            return;
+        }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("start loading request reference parent " + getObjectString(parentObject) + " args = " + args[0]);
         }
@@ -467,7 +472,7 @@ public class FileRefController extends BaseController {
         CachedResult cachedResult = getCachedResponse(cacheKey);
         if (cachedResult != null) {
             if (!onRequestComplete(locationKey, parentKey, cachedResult.response, null,false, true)) {
-                responseCache.remove(locationKey);
+                responseCache.remove(cacheKey);
             } else {
                 return;
             }
@@ -652,12 +657,19 @@ public class FileRefController extends BaseController {
                 favStickersWaiter.add(new Waiter(locationKey, parentKey));
             } else if ("update".equals(string)) {
                 UpdateHelper.getInstance().checkNewVersionAvailable((response, error) -> {
-                    if (error != null) {
-                        TLRPC.TL_error error1 = new TLRPC.TL_error();
-                        error1.text = error;
-                        onRequestComplete(locationKey, parentKey, response, error1, true, false);
+                    Runnable finish = () -> {
+                        if (error != null) {
+                            TLRPC.TL_error error1 = new TLRPC.TL_error();
+                            error1.text = error;
+                            onRequestComplete(locationKey, parentKey, response, error1, true, false);
+                        } else {
+                            onRequestComplete(locationKey, parentKey, response, null, true, false);
+                        }
+                    };
+                    if (Utilities.stageQueue != null && Thread.currentThread() != Utilities.stageQueue) {
+                        Utilities.stageQueue.postRunnable(finish);
                     } else {
-                        onRequestComplete(locationKey, parentKey, response, null, true, false);
+                        finish.run();
                     }
                 });
             } else if ("speech_model".equals(string)) {
@@ -1103,8 +1115,9 @@ public class FileRefController extends BaseController {
         if (parentKey != null) {
             ArrayList<Requester> arrayList = parentRequester.get(parentKey);
             if (arrayList != null) {
-                for (int q = 0, N = arrayList.size(); q < N; q++) {
-                    Requester requester = arrayList.get(q);
+                ArrayList<Requester> snapshot = new ArrayList<>(arrayList);
+                for (int q = 0, N = snapshot.size(); q < N; q++) {
+                    Requester requester = snapshot.get(q);
                     if (requester.completed) {
                         continue;
                     }
@@ -1115,7 +1128,21 @@ public class FileRefController extends BaseController {
                 if (found) {
                     putReponseToCache(cacheKey, response);
                 }
-                parentRequester.remove(parentKey);
+                if (fromCache) {
+                    ArrayList<Requester> currentList = parentRequester.get(parentKey);
+                    if (currentList != null) {
+                        for (int q = currentList.size() - 1; q >= 0; q--) {
+                            if (currentList.get(q).completed) {
+                                currentList.remove(q);
+                            }
+                        }
+                        if (currentList.isEmpty()) {
+                            parentRequester.remove(parentKey);
+                        }
+                    }
+                } else {
+                    parentRequester.remove(parentKey);
+                }
             }
         }
         byte[] result = null;
@@ -1126,8 +1153,9 @@ public class FileRefController extends BaseController {
             return found;
         }
         cacheKey = locationKey;
-        for (int q = 0, N = arrayList.size(); q < N; q++) {
-            Requester requester = arrayList.get(q);
+        ArrayList<Requester> locationSnapshot = new ArrayList<>(arrayList);
+        for (int q = 0, N = locationSnapshot.size(); q < N; q++) {
+            Requester requester = locationSnapshot.get(q);
             if (requester.completed) {
                 continue;
             }
@@ -1141,7 +1169,10 @@ public class FileRefController extends BaseController {
                 locationReplacement = new TLRPC.InputFileLocation[1];
                 needReplacement = new boolean[1];
             }
-            requester.completed = true;
+            if (!fromCache) {
+                requester.completed = true;
+            }
+            result = null;
             if (response instanceof StoriesController.BotPreview) {
                 StoriesController.BotPreview newStoryItem = (StoriesController.BotPreview) response;
                 if (newStoryItem.media.document != null) {
@@ -1411,6 +1442,11 @@ public class FileRefController extends BaseController {
                 if (cache) {
                     AndroidUtilities.runOnUIThread(() -> getMediaDataController().replaceStickerSet(stickerSet));
                 }
+                if (result != null && requester.location instanceof TLRPC.TL_inputDocumentFileLocation) {
+                    final long docId = ((TLRPC.TL_inputDocumentFileLocation) requester.location).id;
+                    final byte[] freshRef = result;
+                    getMediaDataController().updateRecentStickerFileReference(docId, freshRef);
+                }
             } else if (response instanceof TLRPC.TL_messages_recentStickers) {
                 TLRPC.TL_messages_recentStickers recentStickers = (TLRPC.TL_messages_recentStickers) response;
                 for (int b = 0, size2 = recentStickers.stickers.size(); b < size2; b++) {
@@ -1494,17 +1530,53 @@ public class FileRefController extends BaseController {
             }
             if (result != null) {
                 if (onUpdateObjectReference(requester, result, locationReplacement != null ? locationReplacement[0] : null, fromCache)) {
+                    requester.completed = true;
                     found = true;
                 }
-            } else {
-                sendErrorToObject(requester.args, 1);
+            } else if (!fromCache) {
+                if (!tryFallbackStickerSetReference(response, requester)) {
+                    sendErrorToObject(requester.args, 1);
+                }
             }
         }
-        locationRequester.remove(locationKey);
+        if (fromCache) {
+            ArrayList<Requester> currentList = locationRequester.get(locationKey);
+            if (currentList != null) {
+                for (int q = currentList.size() - 1; q >= 0; q--) {
+                    if (currentList.get(q).completed) {
+                        currentList.remove(q);
+                    }
+                }
+                if (currentList.isEmpty()) {
+                    locationRequester.remove(locationKey);
+                }
+            }
+        } else {
+            locationRequester.remove(locationKey);
+        }
         if (found) {
             putReponseToCache(cacheKey, response);
         }
         return found;
+    }
+
+    private boolean tryFallbackStickerSetReference(TLObject response, Requester requester) {
+        if (!(response instanceof TLRPC.TL_messages_recentStickers) && !(response instanceof TLRPC.TL_messages_favedStickers)) {
+            return false;
+        }
+        if (requester.args == null || requester.args.length <= 1 || !(requester.args[1] instanceof MessageObject)) {
+            return false;
+        }
+        TLRPC.Document doc = ((MessageObject) requester.args[1]).getDocument();
+        if (doc == null) {
+            return false;
+        }
+        TLRPC.InputStickerSet inputSet = MediaDataController.getInputStickerSet(doc);
+        if (inputSet == null || inputSet instanceof TLRPC.TL_inputStickerSetEmpty) {
+            return false;
+        }
+        requestReference(inputSet, requester.args);
+        return true;
     }
 
     private Pair<byte[], TLRPC.InputFileLocation> getFileReferenceFromResponse(TLRPC.InputFileLocation location, String locationKey, String parentKey, TLObject response, Object... args) {

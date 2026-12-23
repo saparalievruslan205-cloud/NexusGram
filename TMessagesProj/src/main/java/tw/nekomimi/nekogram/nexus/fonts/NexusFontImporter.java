@@ -41,6 +41,7 @@ public final class NexusFontImporter {
     public static final long MAX_SINGLE_FONT_BYTES = 16L * 1024L * 1024L;
     public static final long MAX_TOTAL_IMPORT_BYTES = 32L * 1024L * 1024L;
     public static final int MAX_ZIP_ENTRIES = 64;
+    private static final int MAX_RAW_ZIP_ENTRIES = 512;
     public static final int MAX_FAMILIES_PER_ZIP = 8;
 
     public enum WeightSlot {
@@ -97,15 +98,15 @@ public final class NexusFontImporter {
         final String ext;
         final String familyName;
         final WeightSlot slot;
-        final int regularPriority;
+        final int slotPriority;
 
-        ExtractedFontFile(File tempFile, String originalName, String ext, String familyName, WeightSlot slot, int regularPriority) {
+        ExtractedFontFile(File tempFile, String originalName, String ext, String familyName, WeightSlot slot, int slotPriority) {
             this.tempFile = tempFile;
             this.originalName = originalName;
             this.ext = ext;
             this.familyName = familyName;
             this.slot = slot;
-            this.regularPriority = regularPriority;
+            this.slotPriority = slotPriority;
         }
     }
 
@@ -210,12 +211,13 @@ public final class NexusFontImporter {
             @NonNull TypefaceValidator validator) {
         List<ExtractedFontFile> extracted = new ArrayList<>();
         long totalUnzipped = 0L;
-        int entryCount = 0;
+        int rawEntryCount = 0;
+        int fontEntryCount = 0;
 
         try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipTemp))) {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
-                if (++entryCount > MAX_ZIP_ENTRIES) {
+                if (++rawEntryCount > MAX_RAW_ZIP_ENTRIES) {
                     break;
                 }
                 if (entry.isDirectory()) {
@@ -237,12 +239,16 @@ public final class NexusFontImporter {
                     zis.closeEntry();
                     continue;
                 }
+                if (++fontEntryCount > MAX_ZIP_ENTRIES) {
+                    zis.closeEntry();
+                    break;
+                }
                 long remaining = MAX_TOTAL_IMPORT_BYTES - totalUnzipped;
                 if (remaining < 12) {
                     zis.closeEntry();
                     break;
                 }
-                File outTemp = new File(tempDir, "entry_" + entryCount + ".font");
+                File outTemp = new File(tempDir, "entry_" + rawEntryCount + ".font");
                 long written = copyStreamLimited(zis, outTemp, Math.min(MAX_SINGLE_FONT_BYTES, remaining));
                 zis.closeEntry();
                 if (written < 12) {
@@ -256,8 +262,8 @@ public final class NexusFontImporter {
                 String ext = detectFontExtension(header, baseName);
                 String family = extractFontFamilyName(outTemp, baseName);
                 WeightSlot slot = classifyWeightSlot(baseName);
-                int regPriority = computeRegularPriority(baseName);
-                extracted.add(new ExtractedFontFile(outTemp, baseName, ext, family, slot, regPriority));
+                int slotPriority = computeSlotPriority(slot, baseName);
+                extracted.add(new ExtractedFontFile(outTemp, baseName, ext, family, slot, slotPriority));
             }
         } catch (Throwable e) {
             FileLog.e("NexusFontImporter zip extraction failed", e);
@@ -280,7 +286,7 @@ public final class NexusFontImporter {
                 grouped.put(key, slots);
             }
             ExtractedFontFile existing = slots.get(f.slot);
-            if (existing == null || (f.slot == WeightSlot.REGULAR && f.regularPriority > existing.regularPriority)) {
+            if (existing == null || f.slotPriority > existing.slotPriority) {
                 slots.put(f.slot, f);
             }
         }
@@ -421,13 +427,34 @@ public final class NexusFontImporter {
         return WeightSlot.REGULAR;
     }
 
-    private static int computeRegularPriority(@NonNull String fileName) {
+    static int computeSlotPriority(@NonNull WeightSlot slot, @NonNull String fileName) {
         String lower = fileName.toLowerCase(Locale.US);
-        if (lower.contains("regular")) return 100;
-        if (lower.contains("[wght]") || lower.contains("variable")) return 90;
-        if (lower.contains("normal") || lower.contains("book")) return 80;
-        if (lower.contains("light") || lower.contains("thin")) return 20;
-        return 50;
+        switch (slot) {
+            case REGULAR:
+                if (lower.contains("regular")) return 100;
+                if (lower.contains("[wght]") || lower.contains("variable")) return 90;
+                if (lower.contains("normal") || lower.contains("book")) return 80;
+                if (lower.contains("extralight") || lower.contains("ultralight")) return 15;
+                if (lower.contains("thin") || lower.contains("hairline")) return 10;
+                if (lower.contains("light")) return 25;
+                return 50;
+            case BOLD:
+            case BOLD_ITALIC:
+                if (lower.contains("extrabold") || lower.contains("ultrabold")) return 50;
+                if (lower.contains("semibold") || lower.contains("demibold") || lower.contains("demi")) return 85;
+                if (lower.contains("black")) return 25;
+                if (lower.contains("heavy")) return 35;
+                if (lower.contains("medium")) return 70;
+                if (lower.contains("bold")) return 100;
+                return 40;
+            case ITALIC:
+                if (lower.contains("extralight") || lower.contains("ultralight")) return 30;
+                if (lower.contains("thin") || lower.contains("hairline")) return 20;
+                if (lower.contains("light")) return 50;
+                return 100;
+            default:
+                return 0;
+        }
     }
 
     /**

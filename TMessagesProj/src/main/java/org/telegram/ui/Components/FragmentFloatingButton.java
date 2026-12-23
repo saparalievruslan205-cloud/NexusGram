@@ -30,6 +30,7 @@ import java.util.ArrayList;
 
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconDrawable;
 
 @SuppressLint("ViewConstructor")
 public class FragmentFloatingButton extends FrameLayout implements FactorAnimator.Target, Theme.Colorable {
@@ -142,6 +143,20 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
 
     public void setImageResource(@DrawableRes int drawable) {
         imageView.setImageResource(drawable);
+        updateColors();
+    }
+
+    public void setImageDrawable(@Nullable Drawable drawable) {
+        if (drawable instanceof NexusIconDrawable) {
+            ((NexusIconDrawable) drawable).attachToView(imageView);
+        }
+        imageView.setImageDrawable(drawable);
+        if (drawable instanceof NexusIconDrawable && !((NexusIconDrawable) drawable).isTintWithTheme()) {
+            imageView.clearColorFilter();
+            themedIconColorSet = false;
+        } else {
+            updateColors();
+        }
     }
 
     private GlassSourceColor iBlur3SourceColor;
@@ -159,9 +174,14 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             return;
         }
         final boolean recolorBackground = themedBackground != null && getBackground() == themedBackground;
+        final boolean skipNexusTint = imageView.getDrawable() instanceof NexusIconDrawable
+                && !((NexusIconDrawable) imageView.getDrawable()).isTintWithTheme();
         if (isSubButton) {
             final int iconColor = Theme.getColor(Theme.key_actionBarDefaultIcon, resourcesProvider);
-            if (iconColor != themedIconColor || !themedIconColorSet) {
+            if (skipNexusTint) {
+                imageView.clearColorFilter();
+                themedIconColorSet = false;
+            } else if (iconColor != themedIconColor || !themedIconColorSet) {
                 themedIconColor = iconColor;
                 themedIconColorSet = true;
                 imageView.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN);
@@ -191,7 +211,10 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             }
         } else {
             final int iconColor = Theme.getColor(Theme.key_chats_actionIcon, resourcesProvider);
-            if (iconColor != themedIconColor || !themedIconColorSet) {
+            if (skipNexusTint) {
+                imageView.clearColorFilter();
+                themedIconColorSet = false;
+            } else if (iconColor != themedIconColor || !themedIconColorSet) {
                 themedIconColor = iconColor;
                 themedIconColorSet = true;
                 imageView.setColorFilter(iconColor, PorterDuff.Mode.SRC_IN);

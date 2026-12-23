@@ -151,6 +151,8 @@ import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
 
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
+import tw.nekomimi.nekogram.nexus.avatarframe.NexusAvatarFrameConfig;
+import tw.nekomimi.nekogram.nexus.avatarframe.NexusAvatarFrameRenderer;
 import tw.nekomimi.nekogram.nexus.settings.NexusSettingsActivity;
 import tw.nekomimi.nekogram.session.SessionQr;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
@@ -182,6 +184,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private FrameLayout avatarContainer;
     private FrameLayout avatarTouchView;
     private ProfileGooeyView avatarGooey;
+    private View avatarFrameOverlay;
     private AvatarDrawable avatarDrawable;
     private BackupImageView avatarView;
     private FrameLayout cameraButton;
@@ -266,6 +269,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
         };
 
+        contentView.setClipChildren(false);
+        contentView.setClipToPadding(false);
+
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
         leftButtonIsBack = true; // the view may be rebuilt (theme, language): checkUi_menuItems swaps it to QR again
         simpleActionBar.setTitle(getString(R.string.Settings));
@@ -337,6 +343,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         listView.setSectionsDrawBackground(true);
         BaseFragmentSimpleGlass.setListViewParams(listView, 0, 0, dp(12), additionNavigationBarHeight);
         listView.setClipToPadding(false);
+        listView.setClipChildren(false);
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
@@ -404,13 +411,46 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         avatarContainer = new FrameLayout(context);
         avatarContainer.setPivotX(0);
         avatarContainer.setPivotY(0);
+        avatarContainer.setClipChildren(false);
+        avatarContainer.setClipToPadding(false);
+        avatarGooey.setClipChildren(false);
+        avatarGooey.setClipToPadding(false);
         avatarGooey.addView(avatarContainer, LayoutHelper.createFrame(90, 90, Gravity.TOP | Gravity.LEFT));
         contentView.addView(avatarGooey, contentView.indexOfChild(listView) + 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         avatarDrawable = new AvatarDrawable();
         avatarView = new BackupImageView(context);
         avatarView.setRoundRadius(dp(90));
+        avatarView.getImageReceiver().setSuppressAvatarFrame(true);
         avatarContainer.addView(avatarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+        avatarFrameOverlay = new View(context) {
+            @Override
+            protected void onDraw(Canvas canvas) {
+                if (!NexusAvatarFrameConfig.isEnabled() || avatarView == null || avatarContainer == null || avatarGooey == null) {
+                    return;
+                }
+                if (!avatarView.getImageReceiver().isSelfAvatar()) {
+                    return;
+                }
+                float shown = avatarHideShown < 0f ? 1f : avatarHideShown;
+                float hideFade = MathUtils.clamp(AndroidUtilities.ilerp(shown, 0.30f, 0.85f), 0f, 1f);
+                float frameAlpha = avatarGooey.getAlpha() * avatarContainer.getAlpha() * avatarView.getAlpha() * hideFade;
+                if (frameAlpha <= 0.01f) {
+                    return;
+                }
+                float w = avatarContainer.getWidth() * avatarContainer.getScaleX();
+                float h = avatarContainer.getHeight() * avatarContainer.getScaleY();
+                if (w <= 0f || h <= 0f) {
+                    return;
+                }
+                float x = avatarGooey.getX() + avatarContainer.getX();
+                float y = avatarGooey.getY() + avatarContainer.getY();
+                NexusAvatarFrameRenderer.draw(canvas, x, y, w, h, frameAlpha);
+            }
+        };
+        avatarFrameOverlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        contentView.addView(avatarFrameOverlay, contentView.indexOfChild(avatarGooey) + 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         avatarProgressView = new RadialProgressView(context) {
             private Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -449,7 +489,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         // (at its bottom right, past its edge), its touches go to the place of the avatar in the list
         cameraButton.setPivotX(0);
         cameraButton.setPivotY(0);
-        contentView.addView(cameraButton, contentView.indexOfChild(avatarGooey) + 1, LayoutHelper.createFrame(34, 34, Gravity.LEFT | Gravity.TOP));
+        contentView.addView(cameraButton, contentView.indexOfChild(avatarFrameOverlay) + 1, LayoutHelper.createFrame(34, 34, Gravity.LEFT | Gravity.TOP));
 
         titleView = new TextView(context);
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
@@ -537,6 +577,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         avatarDrawable.setInfo(user);
         avatarView.setForUserOrChat(user, avatarDrawable);
+        if (avatarFrameOverlay != null) {
+            avatarFrameOverlay.invalidate();
+        }
         titleView.setText(UserObject.getUserName(user));
         final StringBuilder sb = new StringBuilder();
         if (user != null) {
@@ -622,6 +665,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (listView.adapter != null) {
             listView.adapter.update(false);
         }
+        if (avatarFrameOverlay != null) {
+            avatarFrameOverlay.invalidate();
+        }
     }
 
     private void setActionBarVisibilityFactor(float factor) {
@@ -668,12 +714,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         final float size = dp(90);
         final float scale = AndroidUtilities.lerp(dp(avatarGooey.getHiddenAvatarSizeDp()), size, shown) / size * avatarTouchView.getScaleX();
         final float translationX = avatarGooey.getWidth() / 2f - size * scale / 2f;
-        if (centerY == avatarHideCenterY && scale == avatarHideScale && shown == avatarHideShown && alpha == avatarGooey.getAlpha() && translationX == avatarContainer.getTranslationX()) {
+        final boolean frameEnabled = NexusAvatarFrameConfig.isEnabled();
+        if (centerY == avatarHideCenterY && scale == avatarHideScale && shown == avatarHideShown && alpha == avatarGooey.getAlpha() && translationX == avatarContainer.getTranslationX() && frameEnabled == avatarHideFrameEnabled) {
             return; // called on each draw: no invalidation without changes
         }
         avatarHideCenterY = centerY;
         avatarHideScale = scale;
         avatarHideShown = shown;
+        avatarHideFrameEnabled = frameEnabled;
         avatarGooey.setAlpha(alpha);
         avatarContainer.setScaleX(scale);
         avatarContainer.setScaleY(scale);
@@ -682,12 +730,17 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         cameraButton.setAlpha(alpha * MathUtils.clamp(AndroidUtilities.ilerp(shown, 0.75f, 1f), 0f, 1f));
         cameraButton.setScaleX(scale);
         cameraButton.setScaleY(scale);
-        cameraButton.setTranslationX(translationX + dp(60) * scale);
-        cameraButton.setTranslationY(centerY - size * scale / 2f + dp(60) * scale);
+        final float cameraOffset = dp(frameEnabled ? 65 : 60) * scale;
+        cameraButton.setTranslationX(translationX + cameraOffset);
+        cameraButton.setTranslationY(centerY - size * scale / 2f + cameraOffset);
         avatarGooey.setHideProgress(1f - shown);
+        if (avatarFrameOverlay != null) {
+            avatarFrameOverlay.invalidate();
+        }
     }
 
     private float avatarHideCenterY, avatarHideScale, avatarHideShown = -1;
+    private boolean avatarHideFrameEnabled;
     /** The center of the avatar in the list, at the top of the list and in the cutout, from the last update. */
     private float avatarListY, avatarShownY, avatarHiddenY;
 
@@ -1081,6 +1134,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             this.resourcesProvider = resourcesProvider;
 
             setOrientation(HORIZONTAL);
+            setClipChildren(false);
+            setClipToPadding(false);
 
             avatarDrawable = new AvatarDrawable();
             avatarView = new BackupImageView(context);

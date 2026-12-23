@@ -352,6 +352,11 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
     private WallpaperActivityDelegate delegate;
     long dialogId;
     boolean self = true;
+    private boolean nexusLocalOnly;
+
+    public void setNexusLocalOnly(boolean localOnly) {
+        this.nexusLocalOnly = localOnly;
+    }
     private boolean shouldShowDayNightIcon;
     private boolean shouldShowBrightnessControll;
     private RLottieDrawable sunDrawable;
@@ -414,7 +419,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
     private boolean checkingBoostsLevel = false, checkedBoostsLevel = false;
     public TL_stories.TL_premium_boostsStatus boostsStatus;
     private void checkBoostsLevel() {
-        if (dialogId >= 0 || checkingBoostsLevel || checkedBoostsLevel || boostsStatus != null) {
+        if (nexusLocalOnly || dialogId >= 0 || checkingBoostsLevel || checkedBoostsLevel || boostsStatus != null) {
             return;
         }
         checkingBoostsLevel = true;
@@ -1462,7 +1467,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                 updateApplyButton1(false);
                 applyButton1.setOnClickListener(view -> applyWallpaperBackground(false));
 
-                if (dialogId > 0 && !self && serverWallpaper == null) {
+                if (!nexusLocalOnly && dialogId > 0 && !self && serverWallpaper == null) {
                     applyButton2 = new BlurButton(context);
                     ScaleStateListAnimator.apply(applyButton2, 0.033f, 1.2f);
                     TLRPC.User user = getMessagesController().getUser(dialogId);
@@ -2413,6 +2418,11 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
     }
 
     private void updateApplyButton1(boolean animated) {
+        if (nexusLocalOnly) {
+            applyButton1.setText(LocaleController.getString(R.string.ApplyWallpaperForMe));
+            applyButton1.setSubText(null, animated);
+            return;
+        }
         if (dialogId > 0) {
             applyButton1.setText(LocaleController.getString(R.string.ApplyWallpaperForMe));
         } else if (dialogId < 0) {
@@ -2449,7 +2459,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
     }
 
     private void applyWallpaperBackground(boolean forBoth) {
-        if (dialogId < 0) {
+        if (!nexusLocalOnly && dialogId < 0) {
             if (boostsStatus != null && boostsStatus.level < getCustomWallpaperLevelMin()) {
                 getMessagesController().getBoostsController().userCanBoostChannel(dialogId, boostsStatus, canApplyBoost -> {
                     if (getContext() == null) {
@@ -2472,7 +2482,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                 return;
             }
         }
-        if (!getUserConfig().isPremium() && forBoth) {
+        if (!nexusLocalOnly && !getUserConfig().isPremium() && forBoth) {
             showDialog(new PremiumFeatureBottomSheet(this, PremiumPreviewFragment.PREMIUM_FEATURE_WALLPAPER, true));
             return;
         }
@@ -2686,6 +2696,20 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
             }
         }
         wallpaperInfo.forBoth = forBoth;
+        if (nexusLocalOnly) {
+            File imageSource = null;
+            if (!(currentWallpaper instanceof WallpapersListActivity.ColorWallpaper)) {
+                imageSource = isBlurred ? WallpaperFiles.userPicture(fileName) : toFile;
+            }
+            TLRPC.WallPaper savedLocal = tw.nekomimi.nekogram.nexus.wallpaper.NexusChatWallpaperConfig.saveFromPreview(
+                    currentAccount, dialogId, imageSource, wallpaperInfo, selectedPattern);
+            setupFinished = true;
+            if (delegate != null) {
+                delegate.didSetNewBackground(savedLocal);
+            }
+            finishFragment();
+            return;
+        }
         MessagesController.getInstance(currentAccount).saveWallpaperToServer(path, wallpaperInfo, slug != null && dialogId == 0, 0);
 
         boolean needFinishFragment = true;
@@ -4904,7 +4928,9 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                     messages.add(messageObject);
 
                     message = new TLRPC.TL_message();
-                    if (user != null) {
+                    if (nexusLocalOnly) {
+                        message.message = LocaleController.getString(R.string.NexusLocalWallpaperHint);
+                    } else if (user != null) {
                         String username = UserObject.getFirstName(user);
                         message.message = LocaleController.formatString(R.string.ChatBackgroundHint, username);
                     } else {

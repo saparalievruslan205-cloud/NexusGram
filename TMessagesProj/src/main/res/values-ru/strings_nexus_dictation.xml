@@ -28,4 +28,5 @@
     <string name="NexusDictationResetPrompt">Сбросить на встроенный</string>
     <string name="NexusDictationSecretChatBlocked">Облачная AI-очистка отключена в секретных чатах.</string>
     <string name="NexusDictationNotConfigured">Укажите API-ключ, HTTPS URL и модель в настройках умной диктовки.</string>
+    <string name="NexusDictationHttpsRequired">Для сохранения API-ключа требуется HTTPS-адрес.</string>
 </resources>

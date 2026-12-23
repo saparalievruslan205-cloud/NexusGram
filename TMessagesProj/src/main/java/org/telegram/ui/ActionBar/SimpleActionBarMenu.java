@@ -14,6 +14,9 @@ import android.widget.LinearLayout;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.RLottieDrawable;
 
+import tw.nekomimi.nekogram.nexus.icons.NexusIconDrawable;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconManager;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 
@@ -79,7 +82,16 @@ public class SimpleActionBarMenu extends LinearLayout {
             } else if (drawable != null) {
                 item.iconView.setImageDrawable(drawable);
             } else if (icon != 0) {
-                item.iconView.setImageResource(icon);
+                NexusIconDrawable custom = NexusIconManager.createGlobalDrawableForResId(icon, 24);
+                if (custom != null) {
+                    custom.attachToView(item.iconView);
+                    if (!custom.isTintWithTheme()) {
+                        item.iconView.clearColorFilter();
+                    }
+                    item.iconView.setImageDrawable(custom);
+                } else {
+                    item.iconView.setImageResource(icon);
+                }
             }
             lp = new LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT);
             lp.leftMargin = lp.rightMargin = -dp(5);

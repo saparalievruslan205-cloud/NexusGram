@@ -325,7 +325,7 @@ public abstract class BaseFragment {
         }
 
         onViewCreated(view);
-        if (tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.isCustomFontActive()) {
+        if (tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.shouldApplyToViewTree()) {
             tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.applyToViewTree(view);
             tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.applyToViewTree(actionBar);
         }
@@ -695,6 +695,10 @@ public abstract class BaseFragment {
         if (getLastStoryViewer() != null) {
             getLastStoryViewer().onResume();
             getLastStoryViewer().updatePlayingMode();
+        }
+        if (tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.shouldApplyToViewTree()) {
+            tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.applyToViewTree(fragmentView);
+            tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.applyToViewTree(actionBar);
         }
     }
 

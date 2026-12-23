@@ -27,6 +27,9 @@ import org.telegram.ui.Adapters.FiltersView;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.RLottieDrawable;
 
+import tw.nekomimi.nekogram.nexus.icons.NexusIconDrawable;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconManager;
+
 import java.util.ArrayList;
 import java.util.Map;
 
@@ -135,7 +138,16 @@ public class ActionBarMenu extends LinearLayout {
                     menuItem.iconView.setImageDrawable(drawable);
                 }
             } else if (icon != 0) {
-                menuItem.iconView.setImageResource(icon);
+                NexusIconDrawable custom = NexusIconManager.createGlobalDrawableForResId(icon, 24);
+                if (custom != null) {
+                    custom.attachToView(menuItem.iconView);
+                    if (!custom.isTintWithTheme()) {
+                        menuItem.iconView.clearColorFilter();
+                    }
+                    menuItem.iconView.setImageDrawable(custom);
+                } else {
+                    menuItem.iconView.setImageResource(icon);
+                }
             }
             addView(menuItem, index, new LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT));
         }

@@ -189,6 +189,14 @@ public class NexusProfileCropActivity extends BaseFragment {
     }
 
     @Override
+    public boolean onBackPressed(boolean invoked) {
+        if (applying) {
+            return false;
+        }
+        return super.onBackPressed(invoked);
+    }
+
+    @Override
     public void onFragmentDestroy() {
         destroyed = true;
         if (!applying) {
@@ -233,7 +241,6 @@ public class NexusProfileCropActivity extends BaseFragment {
                     return;
                 }
                 onApplied.run(finalCropped);
-                ProfileBackdrop.recycleSafelyAfterQueue(sourceBitmap);
                 finishFragment();
             });
         });
@@ -377,6 +384,7 @@ public class NexusProfileCropActivity extends BaseFragment {
         private float transY;
         private float lastTouchX;
         private float lastTouchY;
+        private int activePointerId = MotionEvent.INVALID_POINTER_ID;
         private boolean dragging;
         private int lastW;
         private int lastH;
@@ -485,7 +493,13 @@ public class NexusProfileCropActivity extends BaseFragment {
             float availH = Math.max(dp(120), h - padY * 2f);
 
             int estHeaderH = AndroidUtilities.statusBarHeight + ActionBar.getCurrentActionBarHeight() + dp(226);
-            float targetAspect = computeHeaderAspectRatio(AndroidUtilities.displaySize.x, estHeaderH);
+            float targetAspect;
+            if (NexusProfileConfig.getBackdropCoverage() == NexusProfileConfig.BackdropCoverage.FULL_PROFILE) {
+                targetAspect = Math.max(0.45f, Math.min(0.68f,
+                        (float) AndroidUtilities.displaySize.x / Math.max(1, AndroidUtilities.displaySize.y)));
+            } else {
+                targetAspect = computeHeaderAspectRatio(AndroidUtilities.displaySize.x, estHeaderH);
+            }
 
             float cw = availW;
             float ch = cw / targetAspect;
@@ -542,21 +556,52 @@ public class NexusProfileCropActivity extends BaseFragment {
             scaleDetector.onTouchEvent(event);
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
-                lastTouchX = event.getX();
-                lastTouchY = event.getY();
+                activePointerId = event.getPointerId(0);
+                lastTouchX = event.getX(0);
+                lastTouchY = event.getY(0);
                 dragging = true;
             } else if (action == MotionEvent.ACTION_MOVE) {
+                int idx = event.findPointerIndex(activePointerId);
+                if (idx < 0) {
+                    idx = 0;
+                    activePointerId = event.getPointerId(0);
+                    lastTouchX = event.getX(0);
+                    lastTouchY = event.getY(0);
+                }
                 if (dragging && !scaleDetector.isInProgress() && event.getPointerCount() == 1) {
-                    float dx = event.getX() - lastTouchX;
-                    float dy = event.getY() - lastTouchY;
+                    float dx = event.getX(idx) - lastTouchX;
+                    float dy = event.getY(idx) - lastTouchY;
                     transX += dx;
                     transY += dy;
                     clampAndSyncMatrix();
                     invalidate();
                 }
-                lastTouchX = event.getX();
-                lastTouchY = event.getY();
-            } else if (action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                lastTouchX = event.getX(idx);
+                lastTouchY = event.getY(idx);
+            } else if (action == MotionEvent.ACTION_POINTER_UP) {
+                int pointerIndex = event.getActionIndex();
+                int pointerId = event.getPointerId(pointerIndex);
+                if (pointerId == activePointerId) {
+                    int newIndex = pointerIndex == 0 ? 1 : 0;
+                    if (newIndex < event.getPointerCount()) {
+                        activePointerId = event.getPointerId(newIndex);
+                        lastTouchX = event.getX(newIndex);
+                        lastTouchY = event.getY(newIndex);
+                        dragging = true;
+                    } else {
+                        activePointerId = MotionEvent.INVALID_POINTER_ID;
+                        dragging = false;
+                    }
+                } else {
+                    int idx = event.findPointerIndex(activePointerId);
+                    if (idx >= 0) {
+                        lastTouchX = event.getX(idx);
+                        lastTouchY = event.getY(idx);
+                    }
+                    dragging = true;
+                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                activePointerId = MotionEvent.INVALID_POINTER_ID;
                 dragging = false;
             }
             return true;
@@ -625,12 +670,12 @@ public class NexusProfileCropActivity extends BaseFragment {
                 canvas.drawRoundRect(guideRect, subH * 0.5f, subH * 0.5f, guidePaint);
 
                 float padX = cw * 0.05f;
-                float gap = cw * 0.025f;
-                float btnW = (cw - padX * 2f - gap * 3f) / 4f;
+                float gap = cw * 0.03f;
+                float btnW = (cw - padX * 2f - gap * 2f) / 3f;
                 float btnH = ch * 0.17f;
                 float btnTop = cropRect.bottom - ch * 0.06f - btnH;
                 float btnRad = dp(10);
-                for (int i = 0; i < 4; i++) {
+                for (int i = 0; i < 3; i++) {
                     float bx = cropRect.left + padX + i * (btnW + gap);
                     guideRect.set(bx, btnTop, bx + btnW, btnTop + btnH);
                     canvas.drawRoundRect(guideRect, btnRad, btnRad, guidePaint);

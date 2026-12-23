@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings & Studio header -->
+    <string name="NexusIconStudioTitle">Icons &amp; Buttons</string>
+    <string name="NexusIconStudioSubtitle">Replace button icons with stickers and reorder tabs</string>
+    <string name="NexusIconStudioSubtitleCount">%1$d customized</string>
+    <string name="NexusIconStudioSubtitleOrderOnly">Custom tab order</string>
+
+    <!-- Studio 5 tabs -->
+    <string name="NexusIconTabBottomBar">Bottom Bar</string>
+    <string name="NexusIconTabTopBar">Top Bar</string>
+    <string name="NexusIconTabProfile">Profile</string>
+    <string name="NexusIconTabChats">Chats</string>
+    <string name="NexusIconTabSettings">Settings</string>
+
+    <!-- Bottom-bar logical tab reordering card -->
+    <string name="NexusIconBottomOrderTitle">Bottom Tab Order</string>
+    <string name="NexusIconBottomOrderHint">Drag handle to reorder tabs. Applied when returning to the main screen.</string>
+    <string name="NexusIconBottomOrderReset">Reset Order</string>
+    <string name="NexusIconBottomOrderResetDone">Bottom tab order reset</string>
+    <string name="NexusIconTabSlotChats">Chats</string>
+    <string name="NexusIconTabSlotNewsContacts">Contacts / News</string>
+    <string name="NexusIconTabSlotSettingsCalls">Settings / Calls</string>
+    <string name="NexusIconTabSlotProfile">Profile</string>
+
+    <!-- Section headers, hints & statuses -->
+    <string name="NexusIconSectionSlots">Button Icons</string>
+    <string name="NexusIconTopBarNote">Applies globally across chats, profile, settings, and dialogs top bars.</string>
+    <string name="NexusIconOpenProfileLayout">Open Profile Layout Studio</string>
+    <string name="NexusIconStatusDefault">Default</string>
+    <string name="NexusIconStatusCustomSticker">Custom sticker</string>
+    <string name="NexusIconStatusCustomEmoji">Custom emoji</string>
+    <string name="NexusIconStatusCustomImage">Custom image</string>
+
+    <!-- Bottom Bar slot labels (6) -->
+    <string name="NexusIconSlotTabChats">Chats</string>
+    <string name="NexusIconSlotTabContacts">Contacts</string>
+    <string name="NexusIconSlotTabCalls">Calls</string>
+    <string name="NexusIconSlotTabSettings">Settings</string>
+    <string name="NexusIconSlotTabNews">News</string>
+    <string name="NexusIconSlotTabProfile">Profile</string>
+
+    <!-- Top Bar slot labels (4) -->
+    <string name="NexusIconSlotGlobalOverflow">Menu (3 dots)</string>
+    <string name="NexusIconSlotGlobalSearch">Search</string>
+    <string name="NexusIconSlotGlobalBack">Back</string>
+    <string name="NexusIconSlotGlobalQr">QR Code</string>
+
+    <!-- Profile slot labels (10) -->
+    <string name="NexusIconSlotProfileSetPhoto">Set Photo</string>
+    <string name="NexusIconSlotProfileEdit">Edit Profile</string>
+    <string name="NexusIconSlotProfileSettings">Settings</string>
+    <string name="NexusIconSlotProfileShare">Share</string>
+    <string name="NexusIconSlotProfileMessage">Message</string>
+    <string name="NexusIconSlotProfileCall">Call</string>
+    <string name="NexusIconSlotProfileVideo">Video Call</string>
+    <string name="NexusIconSlotProfileMute">Mute / Notifications</string>
+    <string name="NexusIconSlotProfileStory">Add Story</string>
+    <string name="NexusIconSlotProfileStudio">Profile Studio</string>
+
+    <!-- Chats slot labels (7) -->
+    <string name="NexusIconSlotFabCompose">New Message Button</string>
+    <string name="NexusIconSlotFabStories">Stories Button</string>
+    <string name="NexusIconSlotDialogsPasscode">Passcode Lock</string>
+    <string name="NexusIconSlotChatAttach">Attach File</string>
+    <string name="NexusIconSlotChatEmoji">Emoji &amp; Stickers</string>
+    <string name="NexusIconSlotChatVoiceVideo">Voice / Video Message</string>
+    <string name="NexusIconSlotChatSend">Send Message</string>
+
+    <!-- Picker sheet -->
+    <string name="NexusIconPickerTabStickers">Stickers</string>
+    <string name="NexusIconPickerTabEmoji">Custom Emoji</string>
+    <string name="NexusIconPickerTabGallery">Gallery</string>
+    <string name="NexusIconPickerPreview24">24dp</string>
+    <string name="NexusIconPickerPreview28">28dp</string>
+    <string name="NexusIconPickerOptionAnimate">Animate icon</string>
+    <string name="NexusIconPickerOptionTint">Tint with theme color</string>
+    <string name="NexusIconPickerOptionTintHint">Best for monochrome icons with transparent background</string>
+    <string name="NexusIconPickerOptionScale">Scale</string>
+    <string name="NexusIconPickerResetSlot">Reset Icon</string>
+    <string name="NexusIconPickerChooseGallery">Choose PNG / WebP from Gallery</string>
+    <string name="NexusIconPickerGalleryDesc">Images are automatically resized to 192px and saved locally.</string>
+    <string name="NexusIconPickerEmptyStickers">No sticker packs loaded yet. Open the sticker panel in any chat to sync your packs.</string>
+    <string name="NexusIconPickerEmptyEmoji">No custom emoji packs installed yet.</string>
+    <string name="NexusIconPickerRecentHeader">Recent</string>
+    <string name="NexusIconPickerDownloading">Downloading sticker...</string>
+    <string name="NexusIconPickerApplied">Icon updated</string>
+    <string name="NexusIconPickerCleared">Icon reset to default</string>
+    <string name="NexusIconPickerLoadFailed">Could not import icon</string>
+
+    <!-- Settings tab & Pack Import/Export -->
+    <string name="NexusIconSettingsAnimations">Animate Sticker Icons</string>
+    <string name="NexusIconSettingsAnimationsDesc">Disable to show only the first frame and save battery</string>
+    <string name="NexusIconPackTitle">Icon Pack Backup</string>
+    <string name="NexusIconPackExport">Export Pack JSON</string>
+    <string name="NexusIconPackImport">Import Pack JSON</string>
+    <string name="NexusIconPackExported">Icon pack JSON copied to clipboard</string>
+    <string name="NexusIconPackImportTitle">Import Icon Pack</string>
+    <string name="NexusIconPackImportHint">Paste exported JSON here</string>
+    <string name="NexusIconPackImported">Imported %1$d icon(s)</string>
+    <string name="NexusIconPackImportFailed">Invalid or empty icon pack JSON</string>
+    <string name="NexusIconResetAllTitle">Reset All Icons?</string>
+    <string name="NexusIconResetAllMsg">All custom button icons and bottom tab order will be restored to defaults.</string>
+    <string name="NexusIconResetAllButton">Reset All Icons &amp; Order</string>
+    <string name="NexusIconResetAllDone">All icons and tab order reset</string>
+    <string name="NexusIntroMessage">NexusGram is an **unofficial** messaging app\nthat uses Telegram\'s API.</string>
+</resources>

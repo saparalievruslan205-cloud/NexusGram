@@ -21,6 +21,7 @@ import android.widget.TextView;
 
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.RawRes;
 import androidx.annotation.StringRes;
 import androidx.core.graphics.ColorUtils;
@@ -51,6 +52,9 @@ import org.telegram.ui.MainTabsLayout;
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
 import me.vkryl.android.animator.FactorAnimator;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconDrawable;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconManager;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconSlot;
 
 public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, FactorAnimator.Target, Theme.Colorable {
     private final TextView textView;
@@ -74,11 +78,15 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     private TabAnimation tabAnimation;
     private TLRPC.TL_attachMenuBot tabAnimationBot;
+    @Nullable
+    private NexusIconDrawable customNexusIcon;
 
     private final TextPaint defaultTextPaint;
 
     public GlassTabView(@NonNull Context context) {
         super(context);
+        setClipChildren(false);
+        setClipToPadding(false);
         imageView = new RLottieImageView(context);
         addView(imageView, LayoutHelper.createFrame(44, 44, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, -6, 0, 0));
 
@@ -125,6 +133,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             final float offset = (visualWidth - getMeasuredWidth()) / 2f;
             imageView.setTranslationX(offset);
             textView.setTranslationX(offset);
+            if (backupImageView != null) {
+                backupImageView.setTranslationX(offset);
+            }
         }
     }
 
@@ -167,7 +178,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         final float hasCounter = (usePremiumCounter ? 1f : isHasCounterAnimator.getFloatValue()) * attachScale;
         final boolean saveLayer = hasCounter > 0;
         if (saveLayer) {
-            canvas.saveLayer(0, 0, viewWidth, getHeight(), null);
+            canvas.saveLayer(-dp(10), -dp(10), viewWidth + dp(10), getHeight() + dp(10), null);
         }
 
         super.dispatchDraw(canvas);
@@ -260,7 +271,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             backupImageView.setColorFilter(filter);
             backupImageView.invalidate();
         }
-        imageView.setColorFilter(filter);
+        if (customNexusIcon != null && !customNexusIcon.isTintWithTheme()) {
+            imageView.clearColorFilter();
+        } else {
+            imageView.setColorFilter(filter);
+        }
         textView.setTextColor(colorText);
     }
 
@@ -302,7 +317,37 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private boolean iconAtRest;
     private boolean restingSelected;
 
+    public void applyNexusIcon(@Nullable NexusIconSlot slot) {
+        NexusIconDrawable custom = slot != null ? NexusIconManager.createDrawable(slot, 24) : null;
+        if (custom != null) {
+            customNexusIcon = custom;
+            custom.attachToView(imageView);
+            imageView.setVisibility(VISIBLE);
+            imageView.setLayoutParams(LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 4, 0, 0));
+            imageView.setImageDrawable(custom);
+            if (backupImageView != null) {
+                backupImageView.setVisibility(GONE);
+            }
+            applyColors();
+            invalidate();
+        } else if (customNexusIcon != null) {
+            customNexusIcon = null;
+            if (backupImageView != null) {
+                imageView.setVisibility(GONE);
+                backupImageView.setVisibility(VISIBLE);
+            } else {
+                lastIconAnimationRaw = 0;
+                checkPlayAnimation(false);
+            }
+            applyColors();
+            invalidate();
+        }
+    }
+
     private void checkPlayAnimation(boolean animated) {
+        if (customNexusIcon != null) {
+            return;
+        }
         final boolean isSelected = isSelectedAnimator.getValue();
 
         if (tabAnimationBot !=  null) {
@@ -484,6 +529,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public static GlassTabView createAvatar(Context context, Theme.ResourcesProvider resourcesProvider, int currentAccount, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
+        tab.resourcesProvider = resourcesProvider;
         tab.textView.setText(LocaleController.getString(stringRes));
         tab.imageView.setVisibility(GONE);
 
@@ -491,6 +537,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         AvatarDrawable avatarDrawable = new AvatarDrawable(user);
 
         BackupImageView backupImageView = new BackupImageView(context);
+        backupImageView.getImageReceiver().setCurrentAccount(currentAccount);
         backupImageView.setForUserOrChat(user, avatarDrawable);
         backupImageView.setRoundRadius(dp(11));
         tab.backupImageView = backupImageView;

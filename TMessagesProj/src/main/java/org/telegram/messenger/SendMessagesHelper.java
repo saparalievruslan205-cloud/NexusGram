@@ -98,6 +98,7 @@ import org.telegram.ui.Stars.StarsIntroActivity;
 import org.telegram.ui.TON.TONIntroActivity;
 import org.telegram.ui.bots.BotWebViewSheet;
 import org.telegram.ui.Components.Bulletin;
+import org.telegram.ui.Components.EmojiView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
@@ -4657,6 +4658,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     ) {
                         document = (TLRPC.TL_document) newMsg.media.document;
                         type = 7;
+                        if (parentObject == null && document != null) {
+                            if (retryMessageObject.type == MessageObject.TYPE_STICKER || retryMessageObject.type == MessageObject.TYPE_ANIMATED_STICKER) {
+                                TLRPC.InputStickerSet inputSet = MediaDataController.getInputStickerSet(document);
+                                parentObject = (inputSet != null && !(inputSet instanceof TLRPC.TL_inputStickerSetEmpty)) ? inputSet : "recent";
+                            } else if (retryMessageObject.type == MessageObject.TYPE_GIF || MessageObject.isGifDocument(document)) {
+                                parentObject = "gif";
+                            }
+                        }
                         if (retryMessageObject.messageOwner.message != null) {
                             caption = retryMessageObject.messageOwner.message;
                         }
@@ -4677,7 +4686,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         type = MEDIA_TYPE_RICH;
                     }
                     if (params != null && params.containsKey("query_id")) {
-                        type = 9;
+                        if ("1".equals(params.get("force_gif")) && document != null && document.id != 0 && document.access_hash != 0) {
+                            params.remove("query_id");
+                        } else {
+                            type = 9;
+                        }
                     }
                     if (newMsg.media.ttl_seconds > 0) {
                         ttl = newMsg.media.ttl_seconds;
@@ -8197,6 +8210,15 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         performSendDelayedMessage(delayedMessage);
                     });
                     return;
+                } else if (tryFallbackUploadLocalGif(req, msgObj, originalPath, parentMessage, check, params, scheduled)) {
+                    return;
+                }
+            }
+            if (error != null && req instanceof TLRPC.TL_messages_sendInlineBotResult && error.text != null
+                    && (error.text.contains("QUERY_ID_INVALID") || error.text.contains("BOT_RESPONSE_TIMEOUT") || error.text.contains("RESULT_ID_INVALID"))) {
+                EmojiView.invalidateAllGifCaches();
+                if (tryFallbackInlineBotResultToSendMedia((TLRPC.TL_messages_sendInlineBotResult) req, msgObj, originalPath, parentMessage, check, delayedMessage, parentObject, params, scheduled)) {
+                    return;
                 }
             }
             if (error != null && req instanceof TLRPC.TL_messages_sendMedia && ((TLRPC.TL_messages_sendMedia) req).media instanceof TLRPC.TL_inputMediaStakeDice) {
@@ -8509,6 +8531,16 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         }
 
                         if (!isSentError) {
+                            if (params != null && "1".equals(params.get("force_gif"))) {
+                                TLRPC.Message sourceMsg = !sentMessages.isEmpty() ? sentMessages.get(0) : newMsgObj;
+                                TLRPC.Document gifDoc = sourceMsg != null && sourceMsg.media != null ? sourceMsg.media.document : null;
+                                if (gifDoc == null && newMsgObj.media != null) {
+                                    gifDoc = newMsgObj.media.document;
+                                }
+                                if (gifDoc != null && MessageObject.isGifDocument(gifDoc)) {
+                                    getMediaDataController().addRecentGif(gifDoc, (int) (System.currentTimeMillis() / 1000), false);
+                                }
+                            }
                             getStatsController().incrementSentItemsCount(ApplicationLoader.getCurrentNetworkType(), StatsController.TYPE_MESSAGES, 1);
                             newMsgObj.send_state = MessageObject.MESSAGE_SEND_STATE_SENT;
                             newMsgObj.errorNewPriceStars = 0;
@@ -8590,6 +8622,149 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (parentMessage != null) {
             parentMessage.sendDelayedRequests();
         }
+    }
+
+    private boolean tryFallbackInlineBotResultToSendMedia(TLRPC.TL_messages_sendInlineBotResult inlineReq, MessageObject msgObj, String originalPath, DelayedMessage parentMessage, boolean check, DelayedMessage delayedMessage, Object parentObject, HashMap<String, String> params, boolean scheduled) {
+        if (msgObj == null || msgObj.messageOwner == null || msgObj.messageOwner.media == null) {
+            return false;
+        }
+        if (!(msgObj.messageOwner.media.document instanceof TLRPC.TL_document)) {
+            return false;
+        }
+        TLRPC.TL_document doc = (TLRPC.TL_document) msgObj.messageOwner.media.document;
+        if (doc.id == 0 || doc.access_hash == 0) {
+            return false;
+        }
+        TLRPC.TL_messages_sendMedia fallbackReq = new TLRPC.TL_messages_sendMedia();
+        fallbackReq.peer = inlineReq.peer;
+        fallbackReq.random_id = inlineReq.random_id;
+        fallbackReq.silent = inlineReq.silent;
+        fallbackReq.background = inlineReq.background;
+        fallbackReq.clear_draft = inlineReq.clear_draft;
+        fallbackReq.message = msgObj.messageOwner.message != null ? msgObj.messageOwner.message : "";
+        if (inlineReq.reply_to != null) {
+            fallbackReq.reply_to = inlineReq.reply_to;
+            fallbackReq.flags |= 1;
+        }
+        if (inlineReq.schedule_date != 0) {
+            fallbackReq.schedule_date = inlineReq.schedule_date;
+            fallbackReq.flags |= 1024;
+        }
+        if (inlineReq.send_as != null) {
+            fallbackReq.send_as = inlineReq.send_as;
+            fallbackReq.flags |= 8192;
+        }
+        if (inlineReq.quick_reply_shortcut != null) {
+            fallbackReq.quick_reply_shortcut = inlineReq.quick_reply_shortcut;
+            fallbackReq.flags |= 131072;
+        }
+        if (inlineReq.allow_paid_stars > 0) {
+            fallbackReq.allow_paid_stars = inlineReq.allow_paid_stars;
+            fallbackReq.flags |= 2097152;
+        }
+        TLRPC.TL_inputMediaDocument inputMedia = new TLRPC.TL_inputMediaDocument();
+        inputMedia.id = new TLRPC.TL_inputDocument();
+        inputMedia.id.id = doc.id;
+        inputMedia.id.access_hash = doc.access_hash;
+        inputMedia.id.file_reference = doc.file_reference != null ? doc.file_reference : new byte[0];
+        fallbackReq.media = inputMedia;
+
+        final TLRPC.Message newMsgObj = msgObj.messageOwner;
+        final Object nextParent = MessageObject.isGifDocument(doc) ? "gif" : parentObject;
+        AndroidUtilities.runOnUIThread(() -> {
+            if (newMsgObj.params != null) {
+                newMsgObj.params.remove("query_id");
+            }
+            if (params != null) {
+                params.remove("query_id");
+            }
+            removeFromSendingMessages(newMsgObj.id, scheduled);
+            performSendMessageRequest(fallbackReq, msgObj, originalPath, parentMessage, check, delayedMessage, nextParent, params, scheduled);
+        });
+        return true;
+    }
+
+    private boolean tryFallbackUploadLocalGif(TLObject req, MessageObject msgObj, String originalPath, DelayedMessage parentMessage, boolean check, HashMap<String, String> params, boolean scheduled) {
+        if (!(req instanceof TLRPC.TL_messages_sendMedia)) {
+            return false;
+        }
+        TLRPC.TL_messages_sendMedia sendMediaReq = (TLRPC.TL_messages_sendMedia) req;
+        if (!(sendMediaReq.media instanceof TLRPC.TL_inputMediaDocument)) {
+            return false;
+        }
+        if (params != null && "1".equals(params.get("gif_upload_fallback"))) {
+            return false;
+        }
+        if (msgObj == null || msgObj.messageOwner == null || msgObj.messageOwner.media == null) {
+            return false;
+        }
+        if (msgObj.messageOwner.params != null && "1".equals(msgObj.messageOwner.params.get("gif_upload_fallback"))) {
+            return false;
+        }
+        if (!(msgObj.messageOwner.media.document instanceof TLRPC.TL_document)) {
+            return false;
+        }
+        TLRPC.TL_document doc = (TLRPC.TL_document) msgObj.messageOwner.media.document;
+        if (!MessageObject.isGifDocument(doc)) {
+            return false;
+        }
+        File localFile = null;
+        if (!TextUtils.isEmpty(msgObj.messageOwner.attachPath)) {
+            File f = new File(msgObj.messageOwner.attachPath);
+            if (f.isFile() && f.length() > 0) {
+                localFile = f;
+            }
+        }
+        if (localFile == null) {
+            File f = getFileLoader().getPathToMessage(msgObj.messageOwner);
+            if (f != null && f.isFile() && f.length() > 0) {
+                localFile = f;
+            }
+        }
+        if (localFile == null) {
+            File f = getFileLoader().getPathToAttach(doc, true);
+            if (f != null && f.isFile() && f.length() > 0) {
+                localFile = f;
+            }
+        }
+        if (localFile == null) {
+            File f = getFileLoader().getPathToAttach(doc, false);
+            if (f != null && f.isFile() && f.length() > 0) {
+                localFile = f;
+            }
+        }
+        if (localFile == null) {
+            return false;
+        }
+        final File finalLocalFile = localFile;
+        AndroidUtilities.runOnUIThread(() -> {
+            removeFromSendingMessages(msgObj.messageOwner.id, scheduled);
+            if (msgObj.messageOwner.params == null) {
+                msgObj.messageOwner.params = new HashMap<>();
+            }
+            msgObj.messageOwner.params.put("gif_upload_fallback", "1");
+            if (params != null) {
+                params.put("gif_upload_fallback", "1");
+            }
+            msgObj.messageOwner.attachPath = finalLocalFile.getAbsolutePath();
+            TLRPC.TL_inputMediaUploadedDocument uploadedMedia = new TLRPC.TL_inputMediaUploadedDocument();
+            uploadedMedia.mime_type = !TextUtils.isEmpty(doc.mime_type) ? doc.mime_type : "video/mp4";
+            uploadedMedia.attributes = doc.attributes;
+            uploadedMedia.nosound_video = "video/mp4".equalsIgnoreCase(uploadedMedia.mime_type)
+                    || finalLocalFile.getName().toLowerCase().endsWith(".mp4");
+            sendMediaReq.media = uploadedMedia;
+
+            DelayedMessage dm = new DelayedMessage(msgObj.getDialogId());
+            dm.type = 2;
+            dm.obj = msgObj;
+            dm.sendRequest = sendMediaReq;
+            dm.inputUploadMedia = uploadedMedia;
+            dm.performMediaUpload = true;
+            dm.scheduled = scheduled;
+            dm.originalPath = finalLocalFile.getAbsolutePath();
+            performSendDelayedMessage(dm);
+        });
+        return true;
     }
 
     private boolean removeCoverFromRequest(TLObject req) {
@@ -10622,7 +10797,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         accountInstance.getSendMessagesHelper().sendMessage(params2);
                     }
                 });
-            }).run();
+            }).start();
         } else if (result.send_message instanceof TLRPC.TL_botInlineMessageText) {
             TLRPC.WebPage webPage = null;
             if (DialogObject.isEncryptedDialog(dialogId)) {

@@ -20,6 +20,8 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
 
     private boolean formatMode;
     private Drawable formatDrawable;
+    @Nullable
+    private Drawable customNexusIcon;
     private final AnimatedFloat formatProgress = new AnimatedFloat(this, 0, 320, CubicBezierInterpolator.EASE_OUT_QUINT);
 
     private final Map<TransitState, RLottieDrawable> stateMap = new HashMap<TransitState, RLottieDrawable>() {
@@ -47,7 +49,38 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
         this.sizeDp = sizeDp;
     }
 
+    public void setCustomNexusIcon(@Nullable Drawable icon) {
+        if (customNexusIcon == icon) {
+            return;
+        }
+        customNexusIcon = icon;
+        if (icon != null) {
+            setImageDrawable(icon);
+        } else if (currentState != null) {
+            State restore = currentState;
+            currentState = null;
+            setState(restore, false);
+        }
+        invalidate();
+    }
+
+    public boolean hasCustomNexusIcon() {
+        return customNexusIcon != null;
+    }
+
     public void setState(State state, boolean animate) {
+        if (customNexusIcon != null) {
+            currentState = state;
+            switch (state) {
+                case VOICE:
+                    setContentDescription(LocaleController.getString(R.string.AccDescrVoiceMessage));
+                    break;
+                case VIDEO:
+                    setContentDescription(LocaleController.getString(R.string.AccDescrVideoMessage));
+                    break;
+            }
+            return;
+        }
         if (animate && state == currentState) {
             return;
         }

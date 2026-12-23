@@ -13,6 +13,9 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.LocaleController;
@@ -218,9 +221,6 @@ public class NexusSettingsActivity extends BaseNekoSettingsActivity {
 
     private void addCategoryItems(ArrayList<UItem> items) {
         for (NexusSettingsCategory cat : NexusSettingsCategory.values()) {
-            CharSequence value = cat == NexusSettingsCategory.DICTATION_AI
-                    ? NexusCategorySettingsActivity.formatDictationProvider(NexusDictationConfig.getProvider())
-                    : null;
             items.add(SettingsActivity.SettingCell.Factory.of(
                     categoryRowId(cat),
                     cat.colorTop,
@@ -228,7 +228,7 @@ public class NexusSettingsActivity extends BaseNekoSettingsActivity {
                     cat.iconRes,
                     LocaleController.getString(cat.titleRes),
                     LocaleController.getString(cat.summaryRes),
-                    value
+                    null
             ).slug("cat_" + cat.key));
         }
     }
@@ -269,14 +269,14 @@ public class NexusSettingsActivity extends BaseNekoSettingsActivity {
                     @Override
                     public void end() {
                         item.subtext = UpdateHelper.formatDateUpdate(SharedConfig.lastUpdateCheckTime);
-                        if (listView != null && listView.adapter != null) {
-                            listView.adapter.notifyItemChanged(position);
+                        if (listView != null && listView.adapter != null && !searchWas) {
+                            listView.adapter.update(true);
                         }
                     }
                 });
                 item.subtext = LocaleController.getString(R.string.CheckingUpdate);
-                if (listView != null && listView.adapter != null) {
-                    listView.adapter.notifyItemChanged(position);
+                if (listView != null && listView.adapter != null && !searchWas) {
+                    listView.adapter.update(true);
                 }
             }
         }
@@ -318,7 +318,7 @@ public class NexusSettingsActivity extends BaseNekoSettingsActivity {
 
             NexusCategorySettingsActivity probe = new NexusCategorySettingsActivity(cat);
             ArrayList<UItem> catItems = new ArrayList<>();
-            probe.fillItems(catItems, null);
+            probe.fillAllSearchableItems(catItems);
             String subgroupHeader = null;
             for (UItem item : catItems) {
                 if (item.viewType == UniversalAdapter.VIEW_TYPE_HEADER) {
@@ -404,13 +404,12 @@ public class NexusSettingsActivity extends BaseNekoSettingsActivity {
                     continue;
                 }
                 SpannableStringBuilder ssb = new SpannableStringBuilder(result.searchTitle);
-                String lowerTitle = result.searchTitle.toLowerCase(Locale.getDefault());
-                int index = lowerTitle.indexOf(lowerQuery);
-                if (index >= 0) {
+                int[] range = computeHighlightRange(result.searchTitle, query, Locale.getDefault());
+                if (range != null) {
                     ssb.setSpan(
                             new ForegroundColorSpan(highlightColor),
-                            index,
-                            Math.min(index + lowerQuery.length(), ssb.length()),
+                            range[0],
+                            range[1],
                             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
                     );
                 }
@@ -429,6 +428,39 @@ public class NexusSettingsActivity extends BaseNekoSettingsActivity {
                 listView.adapter.update(true);
             });
         }, 200);
+    }
+
+    @Nullable
+    static int[] computeHighlightRange(@Nullable String title, @Nullable String query, @NonNull Locale locale) {
+        if (TextUtils.isEmpty(title) || TextUtils.isEmpty(query)) {
+            return null;
+        }
+        String lowerTitle = title.toLowerCase(locale);
+        String lowerQuery = query.toLowerCase(locale);
+        if (lowerTitle.length() == title.length()) {
+            int idx = lowerTitle.indexOf(lowerQuery);
+            if (idx >= 0 && idx < title.length()) {
+                int end = Math.min(idx + lowerQuery.length(), title.length());
+                if (end > idx) {
+                    return new int[]{idx, end};
+                }
+            }
+            return null;
+        }
+        int qLen = query.length();
+        for (int i = 0; i + qLen <= title.length(); i++) {
+            if (title.regionMatches(true, i, query, 0, qLen)) {
+                return new int[]{i, i + qLen};
+            }
+        }
+        int fallback = lowerTitle.indexOf(lowerQuery);
+        if (fallback >= 0 && fallback < title.length()) {
+            int end = Math.min(fallback + Math.max(1, qLen), title.length());
+            if (end > fallback) {
+                return new int[]{fallback, end};
+            }
+        }
+        return null;
     }
 
     @Override

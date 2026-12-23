@@ -41,9 +41,9 @@ public final class NexusAvatarFrameRenderer {
 
     /**
      * Ratio between the doodle canvas diameter and the circular avatar diameter.
-     * Kept at {@code 1.0f} so drawings stay cleanly inside avatar view bounds without clipping.
+     * Gives drawings generous room outside the circular avatar edge.
      */
-    public static final float DOODLE_CANVAS_RATIO = 1.0f;
+    public static final float DOODLE_CANVAS_RATIO = NexusAvatarFrameStyle.DEFAULT_DOODLE_CANVAS_RATIO;
 
     private static final float SQRT_2 = 1.41421356f;
     private static final int MAX_DECODE_PX = NexusAvatarFrameConfig.MAX_IMAGE_SIZE_PX;
@@ -142,6 +142,33 @@ public final class NexusAvatarFrameRenderer {
             case NexusAvatarFrameStyle.PRESET_LIQUID_GLASS:
                 drawLiquidGlass(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style);
                 break;
+            case NexusAvatarFrameStyle.PRESET_DEVIL_HORNS:
+                drawDevilHorns(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style, baseRadiusDp);
+                break;
+            case NexusAvatarFrameStyle.PRESET_ANGEL_HALO:
+                drawAngelHalo(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style, baseRadiusDp);
+                break;
+            case NexusAvatarFrameStyle.PRESET_PIXEL_BLOCK:
+                drawPixelBlock(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style);
+                break;
+            case NexusAvatarFrameStyle.PRESET_FOX_EARS:
+                drawFoxEars(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style, baseRadiusDp);
+                break;
+            case NexusAvatarFrameStyle.PRESET_DRAGON_FLAME:
+                drawDragonFlame(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style, baseRadiusDp);
+                break;
+            case NexusAvatarFrameStyle.PRESET_GALAXY_MOON:
+                drawGalaxyMoon(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style, baseRadiusDp);
+                break;
+            case NexusAvatarFrameStyle.PRESET_THUNDER_AURA:
+                drawThunderAura(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style, baseRadiusDp);
+                break;
+            case NexusAvatarFrameStyle.PRESET_RIBBON_BOW:
+                drawRibbonBow(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style, baseRadiusDp);
+                break;
+            case NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND:
+                drawRoyalDiamond(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style, baseRadiusDp);
+                break;
             case NexusAvatarFrameStyle.PRESET_CUSTOM:
                 if (style.glowIntensity > 0.01f) {
                     drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style);
@@ -156,7 +183,9 @@ public final class NexusAvatarFrameRenderer {
         if (style.hasCustomImage() && style.imageAlpha > 0.01f) {
             Bitmap frameBmp = getCachedBitmap(style.customFrameImagePath);
             if (frameBmp != null && !frameBmp.isRecycled()) {
-                drawOverlayBitmap(canvas, s, frameBmp, cx, cy, radius * 2f * style.imageScale,
+                float imgCx = cx + style.imageOffsetX * (radius * 2f);
+                float imgCy = cy + style.imageOffsetY * (radius * 2f);
+                drawOverlayBitmap(canvas, s, frameBmp, imgCx, imgCy, radius * 2f * style.imageScale,
                         style.imageRotation, effectiveAlpha * style.imageAlpha);
             }
         }
@@ -165,7 +194,7 @@ public final class NexusAvatarFrameRenderer {
         if (style.hasCustomDoodle()) {
             Bitmap doodleBmp = getCachedBitmap(style.customDoodlePath);
             if (doodleBmp != null && !doodleBmp.isRecycled()) {
-                drawOverlayBitmap(canvas, s, doodleBmp, cx, cy, radius * 2f * DOODLE_CANVAS_RATIO,
+                drawOverlayBitmap(canvas, s, doodleBmp, cx, cy, radius * 2f * style.doodleCanvasRatio,
                         0f, effectiveAlpha);
             }
         }
@@ -441,7 +470,7 @@ public final class NexusAvatarFrameRenderer {
                 continue;
             }
             float glowWidth = strokePx + extra;
-            float glowR = Math.max(1f, radius - glowWidth * 0.5f - 0.6f);
+            float glowR = radius + strokePx * (0.15f + i * 0.30f);
             s.strokePaint.setStrokeWidth(glowWidth);
             s.strokePaint.setAlpha(toAlphaInt(a));
             canvas.drawCircle(cx, cy, glowR, s.strokePaint);
@@ -455,7 +484,7 @@ public final class NexusAvatarFrameRenderer {
                                      NexusAvatarFrameStyle style) {
         drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx, alpha, style);
 
-        float ringR = Math.max(1f, radius - strokePx * 0.55f - 0.5f);
+        float ringR = radius + strokePx * 0.10f;
         Shader shader = s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle);
         s.strokePaint.setShader(shader);
         s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
@@ -482,7 +511,7 @@ public final class NexusAvatarFrameRenderer {
         s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
         s.strokePaint.setStrokeWidth(strokePx);
         s.strokePaint.setAlpha(toAlphaInt(alpha));
-        float ringR = Math.max(1f, radius - strokePx * 0.55f - 0.5f);
+        float ringR = radius + strokePx * 0.10f;
         canvas.drawCircle(cx, cy, ringR, s.strokePaint);
         s.strokePaint.setShader(null);
 
@@ -492,33 +521,31 @@ public final class NexusAvatarFrameRenderer {
         s.strokePaint.setAlpha(toAlphaInt(alpha * 0.8f));
         canvas.drawCircle(cx, cy, ringR - strokePx * 0.35f, s.strokePaint);
 
-        // 4 crisp 6-arm ice crystals nestled in the diagonal corner pockets (100% clip-free)
+        // 4 crisp 6-arm ice crystals orbiting freely outside the avatar edge
         float flakeScale = baseRadiusDp >= 26f ? 1f : 0.85f;
-        float mainFlakeR = Math.max(3.0f, radius * 0.145f * flakeScale);
+        float mainFlakeR = Math.max(3.0f, radius * 0.155f * flakeScale);
         float sway = (float) Math.sin(Math.toRadians(style.gradientAngle)) * 8f;
-        float maxHalf = radius - 0.8f;
-        drawSnowflake(canvas, s, cx, cy, ringR * 1.08f, maxHalf, -45f + sway, mainFlakeR, alpha, style.primaryColor, style.secondaryColor);
-        drawSnowflake(canvas, s, cx, cy, ringR * 1.08f, maxHalf, 135f + sway, mainFlakeR * 0.90f, alpha, style.secondaryColor, style.primaryColor);
+        drawSnowflake(canvas, s, cx, cy, ringR * 1.12f, -45f + sway, mainFlakeR, alpha, style.primaryColor, style.secondaryColor);
+        drawSnowflake(canvas, s, cx, cy, ringR * 1.12f, 135f + sway, mainFlakeR * 0.90f, alpha, style.secondaryColor, style.primaryColor);
         if (baseRadiusDp >= 20f) {
-            drawSnowflake(canvas, s, cx, cy, ringR * 1.06f, maxHalf, -135f + sway, mainFlakeR * 0.68f, alpha * 0.92f, style.secondaryColor, Color.WHITE);
-            drawSnowflake(canvas, s, cx, cy, ringR * 1.06f, maxHalf, 45f + sway, mainFlakeR * 0.64f, alpha * 0.88f, style.primaryColor, Color.WHITE);
+            drawSnowflake(canvas, s, cx, cy, ringR * 1.12f, -135f + sway, mainFlakeR * 0.68f, alpha * 0.92f, style.secondaryColor, Color.WHITE);
+            drawSnowflake(canvas, s, cx, cy, ringR * 1.12f, 45f + sway, mainFlakeR * 0.64f, alpha * 0.88f, style.primaryColor, Color.WHITE);
         }
 
-        // Ice crystal sparkle dots kept strictly inside the ring
+        // Ice crystal sparkle dots orbiting slightly outside the ring
         s.fillPaint.setShader(null);
         s.fillPaint.setColor(ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.7f));
         s.fillPaint.setAlpha(toAlphaInt(alpha * 0.88f));
         float dotR = Math.max(1.2f, strokePx * 0.36f);
-        float dotOrbit = Math.max(1f, Math.min(ringR, radius - dotR - 0.8f));
+        float dotOrbit = ringR * 1.06f;
         drawPolarDot(canvas, s.fillPaint, cx, cy, dotOrbit, -90f + sway, dotR);
         drawPolarDot(canvas, s.fillPaint, cx, cy, dotOrbit, 90f + sway, dotR * 0.85f);
     }
 
     private static void drawSnowflake(Canvas canvas, DrawScratch s, float cx, float cy,
-                                      float desiredR, float maxHalf, float deg, float flakeR,
+                                      float anchorR, float deg, float flakeR,
                                       float alpha, int haloColor, int armTintColor) {
         float haloR = flakeR * 1.15f;
-        float anchorR = clampRadialToSquare(desiredR, deg, maxHalf, haloR + 0.4f);
         double rad = Math.toRadians(deg);
         float fx = cx + (float) (Math.cos(rad) * anchorR);
         float fy = cy + (float) (Math.sin(rad) * anchorR);
@@ -561,17 +588,17 @@ public final class NexusAvatarFrameRenderer {
         }
     }
 
-    // 3. CAT_EARS (sleek sculpted ears nestled in top-left & top-right corner pockets, 100% clip-free)
+    // 3. CAT_EARS (sleek sculpted ears rising freely above the avatar rim)
     private static void drawCatEars(Canvas canvas, DrawScratch s, float cx, float cy,
                                     float radius, float strokePx, float alpha,
                                     NexusAvatarFrameStyle style, float baseRadiusDp) {
         drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx * 0.85f, alpha * 0.75f, style);
 
-        float ringR = Math.max(1f, radius - strokePx * 0.55f - 0.6f);
+        float ringR = radius + strokePx * 0.08f;
 
-        // Draw left & right cat ears perched cleanly inside top-left & top-right diagonal pockets
-        drawSingleCatEar(canvas, s, cx, cy, radius, ringR, -130f, -1, strokePx, alpha, style);
-        drawSingleCatEar(canvas, s, cx, cy, radius, ringR, -50f, 1, strokePx, alpha, style);
+        // Draw left & right cat ears rising freely outside top-left & top-right edges
+        drawSingleCatEar(canvas, s, cx, cy, ringR, -130f, -1, strokePx, alpha, style);
+        drawSingleCatEar(canvas, s, cx, cy, ringR, -50f, 1, strokePx, alpha, style);
 
         // Main soft gradient circular rim on top of ear bases
         Shader shader = s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle);
@@ -582,41 +609,41 @@ public final class NexusAvatarFrameRenderer {
         canvas.drawCircle(cx, cy, ringR, s.strokePaint);
         s.strokePaint.setShader(null);
 
-        // Subtle balanced bottom-corner sparkles strictly inside ring bounds
+        // Subtle balanced bottom-corner sparkles around the outer ring
         if (baseRadiusDp >= 22f) {
             s.fillPaint.setShader(null);
             s.fillPaint.setColor(ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.4f));
             s.fillPaint.setAlpha(toAlphaInt(alpha * 0.88f));
             float dotR = Math.max(1.3f, strokePx * 0.40f);
-            float dotOrbit = Math.max(1f, Math.min(ringR, radius - dotR - 0.8f));
+            float dotOrbit = ringR + strokePx * 0.45f;
             drawPolarDot(canvas, s.fillPaint, cx, cy, dotOrbit, 145f, dotR);
             drawPolarDot(canvas, s.fillPaint, cx, cy, dotOrbit, 35f, dotR);
         }
     }
 
     private static void drawSingleCatEar(Canvas canvas, DrawScratch s, float cx, float cy,
-                                         float radius, float ringR, float centerDeg, int sideSign,
+                                         float ringR, float centerDeg, int sideSign,
                                          float strokePx, float alpha, NexusAvatarFrameStyle style) {
         double radLeft = Math.toRadians(centerDeg - 18f);
         double radRight = Math.toRadians(centerDeg + 18f);
         double radTip = Math.toRadians(centerDeg + sideSign * 2f);
 
         float earStroke = Math.max(1.0f, strokePx * 0.34f);
-        float maxHalf = Math.max(1f, radius - 1.1f - earStroke * 0.6f);
 
-        float x1 = clampCoord(cx + (float) (Math.cos(radLeft) * (ringR - strokePx * 0.25f)), cx, maxHalf);
-        float y1 = clampCoord(cy + (float) (Math.sin(radLeft) * (ringR - strokePx * 0.25f)), cy, maxHalf);
-        float x2 = clampCoord(cx + (float) (Math.cos(radRight) * (ringR - strokePx * 0.25f)), cx, maxHalf);
-        float y2 = clampCoord(cy + (float) (Math.sin(radRight) * (ringR - strokePx * 0.25f)), cy, maxHalf);
+        float baseR = ringR - strokePx * 0.15f;
+        float x1 = cx + (float) (Math.cos(radLeft) * baseR);
+        float y1 = cy + (float) (Math.sin(radLeft) * baseR);
+        float x2 = cx + (float) (Math.cos(radRight) * baseR);
+        float y2 = cy + (float) (Math.sin(radRight) * baseR);
 
-        float tipDist = ringR + ringR * 0.34f;
-        float tipX = clampCoord(cx + (float) (Math.cos(radTip) * tipDist), cx, maxHalf);
-        float tipY = clampCoord(cy + (float) (Math.sin(radTip) * tipDist), cy, maxHalf);
+        float tipDist = ringR + ringR * 0.36f;
+        float tipX = cx + (float) (Math.cos(radTip) * tipDist);
+        float tipY = cy + (float) (Math.sin(radTip) * tipDist);
 
-        float ctrl1X = clampCoord((x1 + tipX) * 0.5f + sideSign * ringR * 0.02f, cx, maxHalf);
-        float ctrl1Y = clampCoord((y1 + tipY) * 0.5f, cy, maxHalf);
-        float ctrl2X = clampCoord((x2 + tipX) * 0.5f - sideSign * ringR * 0.02f, cx, maxHalf);
-        float ctrl2Y = clampCoord((y2 + tipY) * 0.5f, cy, maxHalf);
+        float ctrl1X = (x1 + tipX) * 0.5f + sideSign * ringR * 0.02f;
+        float ctrl1Y = (y1 + tipY) * 0.5f;
+        float ctrl2X = (x2 + tipX) * 0.5f - sideSign * ringR * 0.02f;
+        float ctrl2Y = (y2 + tipY) * 0.5f;
 
         s.path.rewind();
         s.path.moveTo(x1, y1);
@@ -656,13 +683,13 @@ public final class NexusAvatarFrameRenderer {
         canvas.drawPath(s.path, s.fillPaint);
     }
 
-    // 4. CAPYBARA_CROWN (sleek color-harmonized 3-peak royal crown in top-right pocket, 100% clip-free)
+    // 4. CAPYBARA_CROWN (sleek color-harmonized 3-peak royal crown perched outside top-right rim)
     private static void drawCapybaraCrown(Canvas canvas, DrawScratch s, float cx, float cy,
                                           float radius, float strokePx, float alpha,
                                           NexusAvatarFrameStyle style, float baseRadiusDp) {
         drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx, alpha * 0.82f, style);
 
-        float ringR = Math.max(1f, radius - strokePx * 0.55f - 0.6f);
+        float ringR = radius + strokePx * 0.08f;
         Shader shader = s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle);
         s.strokePaint.setShader(shader);
         s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
@@ -671,15 +698,13 @@ public final class NexusAvatarFrameRenderer {
         canvas.drawCircle(cx, cy, ringR, s.strokePaint);
         s.strokePaint.setShader(null);
 
-        // Sleek 3-peak minimalist crown tilted into the top-right (-45 deg) diagonal pocket
+        // Sleek 3-peak minimalist crown perched freely on the outer top-right (-45 deg) rim
         float outlineW = Math.max(0.9f, strokePx * 0.30f);
-        float pearlR = Math.max(1.2f, radius * 0.030f);
-        float baseDist = Math.max(1f, ringR - strokePx * 0.22f);
-        float rawHalfW = radius * 0.185f;
-        float rawHeight = radius * 0.225f;
-        float maxDiag = (radius - 1.2f - pearlR - outlineW * 0.6f) * SQRT_2;
-        float availDiag = Math.max(0f, maxDiag - baseDist);
-        float crownScale = Math.min(1f, availDiag / Math.max(1f, rawHeight + rawHalfW));
+        float pearlR = Math.max(1.2f, radius * 0.032f);
+        float baseDist = ringR - strokePx * 0.10f;
+        float rawHalfW = radius * 0.21f;
+        float rawHeight = radius * 0.26f;
+        float crownScale = 1.0f;
 
         if (crownScale > 0.2f) {
             float halfW = rawHalfW * crownScale;
@@ -744,10 +769,10 @@ public final class NexusAvatarFrameRenderer {
             canvas.restore();
         }
 
-        // Balanced star-dot accents in the opposite bottom-left (135 deg) pocket
+        // Balanced star-dot accents in the opposite bottom-left (135 deg) rim
         if (baseRadiusDp >= 20f) {
             float dotR = Math.max(1.2f, strokePx * 0.42f);
-            float dotOrbit = Math.max(1f, Math.min(ringR + strokePx * 0.15f, radius - dotR - 0.9f));
+            float dotOrbit = ringR + strokePx * 0.55f;
             s.fillPaint.setShader(null);
             s.fillPaint.setColor(ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.4f));
             s.fillPaint.setAlpha(toAlphaInt(alpha * 0.92f));
@@ -759,13 +784,13 @@ public final class NexusAvatarFrameRenderer {
         }
     }
 
-    // 5. SAKURA_WREATH (4 harmonized 5-petal blossoms in diagonal corner pockets, 100% clip-free)
+    // 5. SAKURA_WREATH (4 harmonized 5-petal blossoms arranged around the outer rim)
     private static void drawSakuraWreath(Canvas canvas, DrawScratch s, float cx, float cy,
                                          float radius, float strokePx, float alpha,
                                          NexusAvatarFrameStyle style, float baseRadiusDp) {
         drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx * 0.9f, alpha * 0.75f, style);
 
-        float ringR = Math.max(1f, radius - strokePx * 0.55f - 0.6f);
+        float ringR = radius + strokePx * 0.08f;
         Shader shader = s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle);
         s.strokePaint.setShader(shader);
         s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
@@ -776,21 +801,19 @@ public final class NexusAvatarFrameRenderer {
 
         float blossomR = Math.max(3.2f, ringR * (baseRadiusDp >= 24f ? 0.165f : 0.15f));
         float sway = (float) Math.sin(Math.toRadians(style.gradientAngle)) * 8f;
-        float maxHalf = radius - 0.8f;
         int stamenColor = ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.68f);
 
-        drawSakuraBlossom(canvas, s, cx, cy, ringR * 1.06f, maxHalf, -45f + sway, blossomR, alpha, style.primaryColor, style.secondaryColor, stamenColor);
-        drawSakuraBlossom(canvas, s, cx, cy, ringR * 1.06f, maxHalf, 135f + sway, blossomR * 0.88f, alpha, style.secondaryColor, style.primaryColor, stamenColor);
+        drawSakuraBlossom(canvas, s, cx, cy, ringR * 1.10f, -45f + sway, blossomR, alpha, style.primaryColor, style.secondaryColor, stamenColor);
+        drawSakuraBlossom(canvas, s, cx, cy, ringR * 1.10f, 135f + sway, blossomR * 0.88f, alpha, style.secondaryColor, style.primaryColor, stamenColor);
         if (baseRadiusDp >= 20f) {
-            drawSakuraBlossom(canvas, s, cx, cy, ringR * 1.04f, maxHalf, -135f + sway, blossomR * 0.66f, alpha * 0.92f, style.secondaryColor, style.primaryColor, stamenColor);
-            drawSakuraBlossom(canvas, s, cx, cy, ringR * 1.04f, maxHalf, 45f + sway, blossomR * 0.62f, alpha * 0.88f, style.primaryColor, style.secondaryColor, stamenColor);
+            drawSakuraBlossom(canvas, s, cx, cy, ringR * 1.10f, -135f + sway, blossomR * 0.66f, alpha * 0.92f, style.secondaryColor, style.primaryColor, stamenColor);
+            drawSakuraBlossom(canvas, s, cx, cy, ringR * 1.10f, 45f + sway, blossomR * 0.62f, alpha * 0.88f, style.primaryColor, style.secondaryColor, stamenColor);
         }
     }
 
     private static void drawSakuraBlossom(Canvas canvas, DrawScratch s, float cx, float cy,
-                                          float desiredR, float maxHalf, float deg, float r,
+                                          float anchorR, float deg, float r,
                                           float alpha, int petalColor, int innerColor, int stamenColor) {
-        float anchorR = clampRadialToSquare(desiredR, deg, maxHalf, r + 0.4f);
         double rad = Math.toRadians(deg);
         float bx = cx + (float) (Math.cos(rad) * anchorR);
         float by = cy + (float) (Math.sin(rad) * anchorR);
@@ -816,13 +839,13 @@ public final class NexusAvatarFrameRenderer {
         canvas.drawCircle(bx, by, r * 0.20f, s.fillPaint);
     }
 
-    // 6. CYBER_ORBIT (strictly bounded satellite halos)
+    // 6. CYBER_ORBIT (outer satellite halos orbiting freely outside the avatar edge)
     private static void drawCyberOrbit(Canvas canvas, DrawScratch s, float cx, float cy,
                                        float radius, float strokePx, float alpha,
                                        NexusAvatarFrameStyle style, float baseRadiusDp) {
         drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx, alpha * 0.85f, style);
 
-        float ringR = Math.max(1f, radius - strokePx * 0.55f - 0.6f);
+        float ringR = radius + strokePx * 0.08f;
         Shader shader = s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle);
         s.strokePaint.setShader(shader);
         s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
@@ -835,9 +858,9 @@ public final class NexusAvatarFrameRenderer {
         canvas.drawArc(s.rect, baseAngle, 145f, false, s.strokePaint);
         canvas.drawArc(s.rect, baseAngle + 180f, 145f, false, s.strokePaint);
 
-        // Two glowing satellites sized & positioned so glow halos stay 100% inside avatar bounds
+        // Two glowing satellites orbiting freely outside the main rim
         float satR = Math.max(1.8f, strokePx * (baseRadiusDp >= 24f ? 0.72f : 0.58f));
-        float orbitR = Math.max(1f, Math.min(ringR - strokePx * 0.75f, radius - satR * 1.75f - 0.7f));
+        float orbitR = ringR + strokePx * 0.70f;
         s.rect.set(cx - orbitR, cy - orbitR, cx + orbitR, cy + orbitR);
         s.strokePaint.setStrokeWidth(Math.max(0.8f, strokePx * 0.32f));
         s.strokePaint.setAlpha(toAlphaInt(alpha * 0.65f));
@@ -868,16 +891,16 @@ public final class NexusAvatarFrameRenderer {
         canvas.drawCircle(sx, sy, satR * 0.45f, s.fillPaint);
     }
 
-    // 7. LIQUID_GLASS (outer hairline clamped strictly inside avatar bounds)
+    // 7. LIQUID_GLASS (translucent outer glass rim with crisp outer hairline)
     private static void drawLiquidGlass(Canvas canvas, DrawScratch s, float cx, float cy,
                                         float radius, float strokePx, float alpha,
                                         NexusAvatarFrameStyle style) {
-        float ringR = Math.max(1f, radius - strokePx * 0.6f - 0.6f);
+        float ringR = radius + strokePx * 0.10f;
 
-        // Subtle frosted aura kept strictly inside bounds
+        // Subtle frosted aura around the outer edge
         if (style.glowIntensity > 0.01f) {
             float auraWidth = strokePx * 1.6f;
-            float auraR = Math.max(1f, radius - auraWidth * 0.5f - 0.6f);
+            float auraR = ringR + strokePx * 0.25f;
             s.strokePaint.setShader(null);
             s.strokePaint.setColor(style.secondaryColor);
             s.strokePaint.setStrokeWidth(auraWidth);
@@ -894,9 +917,9 @@ public final class NexusAvatarFrameRenderer {
         canvas.drawCircle(cx, cy, ringR, s.strokePaint);
         s.strokePaint.setShader(null);
 
-        // Crisp outer hairline edge clamped strictly inside bounds
+        // Crisp outer hairline edge
         float hairlineW = Math.max(0.8f, strokePx * 0.28f);
-        float hairlineR = Math.max(1f, Math.min(ringR + strokePx * 0.4f, radius - hairlineW * 0.5f - 0.6f));
+        float hairlineR = ringR + strokePx * 0.55f;
         s.strokePaint.setColor(Color.WHITE);
         s.strokePaint.setStrokeWidth(hairlineW);
         s.strokePaint.setAlpha(toAlphaInt(alpha * 0.72f));
@@ -913,6 +936,551 @@ public final class NexusAvatarFrameRenderer {
         s.strokePaint.setStrokeWidth(Math.max(0.9f, strokePx * 0.35f));
         s.strokePaint.setAlpha(toAlphaInt(alpha * 0.52f));
         canvas.drawArc(s.rect, 32f + (style.gradientAngle - 135f) * 0.3f, 44f, false, s.strokePaint);
+    }
+
+    // 8. DEVIL_HORNS (curved glossy horns rising freely from top-left and top-right)
+    private static void drawDevilHorns(Canvas canvas, DrawScratch s, float cx, float cy,
+                                       float radius, float strokePx, float alpha,
+                                       NexusAvatarFrameStyle style, float baseRadiusDp) {
+        drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx * 0.9f, alpha * 0.8f, style);
+        float ringR = radius + strokePx * 0.08f;
+
+        drawSingleDevilHorn(canvas, s, cx, cy, ringR, -128f, -1, strokePx, alpha, style);
+        drawSingleDevilHorn(canvas, s, cx, cy, ringR, -52f, 1, strokePx, alpha, style);
+
+        Shader shader = s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle);
+        s.strokePaint.setShader(shader);
+        s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
+        s.strokePaint.setStrokeWidth(strokePx);
+        s.strokePaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawCircle(cx, cy, ringR, s.strokePaint);
+        s.strokePaint.setShader(null);
+
+        if (baseRadiusDp >= 22f) {
+            float dotR = Math.max(1.2f, strokePx * 0.36f);
+            s.fillPaint.setShader(null);
+            s.fillPaint.setColor(ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.4f));
+            s.fillPaint.setAlpha(toAlphaInt(alpha * 0.88f));
+            drawPolarDot(canvas, s.fillPaint, cx, cy, ringR + strokePx * 0.45f, 148f, dotR);
+            drawPolarDot(canvas, s.fillPaint, cx, cy, ringR + strokePx * 0.45f, 32f, dotR);
+        }
+    }
+
+    private static void drawSingleDevilHorn(Canvas canvas, DrawScratch s, float cx, float cy,
+                                            float ringR, float centerDeg, int sideSign,
+                                            float strokePx, float alpha, NexusAvatarFrameStyle style) {
+        double radL = Math.toRadians(centerDeg - 13f);
+        double radR = Math.toRadians(centerDeg + 13f);
+        double radTip = Math.toRadians(centerDeg + sideSign * 14f);
+        float baseR = ringR - strokePx * 0.14f;
+        float x1 = cx + (float) (Math.cos(radL) * baseR);
+        float y1 = cy + (float) (Math.sin(radL) * baseR);
+        float x2 = cx + (float) (Math.cos(radR) * baseR);
+        float y2 = cy + (float) (Math.sin(radR) * baseR);
+        float tipDist = ringR * 1.32f;
+        float tipX = cx + (float) (Math.cos(radTip) * tipDist);
+        float tipY = cy + (float) (Math.sin(radTip) * tipDist);
+
+        float ctrlOuterX = (x1 + tipX) * 0.5f + sideSign * ringR * 0.11f;
+        float ctrlOuterY = (y1 + tipY) * 0.5f + ringR * 0.04f;
+        float ctrlInnerX = (x2 + tipX) * 0.5f - sideSign * ringR * 0.04f;
+        float ctrlInnerY = (y2 + tipY) * 0.5f - ringR * 0.06f;
+
+        s.path.rewind();
+        s.path.moveTo(x1, y1);
+        s.path.quadTo(ctrlOuterX, ctrlOuterY, tipX, tipY);
+        s.path.quadTo(ctrlInnerX, ctrlInnerY, x2, y2);
+        s.path.close();
+
+        s.fillPaint.setShader(null);
+        s.fillPaint.setColor(style.primaryColor);
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawPath(s.path, s.fillPaint);
+
+        s.strokePaint.setShader(null);
+        s.strokePaint.setColor(ColorUtils.blendARGB(style.primaryColor, style.secondaryColor, 0.55f));
+        s.strokePaint.setStrokeJoin(Paint.Join.ROUND);
+        s.strokePaint.setStrokeWidth(Math.max(0.9f, strokePx * 0.28f));
+        s.strokePaint.setAlpha(toAlphaInt(alpha * 0.92f));
+        canvas.drawPath(s.path, s.strokePaint);
+
+        // Specular ridge along the horn curve
+        s.strokePaint.setColor(ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.65f));
+        s.strokePaint.setStrokeWidth(Math.max(0.7f, strokePx * 0.18f));
+        s.strokePaint.setAlpha(toAlphaInt(alpha * 0.72f));
+        s.path.rewind();
+        s.path.moveTo((x1 + x2) * 0.5f, (y1 + y2) * 0.5f);
+        s.path.quadTo((ctrlOuterX + ctrlInnerX) * 0.5f, (ctrlOuterY + ctrlInnerY) * 0.5f, tipX, tipY);
+        canvas.drawPath(s.path, s.strokePaint);
+    }
+
+    // 9. ANGEL_HALO (floating luminous halo ellipse above top edge + radiant rim)
+    private static void drawAngelHalo(Canvas canvas, DrawScratch s, float cx, float cy,
+                                      float radius, float strokePx, float alpha,
+                                      NexusAvatarFrameStyle style, float baseRadiusDp) {
+        drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx * 0.9f, alpha * 0.85f, style);
+        float ringR = radius + strokePx * 0.08f;
+
+        Shader shader = s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle);
+        s.strokePaint.setShader(shader);
+        s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
+        s.strokePaint.setStrokeWidth(strokePx * 0.95f);
+        s.strokePaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawCircle(cx, cy, ringR, s.strokePaint);
+        s.strokePaint.setShader(null);
+
+        // Floating halo centered above the avatar rim (top edge stays <= radius * 1.32)
+        float haloRx = radius * 0.44f;
+        float haloRy = Math.max(2.2f, radius * 0.105f);
+        float haloCy = cy - ringR - haloRy * 1.25f;
+
+        s.rect.set(cx - haloRx, haloCy - haloRy, cx + haloRx, haloCy + haloRy);
+        s.strokePaint.setColor(style.primaryColor);
+        s.strokePaint.setStrokeWidth(Math.max(2.0f, strokePx * 1.45f));
+        s.strokePaint.setAlpha(toAlphaInt(alpha * 0.34f));
+        canvas.drawOval(s.rect, s.strokePaint);
+
+        s.strokePaint.setColor(ColorUtils.blendARGB(style.primaryColor, style.secondaryColor, 0.35f));
+        s.strokePaint.setStrokeWidth(Math.max(1.3f, strokePx * 0.72f));
+        s.strokePaint.setAlpha(toAlphaInt(alpha * 0.95f));
+        canvas.drawOval(s.rect, s.strokePaint);
+
+        s.strokePaint.setColor(ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.75f));
+        s.strokePaint.setStrokeWidth(Math.max(0.8f, strokePx * 0.30f));
+        s.strokePaint.setAlpha(toAlphaInt(alpha * 0.90f));
+        canvas.drawOval(s.rect, s.strokePaint);
+
+        if (baseRadiusDp >= 20f) {
+            float starR = Math.max(2.0f, radius * 0.085f);
+            int starColor = ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.6f);
+            drawFourPointStar(canvas, s, cx - haloRx - starR * 0.9f, haloCy + haloRy * 0.3f, starR, starColor, alpha * 0.9f);
+            drawFourPointStar(canvas, s, cx + haloRx + starR * 0.9f, haloCy - haloRy * 0.2f, starR * 0.85f, style.primaryColor, alpha * 0.9f);
+        }
+    }
+
+    // 10. PIXEL_BLOCK (Minecraft-style stepped pixel outer frame + corner studs)
+    private static void drawPixelBlock(Canvas canvas, DrawScratch s, float cx, float cy,
+                                       float radius, float strokePx, float alpha,
+                                       NexusAvatarFrameStyle style) {
+        float ringR = radius + strokePx * 0.12f;
+        float half = ringR * 0.98f;
+        float step = Math.max(2.0f, radius * 0.14f);
+
+        // Build stepped octagonal pixel frame (max corner dist ~1.25 * radius)
+        float l = cx - half;
+        float t = cy - half;
+        float r = cx + half;
+        float b = cy + half;
+        s.path.rewind();
+        s.path.moveTo(l + 2f * step, t);
+        s.path.lineTo(r - 2f * step, t);
+        s.path.lineTo(r - 2f * step, t + step);
+        s.path.lineTo(r - step, t + step);
+        s.path.lineTo(r - step, t + 2f * step);
+        s.path.lineTo(r, t + 2f * step);
+        s.path.lineTo(r, b - 2f * step);
+        s.path.lineTo(r - step, b - 2f * step);
+        s.path.lineTo(r - step, b - step);
+        s.path.lineTo(r - 2f * step, b - step);
+        s.path.lineTo(r - 2f * step, b);
+        s.path.lineTo(l + 2f * step, b);
+        s.path.lineTo(l + 2f * step, b - step);
+        s.path.lineTo(l + step, b - step);
+        s.path.lineTo(l + step, b - 2f * step);
+        s.path.lineTo(l, b - 2f * step);
+        s.path.lineTo(l, t + 2f * step);
+        s.path.lineTo(l + step, t + 2f * step);
+        s.path.lineTo(l + step, t + step);
+        s.path.lineTo(l + 2f * step, t + step);
+        s.path.close();
+
+        if (style.glowIntensity > 0.01f) {
+            s.strokePaint.setShader(s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle));
+            s.strokePaint.setStrokeJoin(Paint.Join.MITER);
+            s.strokePaint.setStrokeWidth(strokePx * 2.1f);
+            s.strokePaint.setAlpha(toAlphaInt(alpha * style.glowIntensity * 0.25f));
+            canvas.drawPath(s.path, s.strokePaint);
+        }
+
+        s.strokePaint.setShader(s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle));
+        s.strokePaint.setStrokeJoin(Paint.Join.MITER);
+        s.strokePaint.setStrokeWidth(strokePx * 0.95f);
+        s.strokePaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawPath(s.path, s.strokePaint);
+        s.strokePaint.setShader(null);
+
+        // 4 glowing square pixel gems at corners
+        float gem = Math.max(2.0f, strokePx * 0.95f);
+        s.fillPaint.setShader(null);
+        s.fillPaint.setColor(ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.45f));
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        float gOff = half - step * 0.5f;
+        canvas.drawRect(cx - gOff - gem * 0.5f, cy - gOff - gem * 0.5f, cx - gOff + gem * 0.5f, cy - gOff + gem * 0.5f, s.fillPaint);
+        canvas.drawRect(cx + gOff - gem * 0.5f, cy - gOff - gem * 0.5f, cx + gOff + gem * 0.5f, cy - gOff + gem * 0.5f, s.fillPaint);
+        canvas.drawRect(cx - gOff - gem * 0.5f, cy + gOff - gem * 0.5f, cx - gOff + gem * 0.5f, cy + gOff + gem * 0.5f, s.fillPaint);
+        canvas.drawRect(cx + gOff - gem * 0.5f, cy + gOff - gem * 0.5f, cx + gOff + gem * 0.5f, cy + gOff + gem * 0.5f, s.fillPaint);
+    }
+
+    // 11. FOX_EARS (tall slender kitsune ears with tipped tufts rising above rim)
+    private static void drawFoxEars(Canvas canvas, DrawScratch s, float cx, float cy,
+                                    float radius, float strokePx, float alpha,
+                                    NexusAvatarFrameStyle style, float baseRadiusDp) {
+        drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx * 0.85f, alpha * 0.78f, style);
+        float ringR = radius + strokePx * 0.08f;
+
+        drawSingleFoxEar(canvas, s, cx, cy, ringR, -132f, -1, strokePx, alpha, style);
+        drawSingleFoxEar(canvas, s, cx, cy, ringR, -48f, 1, strokePx, alpha, style);
+
+        Shader shader = s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle);
+        s.strokePaint.setShader(shader);
+        s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
+        s.strokePaint.setStrokeWidth(strokePx);
+        s.strokePaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawCircle(cx, cy, ringR, s.strokePaint);
+        s.strokePaint.setShader(null);
+
+        if (baseRadiusDp >= 22f) {
+            float dotR = Math.max(1.2f, strokePx * 0.36f);
+            s.fillPaint.setShader(null);
+            s.fillPaint.setColor(ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.5f));
+            s.fillPaint.setAlpha(toAlphaInt(alpha * 0.86f));
+            drawPolarDot(canvas, s.fillPaint, cx, cy, ringR + strokePx * 0.45f, 90f, dotR * 1.1f);
+            drawPolarDot(canvas, s.fillPaint, cx, cy, ringR + strokePx * 0.40f, 110f, dotR * 0.7f);
+            drawPolarDot(canvas, s.fillPaint, cx, cy, ringR + strokePx * 0.40f, 70f, dotR * 0.7f);
+        }
+    }
+
+    private static void drawSingleFoxEar(Canvas canvas, DrawScratch s, float cx, float cy,
+                                         float ringR, float centerDeg, int sideSign,
+                                         float strokePx, float alpha, NexusAvatarFrameStyle style) {
+        double radL = Math.toRadians(centerDeg - 16f);
+        double radR = Math.toRadians(centerDeg + 16f);
+        double radTip = Math.toRadians(centerDeg + sideSign * 6f);
+        float baseR = ringR - strokePx * 0.14f;
+        float x1 = cx + (float) (Math.cos(radL) * baseR);
+        float y1 = cy + (float) (Math.sin(radL) * baseR);
+        float x2 = cx + (float) (Math.cos(radR) * baseR);
+        float y2 = cy + (float) (Math.sin(radR) * baseR);
+        float tipDist = ringR * 1.38f;
+        float tipX = cx + (float) (Math.cos(radTip) * tipDist);
+        float tipY = cy + (float) (Math.sin(radTip) * tipDist);
+
+        s.path.rewind();
+        s.path.moveTo(x1, y1);
+        s.path.quadTo((x1 + tipX) * 0.5f + sideSign * ringR * 0.06f, (y1 + tipY) * 0.5f, tipX, tipY);
+        s.path.quadTo((x2 + tipX) * 0.5f - sideSign * ringR * 0.03f, (y2 + tipY) * 0.5f, x2, y2);
+        s.path.close();
+
+        s.fillPaint.setShader(null);
+        s.fillPaint.setColor(style.primaryColor);
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawPath(s.path, s.fillPaint);
+
+        // Pale inner fluff
+        float midBaseX = (x1 + x2) * 0.5f;
+        float midBaseY = (y1 + y2) * 0.5f;
+        s.path.rewind();
+        s.path.moveTo(x1 + (x2 - x1) * 0.24f, y1 + (y2 - y1) * 0.24f);
+        s.path.lineTo(midBaseX + (tipX - midBaseX) * 0.68f, midBaseY + (tipY - midBaseY) * 0.68f);
+        s.path.lineTo(x2 - (x2 - x1) * 0.24f, y2 - (y2 - y1) * 0.24f);
+        s.path.close();
+        s.fillPaint.setColor(ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.45f));
+        s.fillPaint.setAlpha(toAlphaInt(alpha * 0.92f));
+        canvas.drawPath(s.path, s.fillPaint);
+
+        // Crisp dark/secondary tip cap
+        s.fillPaint.setColor(ColorUtils.blendARGB(style.primaryColor, style.secondaryColor, 0.65f));
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawCircle(tipX, tipY, Math.max(1.2f, strokePx * 0.42f), s.fillPaint);
+    }
+
+    // 12. DRAGON_FLAME (dynamic flame tongues licking around the outer rim)
+    private static void drawDragonFlame(Canvas canvas, DrawScratch s, float cx, float cy,
+                                        float radius, float strokePx, float alpha,
+                                        NexusAvatarFrameStyle style, float baseRadiusDp) {
+        drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx * 1.15f, alpha * 0.9f, style);
+        float ringR = radius + strokePx * 0.08f;
+
+        int tongues = baseRadiusDp >= 24f ? 10 : 8;
+        float stepDeg = 360f / tongues;
+        for (int i = 0; i < tongues; i++) {
+            float deg = style.gradientAngle + i * stepDeg;
+            float spikeLen = ringR * (i % 2 == 0 ? 0.25f : 0.16f);
+            double radBaseL = Math.toRadians(deg - stepDeg * 0.34f);
+            double radBaseR = Math.toRadians(deg + stepDeg * 0.34f);
+            double radTip = Math.toRadians(deg + (i % 2 == 0 ? 7f : -5f));
+
+            float x1 = cx + (float) (Math.cos(radBaseL) * (ringR - strokePx * 0.12f));
+            float y1 = cy + (float) (Math.sin(radBaseL) * (ringR - strokePx * 0.12f));
+            float x2 = cx + (float) (Math.cos(radBaseR) * (ringR - strokePx * 0.12f));
+            float y2 = cy + (float) (Math.sin(radBaseR) * (ringR - strokePx * 0.12f));
+            float tx = cx + (float) (Math.cos(radTip) * (ringR + spikeLen));
+            float ty = cy + (float) (Math.sin(radTip) * (ringR + spikeLen));
+
+            s.path.rewind();
+            s.path.moveTo(x1, y1);
+            s.path.quadTo((x1 + tx) * 0.5f, (y1 + ty) * 0.5f, tx, ty);
+            s.path.quadTo((x2 + tx) * 0.5f, (y2 + ty) * 0.5f, x2, y2);
+            s.path.close();
+
+            s.fillPaint.setShader(null);
+            s.fillPaint.setColor(i % 2 == 0 ? style.primaryColor : ColorUtils.blendARGB(style.primaryColor, style.secondaryColor, 0.55f));
+            s.fillPaint.setAlpha(toAlphaInt(alpha * 0.92f));
+            canvas.drawPath(s.path, s.fillPaint);
+        }
+
+        Shader shader = s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle);
+        s.strokePaint.setShader(shader);
+        s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
+        s.strokePaint.setStrokeWidth(strokePx);
+        s.strokePaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawCircle(cx, cy, ringR, s.strokePaint);
+        s.strokePaint.setShader(null);
+    }
+
+    // 13. GALAXY_MOON (orbiting crescent moon + harmonized star cluster)
+    private static void drawGalaxyMoon(Canvas canvas, DrawScratch s, float cx, float cy,
+                                       float radius, float strokePx, float alpha,
+                                       NexusAvatarFrameStyle style, float baseRadiusDp) {
+        drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx * 0.9f, alpha * 0.85f, style);
+        float ringR = radius + strokePx * 0.08f;
+
+        Shader shader = s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle);
+        s.strokePaint.setShader(shader);
+        s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
+        s.strokePaint.setStrokeWidth(strokePx * 0.92f);
+        s.strokePaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawCircle(cx, cy, ringR, s.strokePaint);
+        s.strokePaint.setShader(null);
+
+        // Crescent moon at top-left (or rotated by gradientAngle slightly)
+        float moonDeg = -135f + (style.gradientAngle - 30f) * 0.25f;
+        double rad = Math.toRadians(moonDeg);
+        float orbitR = ringR * 1.12f;
+        float mx = cx + (float) (Math.cos(rad) * orbitR);
+        float my = cy + (float) (Math.sin(rad) * orbitR);
+        float moonR = Math.max(4.0f, radius * 0.19f);
+
+        s.fillPaint.setShader(null);
+        s.fillPaint.setColor(style.primaryColor);
+        s.fillPaint.setAlpha(toAlphaInt(alpha * 0.35f));
+        canvas.drawCircle(mx, my, moonR * 1.25f, s.fillPaint);
+
+        // Draw crisp crescent via two intersecting arcs
+        s.path.rewind();
+        s.rect.set(mx - moonR, my - moonR, mx + moonR, my + moonR);
+        s.path.addArc(s.rect, 40f, 260f);
+        float innerR = moonR * 0.78f;
+        float ix = mx + moonR * 0.34f;
+        float iy = my - moonR * 0.16f;
+        s.rect.set(ix - innerR, iy - innerR, ix + innerR, iy + innerR);
+        s.path.arcTo(s.rect, -90f, -200f, false);
+        s.path.close();
+
+        s.fillPaint.setColor(ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.55f));
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawPath(s.path, s.fillPaint);
+
+        if (baseRadiusDp >= 20f) {
+            float s1 = Math.max(2.2f, radius * 0.11f);
+            double r1 = Math.toRadians(45f + (style.gradientAngle - 30f) * 0.25f);
+            double r2 = Math.toRadians(-45f + (style.gradientAngle - 30f) * 0.25f);
+            double r3 = Math.toRadians(135f + (style.gradientAngle - 30f) * 0.25f);
+            drawFourPointStar(canvas, s, cx + (float) (Math.cos(r1) * orbitR), cy + (float) (Math.sin(r1) * orbitR), s1, style.secondaryColor, alpha);
+            drawFourPointStar(canvas, s, cx + (float) (Math.cos(r2) * orbitR), cy + (float) (Math.sin(r2) * orbitR), s1 * 0.78f, ColorUtils.blendARGB(style.primaryColor, Color.WHITE, 0.45f), alpha * 0.92f);
+            drawFourPointStar(canvas, s, cx + (float) (Math.cos(r3) * (ringR * 1.08f)), cy + (float) (Math.sin(r3) * (ringR * 1.08f)), s1 * 0.65f, style.primaryColor, alpha * 0.88f);
+        }
+    }
+
+    // 14. THUNDER_AURA (crisp jagged lightning bolts outside rim)
+    private static void drawThunderAura(Canvas canvas, DrawScratch s, float cx, float cy,
+                                        float radius, float strokePx, float alpha,
+                                        NexusAvatarFrameStyle style, float baseRadiusDp) {
+        drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx * 1.0f, alpha * 0.85f, style);
+        float ringR = radius + strokePx * 0.08f;
+
+        Shader shader = s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle);
+        s.strokePaint.setShader(shader);
+        s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
+        s.strokePaint.setStrokeWidth(strokePx * 0.95f);
+        s.strokePaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawCircle(cx, cy, ringR, s.strokePaint);
+        s.strokePaint.setShader(null);
+
+        drawLightningBolt(canvas, s, cx, cy, ringR, -45f + style.gradientAngle * 0.1f, radius * 0.25f, style.primaryColor, style.secondaryColor, alpha);
+        drawLightningBolt(canvas, s, cx, cy, ringR, 135f + style.gradientAngle * 0.1f, radius * 0.24f, style.secondaryColor, style.primaryColor, alpha);
+        if (baseRadiusDp >= 24f) {
+            drawLightningBolt(canvas, s, cx, cy, ringR, -135f + style.gradientAngle * 0.1f, radius * 0.18f, style.secondaryColor, Color.WHITE, alpha * 0.9f);
+        }
+    }
+
+    private static void drawLightningBolt(Canvas canvas, DrawScratch s, float cx, float cy,
+                                          float ringR, float deg, float size,
+                                          int fillColor, int edgeColor, float alpha) {
+        double rad = Math.toRadians(deg);
+        float bx = cx + (float) (Math.cos(rad) * (ringR * 1.08f));
+        float by = cy + (float) (Math.sin(rad) * (ringR * 1.08f));
+
+        s.path.rewind();
+        s.path.moveTo(bx + size * 0.15f, by - size * 0.85f);
+        s.path.lineTo(bx - size * 0.45f, by + size * 0.05f);
+        s.path.lineTo(bx + size * 0.02f, by + size * 0.05f);
+        s.path.lineTo(bx - size * 0.22f, by + size * 0.85f);
+        s.path.lineTo(bx + size * 0.48f, by - size * 0.10f);
+        s.path.lineTo(bx + size * 0.02f, by - size * 0.10f);
+        s.path.close();
+
+        s.fillPaint.setShader(null);
+        s.fillPaint.setColor(fillColor);
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawPath(s.path, s.fillPaint);
+
+        s.strokePaint.setShader(null);
+        s.strokePaint.setColor(ColorUtils.blendARGB(edgeColor, Color.WHITE, 0.55f));
+        s.strokePaint.setStrokeJoin(Paint.Join.ROUND);
+        s.strokePaint.setStrokeWidth(Math.max(0.8f, size * 0.10f));
+        s.strokePaint.setAlpha(toAlphaInt(alpha * 0.9f));
+        canvas.drawPath(s.path, s.strokePaint);
+    }
+
+    // 15. RIBBON_BOW (cute sculpted ribbon bow perched on top rim)
+    private static void drawRibbonBow(Canvas canvas, DrawScratch s, float cx, float cy,
+                                      float radius, float strokePx, float alpha,
+                                      NexusAvatarFrameStyle style, float baseRadiusDp) {
+        drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx * 0.8f, alpha * 0.72f, style);
+        float ringR = radius + strokePx * 0.08f;
+
+        Shader shader = s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle);
+        s.strokePaint.setShader(shader);
+        s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
+        s.strokePaint.setStrokeWidth(strokePx);
+        s.strokePaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawCircle(cx, cy, ringR, s.strokePaint);
+        s.strokePaint.setShader(null);
+
+        float bowY = cy - ringR - radius * 0.04f;
+        float loopW = radius * 0.34f;
+        float loopH = radius * 0.19f;
+        float outlineW = Math.max(0.8f, strokePx * 0.28f);
+
+        // Left & right ribbon loops
+        for (int side = -1; side <= 1; side += 2) {
+            s.path.rewind();
+            s.path.moveTo(cx, bowY);
+            s.path.cubicTo(
+                    cx + side * loopW * 0.55f, bowY - loopH * 1.15f,
+                    cx + side * loopW * 1.10f, bowY - loopH * 0.85f,
+                    cx + side * loopW * 0.98f, bowY + loopH * 0.05f
+            );
+            s.path.cubicTo(
+                    cx + side * loopW * 0.88f, bowY + loopH * 0.75f,
+                    cx + side * loopW * 0.35f, bowY + loopH * 0.50f,
+                    cx, bowY
+            );
+            s.path.close();
+
+            s.fillPaint.setShader(null);
+            s.fillPaint.setColor(style.primaryColor);
+            s.fillPaint.setAlpha(toAlphaInt(alpha));
+            canvas.drawPath(s.path, s.fillPaint);
+
+            s.strokePaint.setShader(null);
+            s.strokePaint.setColor(ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.45f));
+            s.strokePaint.setStrokeJoin(Paint.Join.ROUND);
+            s.strokePaint.setStrokeWidth(outlineW);
+            s.strokePaint.setAlpha(toAlphaInt(alpha * 0.92f));
+            canvas.drawPath(s.path, s.strokePaint);
+        }
+
+        // Center knot
+        float knotR = Math.max(2.0f, radius * 0.085f);
+        s.fillPaint.setColor(ColorUtils.blendARGB(style.secondaryColor, style.primaryColor, 0.35f));
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawCircle(cx, bowY, knotR, s.fillPaint);
+
+        if (baseRadiusDp >= 22f) {
+            float dotR = Math.max(1.1f, strokePx * 0.34f);
+            s.fillPaint.setColor(ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.55f));
+            s.fillPaint.setAlpha(toAlphaInt(alpha * 0.9f));
+            drawPolarDot(canvas, s.fillPaint, cx, cy, ringR + strokePx * 0.45f, 135f, dotR);
+            drawPolarDot(canvas, s.fillPaint, cx, cy, ringR + strokePx * 0.45f, 45f, dotR);
+        }
+    }
+
+    // 16. ROYAL_DIAMOND (double facet ring + 4 compass diamond gems)
+    private static void drawRoyalDiamond(Canvas canvas, DrawScratch s, float cx, float cy,
+                                         float radius, float strokePx, float alpha,
+                                         NexusAvatarFrameStyle style, float baseRadiusDp) {
+        drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx * 0.95f, alpha * 0.8f, style);
+        float ringR = radius + strokePx * 0.08f;
+
+        Shader shader = s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle);
+        s.strokePaint.setShader(shader);
+        s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
+        s.strokePaint.setStrokeWidth(strokePx * 0.95f);
+        s.strokePaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawCircle(cx, cy, ringR, s.strokePaint);
+        s.strokePaint.setShader(null);
+
+        // Outer delicate faceted hairline
+        s.strokePaint.setColor(ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.6f));
+        s.strokePaint.setStrokeWidth(Math.max(0.75f, strokePx * 0.25f));
+        s.strokePaint.setAlpha(toAlphaInt(alpha * 0.72f));
+        canvas.drawCircle(cx, cy, ringR + strokePx * 0.55f, s.strokePaint);
+
+        float gemR = Math.max(2.6f, radius * 0.145f);
+        float orbitR = ringR * 1.12f;
+        drawDiamondGem(canvas, s, cx, cy, orbitR, -90f, gemR, style.primaryColor, style.secondaryColor, alpha);
+        if (baseRadiusDp >= 20f) {
+            drawDiamondGem(canvas, s, cx, cy, orbitR, 90f, gemR * 0.82f, style.secondaryColor, style.primaryColor, alpha * 0.95f);
+            drawDiamondGem(canvas, s, cx, cy, orbitR, 0f, gemR * 0.70f, style.primaryColor, style.secondaryColor, alpha * 0.92f);
+            drawDiamondGem(canvas, s, cx, cy, orbitR, 180f, gemR * 0.70f, style.secondaryColor, style.primaryColor, alpha * 0.92f);
+        }
+    }
+
+    private static void drawDiamondGem(Canvas canvas, DrawScratch s, float cx, float cy,
+                                       float orbitR, float deg, float r,
+                                       int primary, int secondary, float alpha) {
+        double rad = Math.toRadians(deg);
+        float gx = cx + (float) (Math.cos(rad) * orbitR);
+        float gy = cy + (float) (Math.sin(rad) * orbitR);
+        s.path.rewind();
+        s.path.moveTo(gx, gy - r * 1.1f);
+        s.path.lineTo(gx + r * 0.85f, gy);
+        s.path.lineTo(gx, gy + r * 1.1f);
+        s.path.lineTo(gx - r * 0.85f, gy);
+        s.path.close();
+
+        s.fillPaint.setShader(null);
+        s.fillPaint.setColor(primary);
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawPath(s.path, s.fillPaint);
+
+        // Top facet sheen
+        s.path.rewind();
+        s.path.moveTo(gx, gy - r * 1.1f);
+        s.path.lineTo(gx + r * 0.85f, gy);
+        s.path.lineTo(gx, gy);
+        s.path.close();
+        s.fillPaint.setColor(ColorUtils.blendARGB(secondary, Color.WHITE, 0.6f));
+        s.fillPaint.setAlpha(toAlphaInt(alpha * 0.9f));
+        canvas.drawPath(s.path, s.fillPaint);
+    }
+
+    private static void drawFourPointStar(Canvas canvas, DrawScratch s, float cx, float cy,
+                                          float r, int color, float alpha) {
+        float inner = r * 0.28f;
+        s.path.rewind();
+        s.path.moveTo(cx, cy - r);
+        s.path.quadTo(cx + inner, cy - inner, cx + r, cy);
+        s.path.quadTo(cx + inner, cy + inner, cx, cy + r);
+        s.path.quadTo(cx - inner, cy + inner, cx - r, cy);
+        s.path.quadTo(cx - inner, cy - inner, cx, cy - r);
+        s.path.close();
+        s.fillPaint.setShader(null);
+        s.fillPaint.setColor(color);
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawPath(s.path, s.fillPaint);
     }
 
     private static float clampRadialToSquare(float desiredR, float deg, float maxHalf, float itemR) {

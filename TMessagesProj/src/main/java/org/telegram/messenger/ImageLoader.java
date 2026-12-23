@@ -36,6 +36,7 @@ import android.os.AsyncTask;
 import android.os.Build;
 import android.os.CancellationSignal;
 import android.os.Environment;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.text.TextUtils;
@@ -900,6 +901,7 @@ public class ImageLoader {
 
         private CacheImage cacheImage;
         private boolean isCancelled;
+        private boolean postExecuteCalled;
 
         public CacheOutTask(CacheImage image) {
             cacheImage = image;
@@ -927,6 +929,11 @@ public class ImageLoader {
         public void run() {
             try {
                 runInternal();
+            } catch (Throwable e) {
+                FileLog.e(e);
+                if (!postExecuteCalled && !isTaskCancelled()) {
+                    onPostExecute(null);
+                }
             } finally {
                 // the queue thread is shared: once the task is done, cancel() must not interrupt whatever runs next
                 synchronized (sync) {
@@ -1111,6 +1118,11 @@ public class ImageLoader {
                 }
                 if (lastFrameBitmap || firstFrameBitmap) {
                     loadLastFrame(lottieDrawable, h, w, lastFrameBitmap, lastFrameReactionScaleBitmap);
+                } else if (lottieDrawable == null || lottieDrawable.isRecycled() || !lottieDrawable.canLoadFrames()) {
+                    if (lottieDrawable != null) {
+                        lottieDrawable.recycle(false);
+                    }
+                    onPostExecute(null);
                 } else {
                     lottieDrawable.setAutoRepeat(autoRepeat);
                     onPostExecute(lottieDrawable);
@@ -1855,25 +1867,32 @@ public class ImageLoader {
         }
 
         private void onPostExecute(final Drawable drawable) {
+            postExecuteCalled = true;
             AndroidUtilities.runOnUIThread(() -> {
                 Drawable toSet = null;
                 String decrementKey = null;
                 if (drawable instanceof RLottieDrawable) {
                     RLottieDrawable lottieDrawable = (RLottieDrawable) drawable;
-                    toSet = lottieMemCache.get(cacheImage.key);
-                    if (toSet == null) {
-                        lottieMemCache.put(cacheImage.key, lottieDrawable);
-                        toSet = lottieDrawable;
-                    } else {
+                    if (lottieDrawable.isRecycled() || !lottieDrawable.canLoadFrames()) {
                         lottieDrawable.recycle(false);
-                    }
-                    if (toSet != null) {
-                        incrementUseCount(cacheImage.key);
-                        decrementKey = cacheImage.key;
+                    } else {
+                        toSet = getFromLottieCache(cacheImage.key);
+                        if (toSet == null) {
+                            lottieMemCache.put(cacheImage.key, lottieDrawable);
+                            toSet = lottieDrawable;
+                        } else {
+                            lottieDrawable.recycle(false);
+                        }
+                        if (toSet != null) {
+                            incrementUseCount(cacheImage.key);
+                            decrementKey = cacheImage.key;
+                        }
                     }
                 } else if (drawable instanceof AnimatedFileDrawable) {
                     AnimatedFileDrawable animatedFileDrawable = (AnimatedFileDrawable) drawable;
-                    if (animatedFileDrawable.isWebmSticker) {
+                    if (animatedFileDrawable.isRecycled() || animatedFileDrawable.decoderFailed()) {
+                        animatedFileDrawable.recycle();
+                    } else if (animatedFileDrawable.isWebmSticker) {
                         toSet = getFromLottieCache(cacheImage.key);
                         if (toSet == null) {
                             lottieMemCache.put(cacheImage.key, animatedFileDrawable);
@@ -3143,7 +3162,11 @@ public class ImageLoader {
         if (instance == null) {
             return;
         }
-        instance.trimMemory(level);
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            instance.trimMemory(level);
+        } else {
+            AndroidUtilities.runOnUIThread(() -> instance.trimMemory(level));
+        }
     }
 
     public void trimMemory(int level) {
@@ -4046,7 +4069,14 @@ public class ImageLoader {
     private BitmapDrawable getFromLottieCache(String imageKey) {
         BitmapDrawable drawable = lottieMemCache.get(imageKey);
         if (drawable instanceof AnimatedFileDrawable) {
-            if (((AnimatedFileDrawable) drawable).isRecycled()) {
+            AnimatedFileDrawable animated = (AnimatedFileDrawable) drawable;
+            if (animated.isRecycled() || animated.decoderFailed()) {
+                lottieMemCache.remove(imageKey);
+                drawable = null;
+            }
+        } else if (drawable instanceof RLottieDrawable) {
+            RLottieDrawable lottie = (RLottieDrawable) drawable;
+            if (lottie.isRecycled() || !lottie.canLoadFrames()) {
                 lottieMemCache.remove(imageKey);
                 drawable = null;
             }
@@ -4151,9 +4181,6 @@ public class ImageLoader {
     }
 
     private void fileDidFailedLoad(final String location, int canceled) {
-        if (canceled == 1) {
-            return;
-        }
         imageLoadQueue.postRunnable(() -> {
             CacheImage img = imageLoadingByUrl.get(location);
             if (img != null) {

@@ -83,39 +83,60 @@ public class NotificationsService extends Service {
         return foregroundRetryAttempts.get();
     }
 
+    private static void safePostInitApplication() {
+        if (ApplicationLoader.applicationLoaderInstance != null) {
+            try {
+                ApplicationLoader.postInitApplication();
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        }
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
-        ForegroundStatus status = ensureForegroundIfEnabled();
-        if (status == ForegroundStatus.FAILED) {
-            rejectedDuringCreate = true;
+        safePostInitApplication();
+        if (NexusPushConfig.isEffectiveForegroundPushEnabled()) {
+            ForegroundStatus status = ensureForegroundIfEnabled(true);
+            if (status == ForegroundStatus.FAILED) {
+                rejectedDuringCreate = true;
+            }
+        } else if (!NexusPushConfig.isPushServiceEnabled()) {
             suppressDestroyRestart = true;
-            stopSelf();
             return;
         }
-        if (status == ForegroundStatus.DISABLED && !NexusPushConfig.isPushServiceEnabled()) {
-            suppressDestroyRestart = true;
-            return;
-        }
-        ApplicationLoader.postInitApplication();
         NexusPushWatchdog.ensurePushConnections(NexusPushConfig.isAggressiveReconnectEnabled());
         NexusPushWatchdog.schedule(this);
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        boolean startedAsForeground = intent != null && intent.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false);
         if (rejectedDuringCreate) {
             rejectedDuringCreate = false;
-            suppressDestroyRestart = true;
-            stopSelf(startId);
-            return START_NOT_STICKY;
+            if (startedAsForeground) {
+                suppressDestroyRestart = true;
+                stopSelf(startId);
+                return START_NOT_STICKY;
+            }
+            suppressDestroyRestart = false;
+            safePostInitApplication();
+            NexusPushWatchdog.ensurePushConnections(NexusPushConfig.isAggressiveReconnectEnabled());
+            NexusPushWatchdog.schedule(this);
+            return START_STICKY;
         }
-        boolean startedAsForeground = intent != null && intent.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false);
-        ForegroundStatus status = ensureForegroundIfEnabled();
+        ForegroundStatus status = ensureForegroundIfEnabled(startedAsForeground);
         if (status == ForegroundStatus.FAILED) {
-            suppressDestroyRestart = true;
-            stopSelf(startId);
-            return START_NOT_STICKY;
+            if (startedAsForeground) {
+                suppressDestroyRestart = true;
+                stopSelf(startId);
+                return START_NOT_STICKY;
+            }
+            suppressDestroyRestart = false;
+            NexusPushWatchdog.ensurePushConnections(NexusPushConfig.isAggressiveReconnectEnabled());
+            NexusPushWatchdog.schedule(this);
+            return START_STICKY;
         }
         if (status == ForegroundStatus.DISABLED && (startedAsForeground || !NexusPushConfig.isPushServiceEnabled())) {
             suppressDestroyRestart = true;
@@ -152,12 +173,19 @@ public class NotificationsService extends Service {
 
     @VisibleForTesting
     ForegroundStatus ensureForegroundIfEnabled() {
+        return ensureForegroundIfEnabled(true);
+    }
+
+    ForegroundStatus ensureForegroundIfEnabled(boolean forceReassert) {
         if (!NexusPushConfig.isEffectiveForegroundPushEnabled()) {
             if (foregroundActive) {
                 stopForegroundCompat();
                 foregroundActive = false;
             }
             return ForegroundStatus.DISABLED;
+        }
+        if (foregroundActive && !forceReassert) {
+            return ForegroundStatus.ACTIVE;
         }
         try {
             ensureNotificationChannel();

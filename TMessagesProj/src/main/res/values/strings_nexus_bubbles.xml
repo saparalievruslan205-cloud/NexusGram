@@ -13,10 +13,10 @@
     <string name="NexusBubbleTabEditor">Editor</string>
     <string name="NexusBubbleTabImport">Import</string>
 
-    <string name="NexusBubblePreviewIncoming">Hey! Look how clean these look</string>
-    <string name="NexusBubblePreviewIncoming2">Consecutive bubbles stay separated</string>
+    <string name="NexusBubblePreviewIncoming">Hey! Clean look!</string>
+    <string name="NexusBubblePreviewIncoming2">Bubbles stay separate</string>
     <string name="NexusBubblePreviewOutgoing">Super clean TikTok style!</string>
-    <string name="NexusBubblePreviewOutgoing2">And photos stay untouched</string>
+    <string name="NexusBubblePreviewOutgoing2">Photos stay clean</string>
     <string name="NexusBubblePreviewModeChat">Chat</string>
     <string name="NexusBubblePreviewModePhoto">With photo</string>
     <string name="NexusBubblePreviewPhotoLabel">Photo (stock)</string>
@@ -42,6 +42,15 @@
     <string name="NexusBubblePresetPixelRpg">8-bit</string>
     <string name="NexusBubblePresetCyberHud">Cyber</string>
     <string name="NexusBubblePresetGlass">Glass</string>
+    <string name="NexusBubblePresetMinecraft">Minecraft</string>
+    <string name="NexusBubblePresetAurora">Aurora</string>
+    <string name="NexusBubblePresetRoyalGold">Royal Gold</string>
+    <string name="NexusBubblePresetCrimson">Crimson</string>
+    <string name="NexusBubblePresetVaporwave">Vaporwave</string>
+    <string name="NexusBubblePresetMatcha">Matcha</string>
+    <string name="NexusBubblePresetLavender">Lavender</string>
+    <string name="NexusBubblePresetMatrix">Matrix</string>
+    <string name="NexusBubblePresetTicketVip">VIP Pass</string>
     <string name="NexusBubblePresetCustom">Custom</string>
 
     <string name="NexusBubbleCornerRadius">Corner radius</string>
@@ -54,6 +63,8 @@
     <string name="NexusBubbleShapeBearEars">Bear ears</string>
     <string name="NexusBubbleShapeCloud">Cloud</string>
     <string name="NexusBubbleShapePixel">Pixel</string>
+    <string name="NexusBubbleShapeTicket">Ticket</string>
+    <string name="NexusBubbleShapeDiamond">Diamond</string>
 
     <string name="NexusBubbleFillType">Fill mode</string>
     <string name="NexusBubbleFillTheme">Theme</string>
@@ -88,6 +99,8 @@
     <string name="NexusBubbleFinishSparkles">Sparkles</string>
     <string name="NexusBubbleFinishBokeh">Bokeh</string>
     <string name="NexusBubbleFinishCyber">Cyber</string>
+    <string name="NexusBubbleFinishMinecraft">Block Bevel</string>
+    <string name="NexusBubbleFinishNeonScan">Neon Edge</string>
     <string name="NexusBubbleAccentAuto">Auto detail color</string>
     <string name="NexusBubbleAccentColor">Detail accent color</string>
 

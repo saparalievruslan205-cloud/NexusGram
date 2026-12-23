@@ -227,8 +227,9 @@ class ChatMessageContact {
             Theme.chat_contactPhonePaint.setColor(cell.getThemedColor(Theme.key_chat_messageTextIn));
         }
         NexusBubbleStyle.TextColors nc = cell.resolveNexusTextColors();
+        int effectiveNameColor = nc != null ? cell.resolveNexusReadableColor(nameColor) : nameColor;
         if (nc != null) {
-            Theme.chat_contactNamePaint.setColor(cell.resolveNexusReadableColor(nameColor));
+            Theme.chat_contactNamePaint.setColor(effectiveNameColor);
             Theme.chat_contactPhonePaint.setColor(nc.textColor);
         }
         if (cell.titleLayout != null) {
@@ -244,8 +245,8 @@ class ChatMessageContact {
             canvas.restore();
         }
         if (buttons != null && buttons.size() > 0) {
-            Theme.chat_instantViewPaint.setColor(nameColor);
-            Theme.chat_instantViewButtonPaint.setColor(Theme.multAlpha(nameColor, .10f));
+            Theme.chat_instantViewPaint.setColor(effectiveNameColor);
+            Theme.chat_instantViewButtonPaint.setColor(Theme.multAlpha(effectiveNameColor, .10f));
             int wasAlpha = Theme.chat_instantViewPaint.getAlpha();
             Theme.chat_instantViewPaint.setAlpha((int) (wasAlpha * .18f));
             canvas.drawRect(cell.contactRect.left + dp(3 + 7), instantY + dp(2), cell.contactRect.right - dp(7), instantY + dp(2) + Math.max(1, dp(0.66f)), Theme.chat_instantViewPaint);

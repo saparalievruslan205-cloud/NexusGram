@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
 
+import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -42,7 +43,16 @@ public class NexusAvatarFrameRendererTest {
             NexusAvatarFrameStyle.PRESET_CAPYBARA_CROWN,
             NexusAvatarFrameStyle.PRESET_SAKURA_WREATH,
             NexusAvatarFrameStyle.PRESET_CYBER_ORBIT,
-            NexusAvatarFrameStyle.PRESET_LIQUID_GLASS
+            NexusAvatarFrameStyle.PRESET_LIQUID_GLASS,
+            NexusAvatarFrameStyle.PRESET_DEVIL_HORNS,
+            NexusAvatarFrameStyle.PRESET_ANGEL_HALO,
+            NexusAvatarFrameStyle.PRESET_PIXEL_BLOCK,
+            NexusAvatarFrameStyle.PRESET_FOX_EARS,
+            NexusAvatarFrameStyle.PRESET_DRAGON_FLAME,
+            NexusAvatarFrameStyle.PRESET_GALAXY_MOON,
+            NexusAvatarFrameStyle.PRESET_THUNDER_AURA,
+            NexusAvatarFrameStyle.PRESET_RIBBON_BOW,
+            NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND
     };
 
     @Before
@@ -69,7 +79,21 @@ public class NexusAvatarFrameRendererTest {
     @Test
     public void defaultImageScaleAndDoodleRatioAreBounded() {
         assertEquals(1.0f, NexusAvatarFrameStyle.DEFAULT_IMAGE_SCALE, 0.0001f);
-        assertEquals(1.0f, NexusAvatarFrameRenderer.DOODLE_CANVAS_RATIO, 0.0001f);
+        assertEquals(2.0f, NexusAvatarFrameStyle.MAX_IMAGE_SCALE, 0.0001f);
+        assertEquals(1.45f, NexusAvatarFrameRenderer.DOODLE_CANVAS_RATIO, 0.0001f);
+        assertEquals(1.45f, NexusAvatarFrameStyle.createDefault().doodleCanvasRatio, 0.0001f);
+    }
+
+    @Test
+    public void legacyJsonDefaultsDoodleRatioToOneAndClampsOffsets() throws Exception {
+        JSONObject legacyJson = new JSONObject();
+        legacyJson.put("presetId", NexusAvatarFrameStyle.PRESET_CUSTOM);
+        legacyJson.put("imageOffsetX", 2.0);
+        legacyJson.put("imageOffsetY", -2.0);
+        NexusAvatarFrameStyle legacy = NexusAvatarFrameStyle.fromJson(legacyJson, false);
+        assertEquals(1.0f, legacy.doodleCanvasRatio, 0.0001f);
+        assertEquals(0.5f, legacy.imageOffsetX, 0.0001f);
+        assertEquals(-0.5f, legacy.imageOffsetY, 0.0001f);
     }
 
     @Test
@@ -89,14 +113,41 @@ public class NexusAvatarFrameRendererTest {
     }
 
     @Test
-    public void allVectorPresetsStayStrictlyInsideAvatarSquareBounds() {
-        final int pad = 32;
+    public void allVectorPresetsFitWithinFreeOrnamentEnvelopeAndProtrudeOutsideCircle() {
+        final int pad = 64;
         final int avatarSize = 128;
         final int total = pad * 2 + avatarSize;
+        final float cx = total * 0.5f;
+        final float cy = total * 0.5f;
+        final float avatarRadius = avatarSize * 0.5f;
+        final float maxEnvelopeRadius = avatarRadius * 1.55f;
         final float[] angles = new float[]{0f, 45f, 90f, 180f, 270f};
         final float[] strokes = new float[]{2.4f, 5.0f};
+        final String[] protrudingPresets = new String[]{
+                NexusAvatarFrameStyle.PRESET_CAT_EARS,
+                NexusAvatarFrameStyle.PRESET_CAPYBARA_CROWN,
+                NexusAvatarFrameStyle.PRESET_WINTER_FROST,
+                NexusAvatarFrameStyle.PRESET_SAKURA_WREATH,
+                NexusAvatarFrameStyle.PRESET_CYBER_ORBIT,
+                NexusAvatarFrameStyle.PRESET_DEVIL_HORNS,
+                NexusAvatarFrameStyle.PRESET_ANGEL_HALO,
+                NexusAvatarFrameStyle.PRESET_PIXEL_BLOCK,
+                NexusAvatarFrameStyle.PRESET_FOX_EARS,
+                NexusAvatarFrameStyle.PRESET_DRAGON_FLAME,
+                NexusAvatarFrameStyle.PRESET_GALAXY_MOON,
+                NexusAvatarFrameStyle.PRESET_THUNDER_AURA,
+                NexusAvatarFrameStyle.PRESET_RIBBON_BOW,
+                NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND
+        };
 
         for (String presetId : VECTOR_PRESETS) {
+            boolean isProtruding = false;
+            for (String p : protrudingPresets) {
+                if (p.equals(presetId)) {
+                    isProtruding = true;
+                    break;
+                }
+            }
             for (float angle : angles) {
                 for (float strokeDp : strokes) {
                     Bitmap bmp = Bitmap.createBitmap(total, total, Bitmap.Config.ARGB_8888);
@@ -109,23 +160,30 @@ public class NexusAvatarFrameRendererTest {
                                 .build();
                         NexusAvatarFrameRenderer.draw(canvas, pad, pad, avatarSize, avatarSize, 1f, style);
 
-                        int insideVisible = 0;
-                        int outsideVisible = 0;
+                        int visible = 0;
+                        int outsideCircle = 0;
+                        int outsideEnvelope = 0;
                         for (int y = 0; y < total; y++) {
                             for (int x = 0; x < total; x++) {
                                 if (Color.alpha(bmp.getPixel(x, y)) > 0) {
-                                    boolean inside = x >= pad && x < pad + avatarSize && y >= pad && y < pad + avatarSize;
-                                    if (inside) {
-                                        insideVisible++;
-                                    } else if (x < pad - 1 || x > pad + avatarSize || y < pad - 1 || y > pad + avatarSize) {
-                                        outsideVisible++;
+                                    visible++;
+                                    double dist = Math.hypot((x + 0.5) - cx, (y + 0.5) - cy);
+                                    if (dist > avatarRadius + 2.0) {
+                                        outsideCircle++;
+                                    }
+                                    if (dist > maxEnvelopeRadius) {
+                                        outsideEnvelope++;
                                     }
                                 }
                             }
                         }
-                        assertTrue("Expected visible pixels for " + presetId + " at angle=" + angle, insideVisible > 10);
-                        assertEquals("Overflow pixels detected for " + presetId
-                                + " (angle=" + angle + ", stroke=" + strokeDp + ")", 0, outsideVisible);
+                        assertTrue("Expected visible pixels for " + presetId + " at angle=" + angle, visible > 10);
+                        assertEquals("Unexpected huge overflow for " + presetId
+                                + " (angle=" + angle + ", stroke=" + strokeDp + ")", 0, outsideEnvelope);
+                        if (isProtruding) {
+                            assertTrue("Expected protruding ornament pixels outside circle for " + presetId
+                                    + " (angle=" + angle + ", stroke=" + strokeDp + ")", outsideCircle > 10);
+                        }
                     } finally {
                         bmp.recycle();
                     }
@@ -140,7 +198,15 @@ public class NexusAvatarFrameRendererTest {
                 NexusAvatarFrameStyle.PRESET_CAPYBARA_CROWN,
                 NexusAvatarFrameStyle.PRESET_CAT_EARS,
                 NexusAvatarFrameStyle.PRESET_SAKURA_WREATH,
-                NexusAvatarFrameStyle.PRESET_WINTER_FROST
+                NexusAvatarFrameStyle.PRESET_WINTER_FROST,
+                NexusAvatarFrameStyle.PRESET_DEVIL_HORNS,
+                NexusAvatarFrameStyle.PRESET_ANGEL_HALO,
+                NexusAvatarFrameStyle.PRESET_FOX_EARS,
+                NexusAvatarFrameStyle.PRESET_DRAGON_FLAME,
+                NexusAvatarFrameStyle.PRESET_GALAXY_MOON,
+                NexusAvatarFrameStyle.PRESET_THUNDER_AURA,
+                NexusAvatarFrameStyle.PRESET_RIBBON_BOW,
+                NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND
         };
         int size = 128;
         for (String presetId : harmonizedPresets) {

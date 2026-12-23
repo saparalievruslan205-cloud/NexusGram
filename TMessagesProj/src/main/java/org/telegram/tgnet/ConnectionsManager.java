@@ -523,6 +523,7 @@ public class ConnectionsManager extends BaseController {
         public QuickAckDelegate onQuickAck;
         public WriteToSocketDelegate onWriteToSocket;
         public Runnable onCancelled;
+        public boolean cleared;
         public RequestCallbacks(RequestDelegateInternal onComplete, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket) {
             this.onComplete = onComplete;
             this.onQuickAck = onQuickAck;
@@ -536,11 +537,25 @@ public class ConnectionsManager extends BaseController {
     }
 
     private void listenCancel(int requestToken, Runnable onCancelled) {
+        if (onCancelled == null) {
+            return;
+        }
         RequestCallbacks callbacks = requestCallbacks.get(requestToken);
         if (callbacks != null) {
-            callbacks.onCancelled = onCancelled;
+            boolean runNow = false;
+            synchronized (callbacks) {
+                if (callbacks.cleared) {
+                    runNow = true;
+                } else {
+                    callbacks.onCancelled = onCancelled;
+                }
+            }
+            if (runNow) {
+                onCancelled.run();
+            }
 //            FileLog.d("{rc} listenCancel(" + currentAccount + ", " + requestToken + "): " + requestCallbacks.size() + " requests' callbacks");
         } else {
+            onCancelled.run();
 //            FileLog.d("{rc} listenCancel(" + currentAccount + ", " + requestToken + "): callback not found, " + requestCallbacks.size() + " requests' callbacks");
         }
     }
@@ -548,31 +563,39 @@ public class ConnectionsManager extends BaseController {
     public static void onRequestClear(int currentAccount, int requestToken, boolean cancelled) {
         ConnectionsManager connectionsManager = getInstance(currentAccount);
         if (connectionsManager == null) return;
-        RequestCallbacks callbacks = connectionsManager.requestCallbacks.get(requestToken);
-        if (cancelled) {
-            if (callbacks != null) {
-                if (callbacks.onCancelled != null) {
-                    callbacks.onCancelled.run();
-                }
-                connectionsManager.requestCallbacks.remove(requestToken);
-//                FileLog.d("{rc} onRequestClear(" + currentAccount + ", " + requestToken + ", " + cancelled + "): request to cancel is found " + connectionsManager.requestCallbacks.size() + " requests' callbacks");
-            } else {
-//                FileLog.d("{rc} onRequestClear(" + currentAccount + ", " + requestToken + ", " + cancelled + "): request to cancel is not found " + connectionsManager.requestCallbacks.size() + " requests' callbacks");
+        RequestCallbacks callbacks = connectionsManager.requestCallbacks.remove(requestToken);
+        if (callbacks != null) {
+            Runnable onCancelled;
+            synchronized (callbacks) {
+                callbacks.cleared = true;
+                onCancelled = callbacks.onCancelled;
+                callbacks.onCancelled = null;
             }
-        } else if (callbacks != null) {
-            connectionsManager.requestCallbacks.remove(requestToken);
-//            FileLog.d("{rc} onRequestClear(" + currentAccount + ", " + requestToken + ", " + cancelled + "): " + connectionsManager.requestCallbacks.size() + " requests' callbacks");
+            if (onCancelled != null) {
+                onCancelled.run();
+            }
         }
     }
 
     public static void onRequestComplete(int currentAccount, int requestToken, long response, int errorCode, String errorText, int networkType, long timestamp, long requestMsgId, int dcId) {
         ConnectionsManager connectionsManager = getInstance(currentAccount);
         if (connectionsManager == null) return;
-        RequestCallbacks callbacks = connectionsManager.requestCallbacks.get(requestToken);
-        connectionsManager.requestCallbacks.remove(requestToken);
+        RequestCallbacks callbacks = connectionsManager.requestCallbacks.remove(requestToken);
         if (callbacks != null) {
-            if (callbacks.onComplete != null) {
-                callbacks.onComplete.run(response, errorCode, errorText, networkType, timestamp, requestMsgId, dcId);
+            RequestDelegateInternal onComplete;
+            Runnable onCancelled = null;
+            synchronized (callbacks) {
+                callbacks.cleared = true;
+                onComplete = callbacks.onComplete;
+                if (onComplete == null) {
+                    onCancelled = callbacks.onCancelled;
+                    callbacks.onCancelled = null;
+                }
+            }
+            if (onComplete != null) {
+                onComplete.run(response, errorCode, errorText, networkType, timestamp, requestMsgId, dcId);
+            } else if (onCancelled != null) {
+                onCancelled.run();
             }
 //            FileLog.d("{rc} onRequestComplete(" + currentAccount + ", " + requestToken + "): found request " + requestToken + ", " + connectionsManager.requestCallbacks.size() + " requests' callbacks");
         } else {
@@ -997,6 +1020,14 @@ public class ConnectionsManager extends BaseController {
 
     public static void onInternalPushReceived(final int currentAccount) {
         KeepAliveJob.startJob();
+        try {
+            if (currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
+                    && UserConfig.getInstance(currentAccount).isClientActivated()) {
+                ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
     }
 
     public static void setProxySettings(boolean enabled, ProxySettings settings) {

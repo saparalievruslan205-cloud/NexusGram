@@ -2182,6 +2182,14 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         this.suppressAvatarFrame = suppress;
     }
 
+    public boolean getSuppressAvatarFrame() {
+        return suppressAvatarFrame;
+    }
+
+    public boolean isSelfAvatar() {
+        return isSelfAvatar;
+    }
+
     public void setManualAlphaAnimator(boolean value) {
         manualAlphaAnimator = value;
     }

@@ -181,6 +181,27 @@ public class NexusDictationSecurityAndRaceTest {
     }
 
     @Test
+    public void extractGeminiTextSkipsThinkingParts() {
+        String json = "{"
+                + "\"candidates\":[{\"content\":{\"parts\":["
+                + "{\"text\":\"internal chain of thought\",\"thought\":true},"
+                + "{\"text\":\"Final cleaned sentence.\"}"
+                + "]}}]"
+                + "}";
+        assertEquals("Final cleaned sentence.", NexusDictationCleaner.extractGeminiText(json));
+    }
+
+    @Test
+    public void resetAllClearsEncryptedApiKey() {
+        assertTrue(NexusDictationConfig.setApiKey(app, NexusDictationConfig.Provider.GEMINI, "AIzaSyTestKey12345"));
+        assertTrue(NexusDictationConfig.hasApiKey(app, NexusDictationConfig.Provider.GEMINI));
+
+        NexusDictationConfig.resetAll(app);
+        assertEquals("", NexusDictationKeyStore.getApiKey(app, NexusDictationConfig.Provider.GEMINI.id));
+        assertFalse(NexusDictationConfig.hasApiKey(app, NexusDictationConfig.Provider.GEMINI));
+    }
+
+    @Test
     public void cleanerEnforcesHttpsAndStripsAuthOnCrossHostRedirect() {
         assertNull(NexusDictationCleaner.buildEndpointUrl(
                 NexusDictationConfig.Provider.GEMINI, "http://insecure.example.com", "gemini-2.5-flash"));

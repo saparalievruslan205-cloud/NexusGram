@@ -166,6 +166,8 @@ public final class InputSnowflakesOverlay {
     public void onDetachedFromWindow() {
         pause();
         detachHostListener();
+        crystalBitmap = null;
+        cachedPowerManager = null;
     }
 
     private void pauseAnimationOnly() {

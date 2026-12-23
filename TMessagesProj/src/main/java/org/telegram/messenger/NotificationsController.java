@@ -5920,7 +5920,15 @@ public class NotificationsController extends BaseController implements Notificat
 
     public static Person.Builder loadRoundAvatar(long dialogId, File avatar, Person.Builder personBuilder) {
         if (dialogId == UserObject.OAUTH) {
-            personBuilder.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.ic_launcher_dr));
+            Bitmap activeBmp = org.telegram.ui.LauncherIconController.renderIconBitmap(
+                    ApplicationLoader.applicationContext,
+                    org.telegram.ui.LauncherIconController.getActiveIcon(),
+                    AndroidUtilities.dp(48));
+            if (activeBmp != null) {
+                personBuilder.setIcon(IconCompat.createWithBitmap(activeBmp));
+            } else {
+                personBuilder.setIcon(IconCompat.createWithResource(ApplicationLoader.applicationContext, R.drawable.ic_launcher_dr));
+            }
             return personBuilder;
         }
         if (avatar != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

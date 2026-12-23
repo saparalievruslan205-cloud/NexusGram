@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexusLocalWallpaperMenu">Change Background (Local)</string>
+    <string name="NexusLocalWallpaperTitle">Local Background</string>
+    <string name="NexusLocalWallpaperHint">Visible only to you</string>
+    <string name="NexusLocalWallpaperReset">Reset Local Background</string>
+    <string name="NexusLocalWallpaperHideGroup">Hide Group Background</string>
+    <string name="NexusLocalWallpaperApplied">Local background applied (only for you)</string>
+    <string name="NexusLocalWallpaperResetDone">Local background reset</string>
+</resources>

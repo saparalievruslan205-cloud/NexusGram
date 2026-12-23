@@ -13,10 +13,10 @@
     <string name="NexusBubbleTabEditor">Редактор</string>
     <string name="NexusBubbleTabImport">Импорт</string>
 
-    <string name="NexusBubblePreviewIncoming">Привет! Смотри, как аккуратно</string>
-    <string name="NexusBubblePreviewIncoming2">Пузыри не сливаются друг с другом</string>
-    <string name="NexusBubblePreviewOutgoing">Очень чистый стиль как в TikTok!</string>
-    <string name="NexusBubblePreviewOutgoing2">А фото остаются обычными</string>
+    <string name="NexusBubblePreviewIncoming">Привет! Как аккуратно</string>
+    <string name="NexusBubblePreviewIncoming2">Пузыри не сливаются</string>
+    <string name="NexusBubblePreviewOutgoing">Чистый стиль TikTok!</string>
+    <string name="NexusBubblePreviewOutgoing2">Фото без изменений</string>
     <string name="NexusBubblePreviewModeChat">Чат</string>
     <string name="NexusBubblePreviewModePhoto">С фото</string>
     <string name="NexusBubblePreviewPhotoLabel">Фото (обычное)</string>
@@ -42,6 +42,15 @@
     <string name="NexusBubblePresetPixelRpg">Пиксель</string>
     <string name="NexusBubblePresetCyberHud">Кибер</string>
     <string name="NexusBubblePresetGlass">Стекло</string>
+    <string name="NexusBubblePresetMinecraft">Minecraft</string>
+    <string name="NexusBubblePresetAurora">Аврора</string>
+    <string name="NexusBubblePresetRoyalGold">Золото</string>
+    <string name="NexusBubblePresetCrimson">Кримсон</string>
+    <string name="NexusBubblePresetVaporwave">Вейпорвейв</string>
+    <string name="NexusBubblePresetMatcha">Матча</string>
+    <string name="NexusBubblePresetLavender">Лаванда</string>
+    <string name="NexusBubblePresetMatrix">Матрица</string>
+    <string name="NexusBubblePresetTicketVip">VIP-билет</string>
     <string name="NexusBubblePresetCustom">Свой стиль</string>
 
     <string name="NexusBubbleCornerRadius">Радиус углов</string>
@@ -54,6 +63,8 @@
     <string name="NexusBubbleShapeBearEars">Мишка</string>
     <string name="NexusBubbleShapeCloud">Облачко</string>
     <string name="NexusBubbleShapePixel">Пиксель</string>
+    <string name="NexusBubbleShapeTicket">Билет</string>
+    <string name="NexusBubbleShapeDiamond">Алмаз</string>
 
     <string name="NexusBubbleFillType">Тип заливки</string>
     <string name="NexusBubbleFillTheme">Из темы</string>
@@ -88,6 +99,8 @@
     <string name="NexusBubbleFinishSparkles">Блики</string>
     <string name="NexusBubbleFinishBokeh">Боке</string>
     <string name="NexusBubbleFinishCyber">Кибер</string>
+    <string name="NexusBubbleFinishMinecraft">Блочная грань</string>
+    <string name="NexusBubbleFinishNeonScan">Неоновый край</string>
     <string name="NexusBubbleAccentAuto">Авто-цвет деталей</string>
     <string name="NexusBubbleAccentColor">Цвет акцента деталей</string>
 

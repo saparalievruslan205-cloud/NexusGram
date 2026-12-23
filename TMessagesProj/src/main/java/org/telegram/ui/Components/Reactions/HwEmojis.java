@@ -5,6 +5,8 @@ import static org.telegram.messenger.SharedConfig.getDevicePerformanceClass;
 
 import android.view.View;
 
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.ImageLoader;
 
 import java.util.Arrays;
@@ -12,6 +14,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 public class HwEmojis {
+    private static final long WATCHDOG_TIMEOUT_MS = 2500L;
+    private static final Runnable watchdogRunnable = HwEmojis::disableHw;
     private static final Set<View> hwViews = new HashSet<>();
     private static volatile boolean hwEnabled = false;
     private static Runnable task;
@@ -34,6 +38,7 @@ public class HwEmojis {
     public static void beforePreparing() {
         ImageLoader.getInstance().getCacheOutQueue().pause();
         isBeforePreparing = true;
+        armWatchdog();
     }
 
     public static boolean isCascade() {
@@ -90,9 +95,11 @@ public class HwEmojis {
         hwEnabled = true;
         isPreparing = false;
         isBeforePreparing = false;
+        armWatchdog();
     }
 
     public static void disableHw() {
+        cancelWatchdog();
         ImageLoader.getInstance().getCacheOutQueue().resume();
         hwEnabled = false;
         isPreparing = false;
@@ -102,5 +109,20 @@ public class HwEmojis {
             view.invalidate();
         }
         hwViews.clear();
+    }
+
+    private static void armWatchdog() {
+        if (ApplicationLoader.applicationHandler == null) {
+            return;
+        }
+        AndroidUtilities.cancelRunOnUIThread(watchdogRunnable);
+        AndroidUtilities.runOnUIThread(watchdogRunnable, WATCHDOG_TIMEOUT_MS);
+    }
+
+    private static void cancelWatchdog() {
+        if (ApplicationLoader.applicationHandler == null) {
+            return;
+        }
+        AndroidUtilities.cancelRunOnUIThread(watchdogRunnable);
     }
 }

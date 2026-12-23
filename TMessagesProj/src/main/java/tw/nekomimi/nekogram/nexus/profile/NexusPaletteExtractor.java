@@ -47,6 +47,32 @@ public final class NexusPaletteExtractor {
         void onPaletteExtracted(@NonNull PaletteResult result);
     }
 
+    public static final class ZoneLightness {
+        public final boolean topBarLight;
+        public final boolean headerTextLight;
+        public final boolean actionsLight;
+        public final boolean cardSurfaceLight;
+        @ColorInt public final int cardSurfaceColor;
+
+        public ZoneLightness(
+                boolean topBarLight,
+                boolean headerTextLight,
+                boolean actionsLight,
+                boolean cardSurfaceLight,
+                @ColorInt int cardSurfaceColor) {
+            this.topBarLight = topBarLight;
+            this.headerTextLight = headerTextLight;
+            this.actionsLight = actionsLight;
+            this.cardSurfaceLight = cardSurfaceLight;
+            this.cardSurfaceColor = cardSurfaceColor;
+        }
+
+        @NonNull
+        public static ZoneLightness uniform(boolean light, @ColorInt int cardSurfaceColor) {
+            return new ZoneLightness(light, light, light, light, cardSurfaceColor);
+        }
+    }
+
     public static final class PaletteResult {
         @ColorInt public final int primaryColor;
         @ColorInt public final int secondaryColor;
@@ -342,14 +368,12 @@ public final class NexusPaletteExtractor {
      */
     public static boolean isEffectiveLightBackdrop(@ColorInt int primaryColor, @ColorInt int secondaryColor,
                                                    boolean rawIsLight, int dimAlphaPercent) {
-        int clampedDim = Math.max(0, Math.min(70, dimAlphaPercent));
-        int base = ColorUtils.blendARGB(primaryColor, secondaryColor, 0.4f);
-        int dimmed = ColorUtils.blendARGB(base, Color.BLACK, clampedDim / 100f);
-        double lum = ColorUtils.calculateLuminance(dimmed);
-        if (rawIsLight) {
-            return lum > 0.42;
-        }
-        return lum > 0.56;
+        int clampedDim = Math.max(0, Math.min(NexusProfileConfig.MAX_DIM_ALPHA, dimAlphaPercent));
+        int base = ColorUtils.blendARGB(primaryColor, secondaryColor, 0.35f);
+        int dimmed = clampedDim > 0
+                ? ColorUtils.blendARGB(base, Color.BLACK, clampedDim / 100f)
+                : base;
+        return chooseReadableTextColor(dimmed, rawIsLight) == TEXT_DARK;
     }
 
     /**
@@ -457,5 +481,144 @@ public final class NexusPaletteExtractor {
     private static float hueDistance(float h1, float h2) {
         float diff = Math.abs(h1 - h2) % 360f;
         return diff > 180f ? 360f - diff : diff;
+    }
+
+    /**
+     * Analyzes distinct vertical bands of the rendered backdrop so status bar, header title,
+     * action pills, and frosted info cards each pick readable foreground contrast independently.
+     */
+    @NonNull
+    public static ZoneLightness analyzeZones(
+            @Nullable Bitmap backdropBitmap,
+            int headerHeightPx,
+            int totalHeightPx,
+            int cardOpacityPercent,
+            @NonNull NexusProfileConfig.CardGlassTone tone,
+            @ColorInt int primaryColor,
+            @ColorInt int secondaryColor,
+            @ColorInt int accentColor,
+            boolean fallbackLight) {
+        int fallbackBody = ColorUtils.blendARGB(primaryColor, secondaryColor, 0.35f);
+        if (backdropBitmap == null || backdropBitmap.isRecycled()
+                || backdropBitmap.getWidth() <= 0 || backdropBitmap.getHeight() <= 0) {
+            int surface = computeCardSurfaceColor(fallbackBody, cardOpacityPercent, tone, primaryColor, accentColor, fallbackLight);
+            boolean surfaceLight = chooseReadableTextColor(surface, fallbackLight) == TEXT_DARK;
+            return new ZoneLightness(fallbackLight, fallbackLight, fallbackLight, surfaceLight, surface);
+        }
+        int bw = backdropBitmap.getWidth();
+        int bh = backdropBitmap.getHeight();
+        int effectiveTotal = Math.max(1, totalHeightPx > 0 ? totalHeightPx : bh);
+        float headerFrac = Math.max(0.18f, Math.min(1f, (float) Math.max(1, headerHeightPx) / effectiveTotal));
+        int hPx = Math.max(1, Math.min(bh, Math.round(bh * headerFrac)));
+
+        int topAvg = sampleBandAverageColor(backdropBitmap, 0, Math.max(1, Math.round(hPx * 0.28f)));
+        int headerAvg = sampleBandAverageColor(backdropBitmap, Math.round(hPx * 0.30f), Math.max(Math.round(hPx * 0.30f) + 1, Math.round(hPx * 0.72f)));
+        int actionsAvg = sampleBandAverageColor(backdropBitmap, Math.round(hPx * 0.72f), hPx);
+        int bodyStart = bh > hPx + 4 ? hPx : Math.round(hPx * 0.5f);
+        int bodyAvg = sampleBandAverageColor(backdropBitmap, bodyStart, bh);
+
+        boolean topLight = chooseReadableTextColor(topAvg, fallbackLight) == TEXT_DARK;
+        boolean headerLight = chooseReadableTextColor(headerAvg, fallbackLight) == TEXT_DARK;
+        boolean actionsLight = chooseReadableTextColor(actionsAvg, fallbackLight) == TEXT_DARK;
+        boolean bodyIsLight = chooseReadableTextColor(bodyAvg, fallbackLight) == TEXT_DARK;
+
+        int cardSurface = computeCardSurfaceColor(bodyAvg, cardOpacityPercent, tone, primaryColor, accentColor, bodyIsLight);
+        boolean cardLight = chooseReadableTextColor(cardSurface, bodyIsLight) == TEXT_DARK;
+        return new ZoneLightness(topLight, headerLight, actionsLight, cardLight, cardSurface);
+    }
+
+    @ColorInt
+    static int computeCardSurfaceColor(
+            @ColorInt int bodyAvgColor,
+            int cardOpacityPercent,
+            @NonNull NexusProfileConfig.CardGlassTone tone,
+            @ColorInt int primaryColor,
+            @ColorInt int accentColor,
+            boolean bodyIsLight) {
+        int overlayBase;
+        switch (tone) {
+            case LIGHT:
+                overlayBase = 0xFFF4F7FC;
+                break;
+            case DARK:
+                overlayBase = 0xFF101520;
+                break;
+            case ART_TINT:
+                int mix = ColorUtils.blendARGB(primaryColor, accentColor, 0.30f);
+                overlayBase = bodyIsLight
+                        ? ColorUtils.blendARGB(mix, Color.WHITE, 0.72f)
+                        : ColorUtils.blendARGB(mix, Color.BLACK, 0.56f);
+                break;
+            case AUTO:
+            default:
+                overlayBase = bodyIsLight ? 0xFFF4F7FC : 0xFF101520;
+                break;
+        }
+        float alpha = mapCardOpacityToAlpha(cardOpacityPercent);
+        return ColorUtils.blendARGB(ColorUtils.setAlphaComponent(bodyAvgColor, 0xFF), overlayBase, alpha);
+    }
+
+    static float mapCardOpacityToAlpha(int cardOpacityPercent) {
+        int clamped = NexusProfileConfig.clampCardOpacity(cardOpacityPercent);
+        float t = (clamped - NexusProfileConfig.MIN_CARD_OPACITY)
+                / (float) (NexusProfileConfig.MAX_CARD_OPACITY - NexusProfileConfig.MIN_CARD_OPACITY);
+        return 0.42f + t * 0.46f;
+    }
+
+    @ColorInt
+    private static int sampleBandAverageColor(@NonNull Bitmap bitmap, int topY, int bottomY) {
+        int bw = bitmap.getWidth();
+        int bh = bitmap.getHeight();
+        int startY = Math.max(0, Math.min(bh - 1, topY));
+        int endY = Math.max(startY + 1, Math.min(bh, bottomY));
+        final int cols = 7;
+        final int rows = 5;
+        long sumR = 0, sumG = 0, sumB = 0;
+        int count = 0;
+        for (int r = 0; r < rows; r++) {
+            int y = startY + (int) (((endY - startY - 1) * (r + 0.5f)) / rows);
+            y = Math.max(0, Math.min(bh - 1, y));
+            for (int c = 0; c < cols; c++) {
+                int x = (int) (((bw - 1) * (c + 0.5f)) / cols);
+                x = Math.max(0, Math.min(bw - 1, x));
+                int pixel = bitmap.getPixel(x, y);
+                sumR += Color.red(pixel);
+                sumG += Color.green(pixel);
+                sumB += Color.blue(pixel);
+                count++;
+            }
+        }
+        if (count == 0) {
+            return DEFAULT_PRIMARY;
+        }
+        return Color.rgb((int) (sumR / count), (int) (sumG / count), (int) (sumB / count));
+    }
+
+    /**
+     * Adjusts an accent color's lightness until it achieves at least 4.5:1 WCAG contrast against
+     * a light or dark frosted card surface.
+     */
+    @ColorInt
+    public static int adaptAccentForSurface(@ColorInt int accentColor, boolean onLightSurface) {
+        int surface = onLightSurface ? 0xFFF4F7FC : 0xFF141923;
+        int opaqueAccent = ColorUtils.setAlphaComponent(accentColor, 0xFF);
+        if (ColorUtils.calculateContrast(opaqueAccent, surface) >= 4.5) {
+            return opaqueAccent;
+        }
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(opaqueAccent, hsl);
+        hsl[1] = Math.max(0.42f, Math.min(0.92f, hsl[1]));
+        for (int step = 0; step < 24; step++) {
+            if (onLightSurface) {
+                hsl[2] = Math.max(0.08f, hsl[2] - 0.035f);
+            } else {
+                hsl[2] = Math.min(0.94f, hsl[2] + 0.035f);
+            }
+            int candidate = ColorUtils.HSLToColor(hsl);
+            if (ColorUtils.calculateContrast(candidate, surface) >= 4.5) {
+                return candidate;
+            }
+        }
+        return onLightSurface ? 0xFF1A5FD6 : 0xFF7CC0FF;
     }
 }

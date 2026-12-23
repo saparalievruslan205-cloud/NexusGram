@@ -660,7 +660,13 @@ public class MessageDrawable extends Drawable {
                         nexusStyle
                 );
             } else {
-                Path target = pathDrawCacheParams != null ? pathDrawCacheParams.path : this.path;
+                Path target;
+                if (pathDrawCacheParams != null) {
+                    pathDrawCacheParams.reset();
+                    target = pathDrawCacheParams.path;
+                } else {
+                    target = this.path;
+                }
                 NexusBubbleRenderer.buildBubblePathForBounds(
                         target,
                         getBounds(),
@@ -756,7 +762,13 @@ public class MessageDrawable extends Drawable {
     public Path makePath(PathDrawParams pathDrawCacheParams) {
         NexusBubbleStyle nexusStyle = getActiveNexusStyleIfAllowed();
         if (nexusStyle != null) {
-            Path target = pathDrawCacheParams != null ? pathDrawCacheParams.path : this.path;
+            Path target;
+            if (pathDrawCacheParams != null) {
+                pathDrawCacheParams.reset();
+                target = pathDrawCacheParams.path;
+            } else {
+                target = this.path;
+            }
             NexusBubbleRenderer.buildBubblePathForBounds(
                     target,
                     getBounds(),
@@ -1009,6 +1021,10 @@ public class MessageDrawable extends Drawable {
             lastDrawFullBottom = drawFullBottom;
             lastRect.set(bounds);
             return invalidate;
+        }
+
+        public void reset() {
+            lastRect.setEmpty();
         }
 
         public Path getPath() {

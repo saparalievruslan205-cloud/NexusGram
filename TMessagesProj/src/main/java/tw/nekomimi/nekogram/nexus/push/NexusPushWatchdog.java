@@ -28,6 +28,7 @@ import org.telegram.utils.twidget.WidgetEngineService;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Battery-friendly watchdog and boot/update receiver that keeps MTProto push connections
@@ -155,18 +156,21 @@ public class NexusPushWatchdog extends BroadcastReceiver {
         }
 
         final PendingResult pendingResult = receiver.goAsync();
+        final AtomicBoolean finished = new AtomicBoolean(false);
+        Runnable finishPending = () -> {
+            if (pendingResult != null && finished.compareAndSet(false, true)) {
+                try {
+                    pendingResult.finish();
+                } catch (Throwable ignored) {
+                }
+            }
+        };
         Runnable work = () -> {
             try {
-                handleWakeup(appContext, false);
+                handleWakeup(appContext, false, finishPending);
             } catch (Throwable e) {
                 FileLog.e(e);
-            } finally {
-                if (pendingResult != null) {
-                    try {
-                        pendingResult.finish();
-                    } catch (Throwable ignored) {
-                    }
-                }
+                finishPending.run();
             }
         };
         if (Utilities.globalQueue != null) {
@@ -177,7 +181,18 @@ public class NexusPushWatchdog extends BroadcastReceiver {
     }
 
     public static void handleWakeup(Context context, boolean lockedBoot) {
+        handleWakeup(context, lockedBoot, null);
+    }
+
+    public static void handleWakeup(Context context, boolean lockedBoot, @Nullable Runnable onComplete) {
+        final AtomicBoolean completed = new AtomicBoolean(false);
+        Runnable finishOnce = () -> {
+            if (onComplete != null && completed.compareAndSet(false, true)) {
+                onComplete.run();
+            }
+        };
         if (context == null || WidgetEngineService.isEngineProcess()) {
+            finishOnce.run();
             return;
         }
         Context appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
@@ -187,6 +202,7 @@ public class NexusPushWatchdog extends BroadcastReceiver {
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("NexusPushWatchdog.handleWakeup skipped: user storage locked");
             }
+            finishOnce.run();
             return;
         }
         if (ApplicationLoader.applicationContext == null) {
@@ -195,24 +211,32 @@ public class NexusPushWatchdog extends BroadcastReceiver {
 
         if (!isPushServiceAllowed()) {
             cancel(appContext);
+            finishOnce.run();
             return;
         }
 
-        try {
-            AndroidUtilities.runOnUIThread(() -> {
-                try {
-                    ApplicationLoader.postInitApplication();
-                    ApplicationLoader.startPushService();
-                    ensurePushConnections(NexusPushConfig.isAggressiveReconnectEnabled());
-                } catch (Throwable e) {
-                    FileLog.e(e);
-                }
-            });
-        } catch (Throwable e) {
-            FileLog.e(e);
-        }
-
         schedule(appContext);
+
+        if (ApplicationLoader.applicationHandler != null) {
+            try {
+                AndroidUtilities.runOnUIThread(() -> {
+                    try {
+                        ApplicationLoader.postInitApplication();
+                        ApplicationLoader.startPushService();
+                        ensurePushConnections(NexusPushConfig.isAggressiveReconnectEnabled());
+                    } catch (Throwable e) {
+                        FileLog.e(e);
+                    } finally {
+                        finishOnce.run();
+                    }
+                });
+            } catch (Throwable e) {
+                FileLog.e(e);
+                finishOnce.run();
+            }
+        } else {
+            finishOnce.run();
+        }
     }
 
     public static boolean isPushServiceAllowed() {
@@ -460,13 +484,21 @@ public class NexusPushWatchdog extends BroadcastReceiver {
                 return false;
             }
             final Context appContext = getApplicationContext();
+            final AtomicBoolean finished = new AtomicBoolean(false);
+            Runnable finishJob = () -> {
+                if (finished.compareAndSet(false, true)) {
+                    try {
+                        jobFinished(params, false);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            };
             Runnable work = () -> {
                 try {
-                    handleWakeup(appContext, false);
+                    handleWakeup(appContext, false, finishJob);
                 } catch (Throwable e) {
                     FileLog.e(e);
-                } finally {
-                    jobFinished(params, false);
+                    finishJob.run();
                 }
             };
             if (Utilities.globalQueue != null) {
@@ -474,12 +506,22 @@ public class NexusPushWatchdog extends BroadcastReceiver {
                 return true;
             }
             work.run();
-            return false;
+            return !finished.get();
         }
 
         @Override
         public boolean onStopJob(JobParameters params) {
             return false;
+        }
+
+        @Override
+        public void onNetworkChanged(JobParameters params) {
+            if (WidgetEngineService.isEngineProcess()) {
+                return;
+            }
+            if (NexusPushConfig.isAggressiveReconnectEnabled()) {
+                ensurePushConnections(true);
+            }
         }
     }
 }

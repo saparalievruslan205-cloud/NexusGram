@@ -30,6 +30,7 @@ abstract class TelegramStringsTask : DefaultTask() {
             "AppNameBeta",
             "Nekogram",
             "NekogramBeta",
+            "NexusGramName",
             "Settings",
             "AccountSettings",
             "EditWidgetChatsInfo",

@@ -82,6 +82,9 @@ import me.vkryl.android.animator.FactorAnimator;
 import me.vkryl.android.animator.ReplaceAnimator;
 import java.util.HashSet;
 
+import tw.nekomimi.nekogram.nexus.icons.NexusIconDrawable;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconManager;
+
 public class ActionBar extends FrameLayout implements FactorAnimator.Target, Theme.Colorable, MenuOverlayHost {
 
     public static class ActionBarMenuOnItemClick {
@@ -592,8 +595,19 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             createBackButtonImage();
         }
         backButtonImageView.setVisibility(resource == 0 ? GONE : VISIBLE);
-        backButtonImageView.setImageResource(resource);
-        backButtonImageView.setColorFilter(new PorterDuffColorFilter(itemsColor, PorterDuff.Mode.SRC_IN));
+        NexusIconDrawable custom = resource != 0 ? NexusIconManager.createGlobalDrawableForResId(resource, 24) : null;
+        if (custom != null) {
+            custom.attachToView(backButtonImageView);
+            backButtonImageView.setImageDrawable(custom);
+            if (custom.isTintWithTheme()) {
+                backButtonImageView.setColorFilter(new PorterDuffColorFilter(itemsColor, PorterDuff.Mode.SRC_IN));
+            } else {
+                backButtonImageView.clearColorFilter();
+            }
+        } else {
+            backButtonImageView.setImageResource(resource);
+            backButtonImageView.setColorFilter(new PorterDuffColorFilter(itemsColor, PorterDuff.Mode.SRC_IN));
+        }
         checkBackButtonLayerType();
     }
 

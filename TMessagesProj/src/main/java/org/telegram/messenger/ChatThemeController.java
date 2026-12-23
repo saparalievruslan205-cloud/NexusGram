@@ -21,6 +21,7 @@ import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.theme.ThemeKey;
 import org.telegram.ui.ChatBackgroundDrawable;
+import tw.nekomimi.nekogram.nexus.wallpaper.NexusChatWallpaperConfig;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -323,6 +324,13 @@ public class ChatThemeController extends BaseController {
     }
 
     public EmojiThemes getDialogTheme(long dialogId) {
+        NexusChatWallpaperConfig.LocalWallpaperEntry local = NexusChatWallpaperConfig.getEntry(currentAccount, dialogId);
+        if (local != null) {
+            if (local.mode == NexusChatWallpaperConfig.MODE_LOCAL_THEME) {
+                return getTheme(ThemeKey.fromSavedString(local.themeKey));
+            }
+            return null;
+        }
         ThemeKey themeKey = dialogEmoticonsMap.get(dialogId);
         if (themeKey == null) {
             themeKey = ThemeKey.fromSavedString(getEmojiSharedPreferences().getString("chatTheme_" + currentAccount + "_" + dialogId, null));
@@ -365,6 +373,19 @@ public class ChatThemeController extends BaseController {
     }
 
     public TLRPC.WallPaper getDialogWallpaper(long dialogId) {
+        NexusChatWallpaperConfig.LocalWallpaperEntry local = NexusChatWallpaperConfig.getEntry(currentAccount, dialogId);
+        if (local != null) {
+            if (local.mode == NexusChatWallpaperConfig.MODE_HIDE_GROUP_WALLPAPER
+                    || local.mode == NexusChatWallpaperConfig.MODE_LOCAL_THEME) {
+                return null;
+            }
+            if (local.mode == NexusChatWallpaperConfig.MODE_CUSTOM_WALLPAPER) {
+                TLRPC.WallPaper wp = NexusChatWallpaperConfig.toWallPaper(local);
+                if (wp != null) {
+                    return wp;
+                }
+            }
+        }
         if (dialogId >= 0) {
             TLRPC.UserFull userFull = getMessagesController().getUserFull(dialogId);
             if (userFull != null) {

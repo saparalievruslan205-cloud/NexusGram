@@ -264,6 +264,7 @@ import org.telegram.ui.Components.MessagePrivateSeenView;
 import org.telegram.ui.Components.ProfileBackdrop;
 import tw.nekomimi.nekogram.nexus.profile.NexusPaletteExtractor;
 import tw.nekomimi.nekogram.nexus.profile.NexusProfileConfig;
+import tw.nekomimi.nekogram.nexus.profile.NexusProfileEditorActivity;
 import org.telegram.ui.Components.ProfileActionsView;
 import org.telegram.ui.Components.ProfileButtonsGlass;
 import org.telegram.ui.Components.ProfileGalleryBlurView;
@@ -369,6 +370,8 @@ import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.SimpleTextViewSwitcher;
 import tw.nekomimi.nekogram.helpers.PopupHelper;
 import tw.nekomimi.nekogram.helpers.remote.ConfigHelper;
+import tw.nekomimi.nekogram.nexus.avatarframe.NexusAvatarFrameConfig;
+import tw.nekomimi.nekogram.nexus.avatarframe.NexusAvatarFrameRenderer;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.translator.Translator;
 
@@ -971,6 +974,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             super(context);
             setLayerType(View.LAYER_TYPE_HARDWARE, null);
             foregroundImageReceiver = new ImageReceiver(this);
+            foregroundImageReceiver.setSuppressAvatarFrame(true);
             placeholderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             placeholderPaint.setColor(Color.BLACK);
         }
@@ -1140,11 +1144,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     final float wasImageW = animateFromImageReceiver.getImageWidth();
                     final float wasImageH = animateFromImageReceiver.getImageHeight();
                     final float wasAlpha = animateFromImageReceiver.getAlpha();
+                    final boolean wasSuppressFrame = animateFromImageReceiver.getSuppressAvatarFrame();
+                    animateFromImageReceiver.setSuppressAvatarFrame(true);
                     animateFromImageReceiver.setImageCoords(inset, inset, thisWidth - inset * 2f, thisHeight - inset * 2f);
                     animateFromImageReceiver.setAlpha(fromAlpha);
                     animateFromImageReceiver.draw(canvas);
                     animateFromImageReceiver.setImageCoords(wasImageX, wasImageY, wasImageW, wasImageH);
                     animateFromImageReceiver.setAlpha(wasAlpha);
+                    animateFromImageReceiver.setSuppressAvatarFrame(wasSuppressFrame);
                 }
             }
             if (imageReceiver != null && alpha > 0 && (foregroundAlpha < 1f || !drawForeground)) {
@@ -1197,6 +1204,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         public void drawForeground(boolean drawForeground) {
             this.drawForeground = drawForeground;
+        }
+
+        public float getProgressToInsets() {
+            return progressToInsets;
+        }
+
+        public boolean isDrawAvatar() {
+            return drawAvatar;
         }
 
         public ChatActivityInterface getPrevFragment() {
@@ -1263,25 +1278,59 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
      */
     private final boolean newDesign = SharedConfig.profileNewDesign;
     private long lastNexusProfileConfigVersion = -1L;
+    private int contentContrastMode; // 0 = default, 1 = ON_DARK_GLASS, 2 = ON_LIGHT_GLASS
+    private final ArrayList<Integer> extraInfoDividerRows = new ArrayList<>();
     @Nullable
     private Bitmap nexusCustomBackdropSource;
     private long nexusCustomBackdropSourceVersion = -1L;
+    private long nexusCustomBackdropFailedVersion = -1L;
     private boolean nexusCustomBackdropLoading;
 
     private boolean isOwnProfile() {
         return myProfile || (userId != 0 && userId == getUserConfig().getClientUserId());
     }
 
+    private boolean isOwnMyProfile() {
+        return isOwnProfile() && myProfile;
+    }
+
     private boolean isNexusCustomBackdropActive() {
         return isOwnProfile() && NexusProfileConfig.isCustomBackdropEnabled();
     }
 
+    private boolean isNexusFullScreenBackdropActive() {
+        return isOwnProfile() && NexusProfileConfig.isFullScreenBackdropActive();
+    }
+
     private boolean isBackdropDesignActive() {
-        return newDesign;
+        return newDesign || isNexusFullScreenBackdropActive();
     }
 
     private float getScreenBackdropProgress() {
-        return newDesign && backdrop.isReady() ? backdropProgress : 0f;
+        if (isNexusFullScreenBackdropActive() && backdrop.isReady()) {
+            return backdropProgress;
+        }
+        return newDesign && backdrop.isReady() && !backdrop.isNexusCustomActive() ? backdropProgress : 0f;
+    }
+
+    private boolean isNexusTopBarLight() {
+        NexusPaletteExtractor.ZoneLightness zones = backdrop.getZoneLightness();
+        return zones != null ? zones.topBarLight : NexusProfileConfig.isEffectiveLightBackdrop();
+    }
+
+    private boolean isNexusHeaderTextLight() {
+        NexusPaletteExtractor.ZoneLightness zones = backdrop.getZoneLightness();
+        return zones != null ? zones.headerTextLight : NexusProfileConfig.isEffectiveLightBackdrop();
+    }
+
+    private boolean isNexusActionsLight() {
+        NexusPaletteExtractor.ZoneLightness zones = backdrop.getZoneLightness();
+        return zones != null ? zones.actionsLight : NexusProfileConfig.isEffectiveLightBackdrop();
+    }
+
+    private boolean isNexusCardSurfaceLight() {
+        NexusPaletteExtractor.ZoneLightness zones = backdrop.getZoneLightness();
+        return zones != null ? zones.cardSurfaceLight : NexusProfileConfig.isEffectiveLightBackdrop();
     }
 
     private int getNexusHeaderBackdropHeight() {
@@ -1295,7 +1344,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private int getProfileHeaderTitleColor() {
         if (isNexusCustomBackdropActive()) {
-            return NexusProfileConfig.isEffectiveLightBackdrop()
+            return isNexusHeaderTextLight()
                     ? NexusPaletteExtractor.TEXT_DARK
                     : Color.WHITE;
         }
@@ -1304,7 +1353,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private int getProfileHeaderIconColor() {
         if (isNexusCustomBackdropActive()) {
-            return NexusProfileConfig.isEffectiveLightBackdrop()
+            return isNexusTopBarLight()
                     ? NexusPaletteExtractor.TEXT_DARK
                     : Color.WHITE;
         }
@@ -1312,35 +1361,71 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private int getNexusHeaderSubtitleColor(boolean online) {
-        if (NexusProfileConfig.isEffectiveLightBackdrop()) {
+        if (isNexusHeaderTextLight()) {
             return online ? 0xD9101522 : 0xA6101522;
         }
         return online ? 0xE6FFFFFF : 0xB8FFFFFF;
     }
 
-    private void updateNexusBackdrop(int width, int height) {
-        if (width <= 0 || height <= 0 || !isNexusCustomBackdropActive()) {
+    private int getProfileLockIconColor(float expandProgress) {
+        if (isNexusCustomBackdropActive()) {
+            return ColorUtils.blendARGB(getProfileHeaderTitleColor(), Color.WHITE, expandProgress);
+        }
+        return peerColor != null ? Color.WHITE : ColorUtils.blendARGB(getThemedColor(Theme.key_chat_lockIcon), Color.WHITE, expandProgress);
+    }
+
+    private int getProfileVerifiedBgColor() {
+        if (isNexusCustomBackdropActive()) {
+            return NexusProfileConfig.getAccentColor();
+        }
+        return peerColor != null
+                ? Theme.adaptHSV(ColorUtils.blendARGB(peerColor.getColor2(), peerColor.hasColor6(Theme.isCurrentThemeDark()) ? peerColor.getColor5() : peerColor.getColor3(), .4f), +.1f, Theme.isCurrentThemeDark() ? -.1f : -.08f)
+                : getThemedColor(Theme.key_profile_verifiedBackground);
+    }
+
+    private int getProfileVerifiedCheckColor() {
+        if (isNexusCustomBackdropActive()) {
+            return NexusPaletteExtractor.chooseReadableTextColor(NexusProfileConfig.getAccentColor(), false);
+        }
+        return peerColor != null ? Color.WHITE : dontApplyPeerColor(getThemedColor(Theme.key_profile_verifiedCheck));
+    }
+
+    private void updateNexusBackdrop(int width, int headerHeight) {
+        if (width <= 0 || headerHeight <= 0 || !isNexusCustomBackdropActive()) {
             return;
         }
         final NexusProfileConfig.BackdropMode mode = NexusProfileConfig.getBackdropMode();
+        final NexusProfileConfig.BackdropCoverage coverage = NexusProfileConfig.getBackdropCoverage();
+        final int renderHeight = (coverage != NexusProfileConfig.BackdropCoverage.HEADER_ONLY
+                && fragmentView != null && fragmentView.getHeight() > 0)
+                ? Math.max(headerHeight, fragmentView.getHeight())
+                : headerHeight;
         final int blurRadius = NexusProfileConfig.getBlurRadius();
         final int dimAlpha = NexusProfileConfig.getDimAlpha();
+        final int bodyBlur = NexusProfileConfig.getBodyBlurRadius();
+        final int bodyDim = NexusProfileConfig.getBodyDimAlpha();
         final int glassStrength = NexusProfileConfig.getLiquidGlassStrength();
+        final int cardOpacity = NexusProfileConfig.getCardOpacityPercent();
+        final NexusProfileConfig.CardGlassTone cardTone = NexusProfileConfig.getCardGlassTone();
+        final int primaryColor = NexusProfileConfig.getPrimaryColor();
+        final int secondaryColor = NexusProfileConfig.getSecondaryColor();
         final int accentColor = NexusProfileConfig.getAccentColor();
         final boolean adaptive = NexusProfileConfig.isAdaptiveButtonsEnabled();
         final boolean effectiveLight = NexusProfileConfig.isEffectiveLightBackdrop();
         final long version = NexusProfileConfig.getConfigVersion();
-        lastNexusProfileConfigVersion = version;
 
         if (mode == NexusProfileConfig.BackdropMode.CUSTOM_IMAGE) {
             final long imageVersion = NexusProfileConfig.getImageVersion();
             if (nexusCustomBackdropSource != null
                     && !nexusCustomBackdropSource.isRecycled()
                     && nexusCustomBackdropSourceVersion == imageVersion) {
-                backdrop.setCustomImage(
-                        nexusCustomBackdropSource, width, height, blurRadius, dimAlpha,
-                        glassStrength, accentColor, adaptive, effectiveLight, version, this::onBackdropChanged);
-            } else if (!nexusCustomBackdropLoading) {
+                backdrop.setCustomImageV2(
+                        nexusCustomBackdropSource, width, renderHeight, headerHeight, coverage,
+                        blurRadius, dimAlpha, bodyBlur, bodyDim,
+                        glassStrength, cardOpacity, cardTone,
+                        primaryColor, secondaryColor, accentColor,
+                        adaptive, effectiveLight, version, this::onBackdropChanged);
+            } else if (!nexusCustomBackdropLoading && nexusCustomBackdropFailedVersion != imageVersion) {
                 nexusCustomBackdropLoading = true;
                 Utilities.globalQueue.postRunnable(() -> {
                     final Bitmap loaded = NexusProfileConfig.loadCustomBackdropBitmap();
@@ -1355,16 +1440,24 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         }
                         nexusCustomBackdropSource = loaded;
                         nexusCustomBackdropSourceVersion = imageVersion;
-                        if (loaded != null && isNexusCustomBackdropActive() && fragmentView != null) {
-                            updateNexusBackdrop(fragmentView.getWidth(), getNexusHeaderBackdropHeight());
+                        if (loaded != null) {
+                            nexusCustomBackdropFailedVersion = -1L;
+                            if (isNexusCustomBackdropActive() && fragmentView != null) {
+                                updateNexusBackdrop(fragmentView.getWidth(), getNexusHeaderBackdropHeight());
+                            }
+                        } else {
+                            nexusCustomBackdropFailedVersion = imageVersion;
                         }
                     });
                 });
             }
         } else {
-            backdrop.setNexusPreset(
-                    mode, width, height, blurRadius, dimAlpha,
-                    glassStrength, accentColor, adaptive, effectiveLight, version, this::onBackdropChanged);
+            backdrop.setNexusPresetV2(
+                    mode, width, renderHeight, headerHeight, coverage,
+                    blurRadius, dimAlpha, bodyBlur, bodyDim,
+                    glassStrength, cardOpacity, cardTone,
+                    primaryColor, secondaryColor, accentColor,
+                    adaptive, effectiveLight, version, this::onBackdropChanged);
         }
     }
     /** How much of the screen's background is the profile's colours: the header's gradient progress, set as it draws. */
@@ -1401,7 +1494,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         public int getCardColor() {
             // the cards inside the pages (the gifts) are see-through over the colours, not white blots
             final int white = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-            return contentLight <= 0f ? white : ColorUtils.blendARGB(white, 0x12FFFFFF, contentLight);
+            final int overlay = contentContrastMode == 2 ? 0x28FFFFFF : 0x12FFFFFF;
+            return contentLight <= 0f ? white : ColorUtils.blendARGB(white, overlay, contentLight);
         }
 
         @Override
@@ -1455,6 +1549,77 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return color;
         }
         final int light;
+        if (contentContrastMode == 2) {
+            final int adaptedAccent = NexusPaletteExtractor.adaptAccentForSurface(NexusProfileConfig.getAccentColor(), true);
+            if (key == Theme.key_windowBackgroundWhiteBlackText || key == Theme.key_dialogTextBlack
+                    || key == Theme.key_chats_name || key == Theme.key_inappPlayerTitle
+                    || key == Theme.key_actionBarDefaultIcon) {
+                light = 0xFF12161E;
+            } else if (key == Theme.key_windowBackgroundWhiteBlueText || key == Theme.key_windowBackgroundWhiteBlueText2
+                    || key == Theme.key_windowBackgroundWhiteBlueText3 || key == Theme.key_windowBackgroundWhiteBlueText4
+                    || key == Theme.key_windowBackgroundWhiteBlueText5 || key == Theme.key_windowBackgroundWhiteBlueText6
+                    || key == Theme.key_windowBackgroundWhiteBlueText7 || key == Theme.key_windowBackgroundWhiteBlueButton
+                    || key == Theme.key_windowBackgroundWhiteBlueIcon || key == Theme.key_windowBackgroundWhiteLinkText
+                    || key == Theme.key_windowBackgroundWhiteBlueHeader || key == Theme.key_switch2TrackChecked
+                    || key == Theme.key_profile_tabSelectedText || key == Theme.key_chat_messageLinkIn
+                    || key == Theme.key_telegram_color_text || key == Theme.key_sharedMedia_linkPlaceholderText
+                    || key == Theme.key_sharedMedia_startStopLoadIcon || key == Theme.key_inappPlayerPlayPause
+                    || key == Theme.key_telegram_color) {
+                light = adaptedAccent;
+            } else if (key == Theme.key_chats_attachMessage || key == Theme.key_chats_actionMessage
+                    || key == Theme.key_chats_nameMessage_threeLines || key == Theme.key_inappPlayerClose
+                    || key == Theme.key_inappPlayerPerformer || key == Theme.key_windowBackgroundWhiteValueText) {
+                light = 0xD012161E;
+            } else if (key == Theme.key_profile_creatorIcon || key == Theme.key_chat_inAdminText
+                    || key == Theme.key_stickers_menu || key == Theme.key_profile_tabText) {
+                light = 0xA612161E;
+            } else if (key == Theme.key_chat_linkSelectBackground || key == Theme.key_windowBackgroundWhiteLinkSelection) {
+                light = ColorUtils.setAlphaComponent(adaptedAccent, 0x2A);
+            } else if (key == Theme.key_switchTrack) {
+                light = 0x33000000;
+            } else if (key == Theme.key_emptyListPlaceholder || key == Theme.key_sharedMedia_linkPlaceholder) {
+                light = 0x14000000;
+            } else if (key == Theme.key_graySection) {
+                light = 0x0F000000;
+            } else if (key == Theme.key_avatar_nameInMessageGreen) {
+                light = 0xFF0F7D2D;
+            } else if (key == Theme.key_text_RedRegular) {
+                light = 0xFFC62828;
+            } else if (key == Theme.key_windowBackgroundWhiteGrayText || key == Theme.key_windowBackgroundWhiteGrayText2
+                    || key == Theme.key_windowBackgroundWhiteGrayText3 || key == Theme.key_windowBackgroundWhiteGrayText4
+                    || key == Theme.key_windowBackgroundWhiteGrayText5 || key == Theme.key_windowBackgroundWhiteGrayText6
+                    || key == Theme.key_windowBackgroundWhiteGrayText7 || key == Theme.key_windowBackgroundWhiteGrayText8
+                    || key == Theme.key_windowBackgroundWhiteHintText || key == Theme.key_windowBackgroundWhiteGrayIcon
+                    || key == Theme.key_dialogTextGray || key == Theme.key_dialogTextGray2 || key == Theme.key_dialogTextGray3
+                    || key == Theme.key_chats_message || key == Theme.key_chats_date || key == Theme.key_graySectionText) {
+                light = 0xB312161E;
+            } else if (key == Theme.key_divider) {
+                light = 0x1F000000;
+            } else if (key == Theme.key_listSelector || key == Theme.key_settings_listSelector) {
+                light = 0x14000000;
+            } else if (key == Theme.key_actionBarDefaultSubmenuBackground || key == Theme.key_sharedMedia_photoPlaceholder) {
+                light = 0x0A000000;
+            } else if (key == Theme.key_dialogCardShadow) {
+                light = 0;
+            } else {
+                return color;
+            }
+            return contentLight >= 1f ? light : ColorUtils.blendARGB(color, light, contentLight);
+        }
+        if (contentContrastMode == 1) {
+            final int adaptedAccent = NexusPaletteExtractor.adaptAccentForSurface(NexusProfileConfig.getAccentColor(), false);
+            if (key == Theme.key_windowBackgroundWhiteBlueText || key == Theme.key_windowBackgroundWhiteBlueText2
+                    || key == Theme.key_windowBackgroundWhiteBlueText3 || key == Theme.key_windowBackgroundWhiteBlueText4
+                    || key == Theme.key_windowBackgroundWhiteBlueText5 || key == Theme.key_windowBackgroundWhiteBlueText6
+                    || key == Theme.key_windowBackgroundWhiteBlueText7 || key == Theme.key_windowBackgroundWhiteBlueButton
+                    || key == Theme.key_windowBackgroundWhiteBlueIcon || key == Theme.key_windowBackgroundWhiteLinkText
+                    || key == Theme.key_windowBackgroundWhiteBlueHeader || key == Theme.key_switch2TrackChecked
+                    || key == Theme.key_profile_tabSelectedText || key == Theme.key_chat_messageLinkIn
+                    || key == Theme.key_telegram_color_text || key == Theme.key_sharedMedia_startStopLoadIcon
+                    || key == Theme.key_telegram_color) {
+                return contentLight >= 1f ? adaptedAccent : ColorUtils.blendARGB(color, adaptedAccent, contentLight);
+            }
+        }
         if (key == Theme.key_windowBackgroundWhiteBlackText || key == Theme.key_dialogTextBlack
             || key == Theme.key_windowBackgroundWhiteBlueText || key == Theme.key_windowBackgroundWhiteBlueText2
             || key == Theme.key_windowBackgroundWhiteBlueText3 || key == Theme.key_windowBackgroundWhiteBlueText4
@@ -1524,12 +1689,21 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
      * the rows and the pages (their theme bindings and their own drawing).
      */
     private void updateContentLight(boolean animated) {
-        boolean light = newDesign && topView != null && topView.hasColorById;
-        if (light) {
-            final int middle = ColorUtils.blendARGB(topView.color1, topView.color2, 0.5f);
-            light = AndroidUtilities.computePerceivedBrightness(middle) < 0.78f;
+        boolean light;
+        int targetContrastMode = 0;
+        if (isNexusFullScreenBackdropActive()) {
+            light = true;
+            targetContrastMode = isNexusCardSurfaceLight() ? 2 : 1;
+        } else {
+            light = newDesign && topView != null && topView.hasColorById;
+            if (light) {
+                final int middle = ColorUtils.blendARGB(topView.color1, topView.color2, 0.5f);
+                light = AndroidUtilities.computePerceivedBrightness(middle) < 0.78f;
+            }
         }
-        if (contentLightTarget == light && (contentLightAnimator != null || contentLight == (light ? 1f : 0f))) {
+        final boolean modeChanged = contentContrastMode != targetContrastMode;
+        contentContrastMode = targetContrastMode;
+        if (!modeChanged && contentLightTarget == light && (contentLightAnimator != null || contentLight == (light ? 1f : 0f))) {
             return;
         }
         contentLightTarget = light;
@@ -1666,9 +1840,29 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     /** New colours of the background: the screen and the cards of the lists draw it, not only the header. */
     private void onBackdropChanged() {
+        updateContentLight(false);
+        updatedPeerColor();
+        if (actionsView != null) {
+            actionsView.setOverrideLightSurface(isNexusCustomBackdropActive() ? isNexusActionsLight() : null);
+        }
+        if (lastLightStatusBar != isLightStatusBar()) {
+            lastLightStatusBar = !lastLightStatusBar;
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needCheckSystemBarColors, true);
+        }
+        updateHeaderButtonsColors();
         if (fragmentView != null) {
             fragmentView.invalidate();
         }
+        if (topView != null) {
+            topView.invalidate();
+        }
+        if (actionsView != null) {
+            actionsView.invalidate();
+        }
+        if (musicView != null) {
+            musicView.invalidate();
+        }
+        updateHeaderFadeColor();
         invalidateLists(listView);
         if (sharedMediaLayout != null && sharedMediaLayout.getParent() != listView) {
             invalidateLists(sharedMediaLayout);
@@ -1719,6 +1913,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     /** A card of a list over the screen's background: white, or the background through the colour matrix. */
     private void drawBackdropCard(Canvas canvas, View list, RectF rect, float topRadius, float bottomRadius, float alpha) {
+        if (isNexusFullScreenBackdropActive()) {
+            float customR = dp(NexusProfileConfig.getCardCornerRadiusDp());
+            if (topRadius > 0f) {
+                topRadius = customR;
+            }
+            if (bottomRadius > 0f) {
+                bottomRadius = customR;
+            }
+        }
         final float colored = getScreenBackdropProgress();
         if (colored < 1f) {
             RecyclerListView.drawBackgroundRect(canvas, rect, topRadius, bottomRadius, alpha * (1f - colored), resourcesProvider);
@@ -1966,8 +2169,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         } else {
                             backdrop.draw(canvas, progressToGradient);
                         }
-                        if (backdrop.isNexusCustomActive() && !newDesign && y1 > dp(24)) {
-                            final int fadeH = dp(24);
+                        if (backdrop.isNexusCustomActive() && getScreenBackdropProgress() <= 0f && y1 > dp(4)) {
+                            final int fadeH = Math.min(dp(24), Math.max(1, y1 / 2));
+                            final float collapseAlpha = Utilities.clamp01((y1 - dp(8)) / dp(32f));
                             final int themeGray = getThemedColor(Theme.key_windowBackgroundGray);
                             if (bottomBlendGradient == null || bottomBlendColor != themeGray || bottomBlendHeight != fadeH) {
                                 bottomBlendColor = themeGray;
@@ -1985,7 +2189,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             }
                             bottomBlendMatrix.setTranslate(0f, y1 - fadeH);
                             bottomBlendGradient.setLocalMatrix(bottomBlendMatrix);
-                            bottomBlendPaint.setAlpha(Math.round(0xFF * Math.min(1f, progressToGradient)));
+                            bottomBlendPaint.setAlpha(Math.round(0xFF * Math.min(1f, progressToGradient) * collapseAlpha));
                             canvas.drawRect(0f, y1 - fadeH, getMeasuredWidth(), y1, bottomBlendPaint);
                         }
                         canvas.restore();
@@ -1994,7 +2198,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         canvas.drawRect(0, 0, getMeasuredWidth(), y1, backgroundPaint);
                     }
                 }
-                if (hasEmoji && !capturing) {
+                if (hasEmoji && !capturing && !(isOwnMyProfile() && NexusProfileConfig.isHideEmojiPattern())) {
                     final float loadedScale = emojiLoadedT.set(isEmojiLoaded());
                     boolean shoudIgnore = openAnimationInProgress && playProfileAnimation == 2;
                     if (!shoudIgnore && loadedScale > 0 && avatarContainer != null) {
@@ -4621,6 +4825,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     case ProfileActionsView.KEY_SETTINGS:
                         presentFragment(new SettingsActivity());
                         break;
+                    case ProfileActionsView.KEY_NEXUS_STUDIO:
+                        presentFragment(new NexusProfileEditorActivity());
+                        break;
                 }
             });
         }
@@ -5926,10 +6133,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                     canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (0xFF * headerTitlesAlpha), Canvas.ALL_SAVE_FLAG);
                     final boolean result = super.drawChild(canvas, child, drawingTime);
+                    if (child == avatarGooey) {
+                        drawProfileAvatarFrameOverlay(canvas);
+                    }
                     canvas.restore();
                     return result;
                 }
-                return super.drawChild(canvas, child, drawingTime);
+                final boolean result = super.drawChild(canvas, child, drawingTime);
+                if (child == avatarGooey) {
+                    drawProfileAvatarFrameOverlay(canvas);
+                }
+                return result;
             }
 
             @Override
@@ -5968,7 +6182,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         frameLayout.addView(avatarContainer2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.START, 0, 0, 0, 0));
         avatarContainer.setPivotX(0);
         avatarContainer.setPivotY(0);
+        avatarContainer.setClipChildren(false);
+        avatarContainer.setClipToPadding(false);
         avatarGooey = new ProfileGooeyView(context);
+        avatarGooey.setClipChildren(false);
+        avatarGooey.setClipToPadding(false);
         avatarGooey.addView(avatarContainer, LayoutHelper.createFrame(100, 100, Gravity.TOP | Gravity.LEFT));
         avatarContainer2.addView(avatarGooey, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 //        avatarContainer2.addView(avatarContainer, LayoutHelper.createFrame(100, 100, Gravity.TOP | Gravity.LEFT, 64, 0, 0, 0));
@@ -5995,6 +6213,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         };
         avatarImage.createBlurEffect(getActionsExtraHeight());
         avatarImage.getImageReceiver().setAllowDecodeSingleFrame(true);
+        avatarImage.getImageReceiver().setSuppressAvatarFrame(true);
         avatarImage.setRoundRadiusForExpand(getSmallAvatarRoundRadius());
         avatarImage.setPivotX(0);
         avatarImage.setPivotY(0);
@@ -6229,7 +6448,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 // on the coloured background light, as the name: the peer's colours of the old header aren't seen on it
                 final float light = contentLight * getBackdropProgress();
                 if (light > 0f) {
-                    color = ColorUtils.blendARGB(color, isOnline[0] ? 0xFFFFFFFF : 0xCCFFFFFF, light);
+                    final int overColor = isNexusCustomBackdropActive()
+                            ? getNexusHeaderSubtitleColor(isOnline[0])
+                            : (isOnline[0] ? 0xFFFFFFFF : 0xCCFFFFFF);
+                    color = ColorUtils.blendARGB(color, overColor, light);
                 }
                 color = ColorUtils.blendARGB(color, getContentColor(Theme.key_windowBackgroundWhiteGrayText), headerBlurFactor);
                 super.setTextColor(color);
@@ -6330,6 +6552,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             // the bubbles in front of the avatar: right above it, under the name
             avatarContainer2.addView(giftsFrontLayer, avatarContainer2.indexOfChild(avatarGooey) + 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         }
+        applyNexusElementVisibility();
         updateProfileData(true);
 
         writeButton = new RLottieImageView(context);
@@ -6344,11 +6567,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 cellCameraDrawable = new RLottieDrawable(R.raw.camera_outline, AndroidUtilities.dp(42), AndroidUtilities.dp(42), false, null);
 
                 if (actionsView != null) {
-                    actionsView.beginApplyingActions();
-                    actionsView.addCameraAction();
-                    actionsView.addEditInfo();
-                    actionsView.addSettings();
-                    actionsView.commitActions();
+                    if (isOwnMyProfile()) {
+                        applyOwnProfileActions();
+                    } else {
+                        actionsView.beginApplyingActions();
+                        actionsView.addCameraAction();
+                        actionsView.addEditInfo();
+                        actionsView.addSettings();
+                        actionsView.commitActions();
+                    }
                 } else {
                     writeButton.setAnimation(cameraDrawable);
                     writeButton.setContentDescription(LocaleController.getString(R.string.AccDescrChangeProfilePicture));
@@ -6951,7 +7178,55 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (storyView != null && playProfileAnimation != 2) {
             storyView.setAlpha(pullUpProgress > 0 ? lerp(1.0f, 0.0f, ilerp(pullUpProgress, 0, 0.5f)) : 1.0f);
         }
+        if (avatarContainer2 != null && NexusAvatarFrameConfig.isEnabled() && avatarImage != null && avatarImage.getImageReceiver().isSelfAvatar()) {
+            avatarContainer2.invalidate();
+        }
         updateHeaderBlur();
+    }
+
+    private void drawProfileAvatarFrameOverlay(Canvas canvas) {
+        if (!NexusAvatarFrameConfig.isEnabled() || avatarImage == null || avatarContainer == null || avatarGooey == null) {
+            return;
+        }
+        if (avatarGooey.getVisibility() != View.VISIBLE || avatarContainer.getVisibility() != View.VISIBLE || avatarImage.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        if (!avatarImage.isDrawAvatar() || !avatarImage.getImageReceiver().isSelfAvatar()) {
+            return;
+        }
+        int w = avatarImage.getMeasuredWidth();
+        int h = avatarImage.getMeasuredHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        if (avatarsViewPager != null && avatarsViewPager.getVisibility() == View.VISIBLE && avatarImage.progressToExpand >= 0.25f) {
+            return;
+        }
+        float expandFade = 1f - MathUtils.clamp(avatarImage.progressToExpand / 0.25f, 0f, 1f);
+        float minSide = Math.min(w, h);
+        float minRoundFraction = (isOwnMyProfile() && NexusProfileConfig.getAvatarShape() != NexusProfileConfig.AvatarShape.CIRCLE)
+                ? 0.14f
+                : 0.35f;
+        if (avatarImage.getRoundRadiusForExpand() < minSide * minRoundFraction) {
+            return;
+        }
+        float gooeyFade = 1f - MathUtils.clamp(AndroidUtilities.ilerp(pullUpProgress, 0.15f, 0.65f), 0f, 1f);
+        float frameAlpha = avatarGooey.getAlpha() * avatarContainer.getAlpha() * avatarImage.getAlpha() * avatarImage.getImageReceiver().getAlpha() * expandFade * gooeyFade;
+        if (frameAlpha <= 0.01f) {
+            return;
+        }
+        float inset = avatarImage.hasStories ? (int) AndroidUtilities.dpf2(3.5f) : 0f;
+        inset *= (1f - avatarImage.progressToExpand);
+        inset *= avatarImage.getProgressToInsets() * (1f - avatarImage.getForegroundAlpha());
+        float scaleX = avatarContainer.getScaleX() * avatarImage.getScaleX();
+        float scaleY = avatarContainer.getScaleY() * avatarImage.getScaleY();
+        float baseX = avatarGooey.getX() + avatarContainer.getX() + avatarImage.getX() * avatarContainer.getScaleX();
+        float baseY = avatarGooey.getY() + avatarContainer.getY() + avatarImage.getY() * avatarContainer.getScaleY();
+        float drawW = (w - inset * 2f) * scaleX * avatarImage.bounceScale;
+        float drawH = (h - inset * 2f) * scaleY * avatarImage.bounceScale;
+        float cx = baseX + (w * 0.5f) * scaleX;
+        float cy = baseY + (h * 0.5f) * scaleY;
+        NexusAvatarFrameRenderer.draw(canvas, cx - drawW * 0.5f, cy - drawH * 0.5f, drawW, drawH, frameAlpha);
     }
 
     /** From anywhere in between to a stable state of the header: all of it, the action buttons only, none of it. */
@@ -6977,7 +7252,70 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    private int getOwnProfileActionsHeightDp() {
+        if (!isOwnMyProfile()) {
+            return 74;
+        }
+        if (NexusProfileConfig.getActionButtonStyle() == NexusProfileConfig.ActionButtonStyle.HIDDEN
+                || NexusProfileConfig.getEnabledActionSlots().isEmpty()) {
+            return 0;
+        }
+        NexusProfileConfig.ActionButtonHeight h = NexusProfileConfig.getActionButtonHeight();
+        if (h == NexusProfileConfig.ActionButtonHeight.COMPACT) {
+            return 54;
+        } else if (h == NexusProfileConfig.ActionButtonHeight.TALL) {
+            return 86;
+        }
+        return 74;
+    }
+
+    private void applyOwnProfileActions() {
+        if (actionsView == null || !isOwnMyProfile()) {
+            return;
+        }
+        final NexusProfileConfig.ActionButtonStyle style = NexusProfileConfig.getActionButtonStyle();
+        final List<String> slots = NexusProfileConfig.getEnabledActionSlots();
+        final int heightDp = getOwnProfileActionsHeightDp();
+        actionsView.setIconsOnly(style == NexusProfileConfig.ActionButtonStyle.ICONS_ONLY);
+        actionsView.setCustomCornerRadiusDp(NexusProfileConfig.getActionButtonRadiusDp());
+        actionsView.setTargetHeightPx(dp(heightDp > 0 ? heightDp : 74));
+        actionsView.setOverrideLightSurface(isNexusCustomBackdropActive() ? isNexusActionsLight() : null);
+        if (style == NexusProfileConfig.ActionButtonStyle.HIDDEN || slots.isEmpty()) {
+            actionsView.clearActions();
+            actionsView.setVisibility(View.GONE);
+        } else {
+            actionsView.setVisibility(View.VISIBLE);
+            actionsView.setMyProfileActions(slots);
+        }
+    }
+
+    private void applyNexusElementVisibility() {
+        if (!isOwnMyProfile()) {
+            return;
+        }
+        final boolean hideGifts = NexusProfileConfig.isHideGiftsOrbit();
+        if (giftsView != null) {
+            giftsView.setVisibility(hideGifts ? View.GONE : View.VISIBLE);
+            View frontLayer = giftsView.getFrontLayer();
+            if (frontLayer != null) {
+                frontLayer.setVisibility(hideGifts ? View.GONE : View.VISIBLE);
+            }
+        }
+        checkStarRatingVisible();
+        if (topView != null) {
+            topView.invalidate();
+        }
+    }
+
     private int getHeaderOnlyExtraHeight() {
+        if (isOwnMyProfile()) {
+            NexusProfileConfig.HeaderHeightStyle style = NexusProfileConfig.getHeaderHeightStyle();
+            if (style == NexusProfileConfig.HeaderHeightStyle.COMPACT) {
+                return getActionsExtraHeight() == 0 ? dp(142f) : dp(128f);
+            } else if (style == NexusProfileConfig.HeaderHeightStyle.HERO) {
+                return getActionsExtraHeight() == 0 ? dp(216f) : dp(196f);
+            }
+        }
         if (getActionsExtraHeight() == 0) {
             return dp(168f);
         }
@@ -6990,7 +7328,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int getActionsExtraHeight(boolean withPills) {
         if (userId != 0 && imageUpdater != null && !myProfile)
             return 0;
-        return dp(74 + (withPills && (hasMusic || hasBalance) ? 25 : 0));
+        int actionsDp = getOwnProfileActionsHeightDp();
+        int pillsDp = withPills && (hasMusic || hasBalance) ? 25 : 0;
+        return dp(actionsDp + pillsDp);
     }
 
     private int getHeaderExtraHeight() {
@@ -7265,7 +7605,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         if (lockIconDrawable != null) {
-            lockIconDrawable.setColorFilter(peerColor != null ? Color.WHITE : ColorUtils.blendARGB(getThemedColor(Theme.key_chat_lockIcon), Color.WHITE, value), PorterDuff.Mode.MULTIPLY);
+            lockIconDrawable.setColorFilter(getProfileLockIconColor(value), PorterDuff.Mode.MULTIPLY);
         }
 
         if (verifiedCrossfadeDrawable != null) {
@@ -7373,10 +7713,22 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return Utilities.clamp01((extraHeight - getActionsExtraHeight()) / (getHeaderOnlyExtraHeight()));
     }
 
+    private float computeAlignedX(float viewportWidth, int leftMargin, float extraOffset, float contentWidth) {
+        if (isOwnMyProfile()) {
+            NexusProfileConfig.HeaderAlignment alignment = NexusProfileConfig.getHeaderAlignment();
+            if (alignment == NexusProfileConfig.HeaderAlignment.LEFT) {
+                return dp(20) - (leftMargin + extraOffset);
+            } else if (alignment == NexusProfileConfig.HeaderAlignment.RIGHT) {
+                return viewportWidth - dp(20) - (leftMargin + extraOffset + contentWidth);
+            }
+        }
+        return viewportWidth / 2f - (leftMargin + extraOffset + contentWidth * 0.5f);
+    }
+
     private void fixAvatarImageInCenter() {
         if (listView == null) return;
         final FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) avatarContainer.getLayoutParams();
-        avatarX = listView.getMeasuredWidth() / 2f - (params.width * avatarScale * 0.5f);
+        avatarX = computeAlignedX(listView.getMeasuredWidth(), 0, 0f, params.width * avatarScale);
         if (openAnimationInProgress) {
             avatarX = lerp(prevAvatarTranslation, avatarX, avatarAnimationProgress);
         }
@@ -7391,6 +7743,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             TLRPC.Chat chatLocal = getMessagesController().getChat(chatId);
             if (ChatObject.isForum(chatLocal)) {
                 return dp(needInsetForStories() ? 24 : 38);
+            }
+        }
+        if (isOwnMyProfile()) {
+            NexusProfileConfig.AvatarShape shape = NexusProfileConfig.getAvatarShape();
+            if (shape == NexusProfileConfig.AvatarShape.SQUIRCLE) {
+                return dp(32);
+            } else if (shape == NexusProfileConfig.AvatarShape.ROUNDED_SQUARE) {
+                return dp(18);
             }
         }
         return dp(50);
@@ -8740,7 +9100,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             int c = AndroidUtilities.getOffsetColor(color1, color2, value, 1.0f);
             nameTextView.setTextColor(c);
             if (lockIconDrawable != null) {
-                lockIconDrawable.setColorFilter(peerColor != null ? Color.WHITE : c, PorterDuff.Mode.MULTIPLY);
+                lockIconDrawable.setColorFilter(isNexusCustomBackdropActive() ? c : (peerColor != null ? Color.WHITE : c), PorterDuff.Mode.MULTIPLY);
             }
             if (scamDrawable != null) {
                 color1 = getThemedColor(Theme.key_avatar_subtitleInProfileBlue);
@@ -8759,13 +9119,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             // the icons of the header's buttons are the glass header's, see updateHeaderButtonsColors
 
             if (verifiedDrawable != null) {
-                color1 = peerColor != null ? Theme.adaptHSV(ColorUtils.blendARGB(peerColor.getColor2(), peerColor.hasColor6(Theme.isCurrentThemeDark()) ? peerColor.getColor5() : peerColor.getColor3(), .4f), +.1f, Theme.isCurrentThemeDark() ? -.1f : -.08f) : getThemedColor(Theme.key_profile_verifiedBackground);
+                color1 = getProfileVerifiedBgColor();
                 color2 = getThemedColor(Theme.key_player_actionBarTitle);
                 verifiedDrawable.setColorFilter(AndroidUtilities.getOffsetColor(color1, color2, value, 1.0f), PorterDuff.Mode.MULTIPLY);
             }
 
             if (verifiedCheckDrawable != null) {
-                color1 = peerColor != null ? Color.WHITE : dontApplyPeerColor(getThemedColor(Theme.key_profile_verifiedCheck));
+                color1 = getProfileVerifiedCheckColor();
                 color2 = getThemedColor(Theme.key_windowBackgroundWhite);
                 verifiedCheckDrawable.setColorFilter(AndroidUtilities.getOffsetColor(color1, color2, value, 1.0f), PorterDuff.Mode.MULTIPLY);
             }
@@ -9370,7 +9730,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private void checkStarRatingVisible() {
         if (ratingView != null) {
-            ratingView.setVisibility(!mediaHeaderVisible && isStarRatingVisible1);
+            boolean hiddenByNexus = isOwnMyProfile() && NexusProfileConfig.isHideRatingBadge();
+            ratingView.setVisibility(!mediaHeaderVisible && isStarRatingVisible1 && !hiddenByNexus);
         }
     }
 
@@ -9902,7 +10263,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     scamDrawable.setColor(ColorUtils.blendARGB(getThemedColor(Theme.key_avatar_subtitleInProfileBlue), Color.argb(179, 255, 255, 255), avatarAnimationProgress));
                 }
                 if (lockIconDrawable != null) {
-                    lockIconDrawable.setColorFilter(peerColor != null ? Color.WHITE : ColorUtils.blendARGB(getThemedColor(Theme.key_chat_lockIcon), Color.WHITE, avatarAnimationProgress), PorterDuff.Mode.MULTIPLY);
+                    lockIconDrawable.setColorFilter(getProfileLockIconColor(avatarAnimationProgress), PorterDuff.Mode.MULTIPLY);
                 }
                 if (verifiedCrossfadeDrawable != null) {
                     verifiedCrossfadeDrawable.setProgress(avatarAnimationProgress);
@@ -9987,15 +10348,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 needLayoutText(diff, 0, false);
 
                 final FrameLayout.LayoutParams params1 = (FrameLayout.LayoutParams) nameTextView.getLayoutParams();
-                float nameX = viewportWidth / 2f - (params1.leftMargin + Math.min(nameTextView.getExactWidth(), params1.width) * nameScale * 0.5f);
+                float nameX = computeAlignedX(viewportWidth, params1.leftMargin, 0f, Math.min(nameTextView.getExactWidth(), params1.width) * nameScale);
                 final FrameLayout.LayoutParams params2 = (FrameLayout.LayoutParams) onlineTextView.getLayoutParams();
                 final float onlineMaxWidth = params2.width;
                 final float onlinePadding = !hasFallbackPhoto && onlineTextView.getExactWidth() <= onlineMaxWidth - onlineTextView.getPaddingLeft() - onlineTextView.getPaddingRight() ? onlineTextView.getPaddingLeft() : 0;
-                float onlineX = viewportWidth / 2f - (params2.leftMargin + onlinePadding + Math.min(onlineTextView.getExactWidth(), onlineMaxWidth) * 0.5f);
+                float onlineX = computeAlignedX(viewportWidth, params2.leftMargin, onlinePadding, Math.min(onlineTextView.getExactWidth(), onlineMaxWidth));
                 final FrameLayout.LayoutParams params3 = (FrameLayout.LayoutParams) idTextView.getLayoutParams();
                 final float idMaxWidth = params3.width;
                 final float idPadding = idTextView.getExactWidth() <= idMaxWidth - idTextView.getPaddingLeft() - idTextView.getPaddingRight() ? idTextView.getPaddingLeft() : 0;
-                float idX = viewportWidth / 2f - (params3.leftMargin + idPadding + Math.min(idTextView.getExactWidth(), idMaxWidth) * 0.5f);
+                float idX = computeAlignedX(viewportWidth, params3.leftMargin, idPadding, Math.min(idTextView.getExactWidth(), idMaxWidth));
 
                 this.nameX = nameX;
                 this.onlineX = onlineX;
@@ -10078,12 +10439,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         float nameScale = 1.0f + 0.12f;
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) nameTextView.getLayoutParams();
-        nameX = listView.getMeasuredWidth() / 2f - (params.leftMargin + nameTextView.getExactWidth() * nameScale * 0.5f);
+        nameX = computeAlignedX(listView.getMeasuredWidth(), params.leftMargin, 0f, nameTextView.getExactWidth() * nameScale);
         params = (FrameLayout.LayoutParams) onlineTextView.getLayoutParams();
-        onlineX = listView.getMeasuredWidth() / 2f - (params.leftMargin + (hasFallbackPhoto ? 0 : onlineTextView.getPaddingLeft()) + onlineTextView.getExactWidth() * 0.5f);
         onlineTextRatingPadding = hasFallbackPhoto ? 0 : onlineTextView.getPaddingLeft();
+        onlineX = computeAlignedX(listView.getMeasuredWidth(), params.leftMargin, onlineTextRatingPadding, onlineTextView.getExactWidth());
         params = (FrameLayout.LayoutParams) idTextView.getLayoutParams();
-        idX = listView.getMeasuredWidth() / 2f - (params.leftMargin + idTextView.getExactWidth() * 0.5f);
+        idX = computeAlignedX(listView.getMeasuredWidth(), params.leftMargin, 0f, idTextView.getExactWidth());
 
         if (playProfileAnimation != 2)
             storyView.setAlpha(1f);
@@ -10827,6 +11188,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             final long nexusVersion = NexusProfileConfig.getConfigVersion();
             if (lastNexusProfileConfigVersion != nexusVersion) {
                 lastNexusProfileConfigVersion = nexusVersion;
+                if (isOwnMyProfile()) {
+                    applyOwnProfileActions();
+                    applyNexusElementVisibility();
+                    updateRowsIds();
+                    if (listAdapter != null) {
+                        listAdapter.notifyDataSetChanged();
+                    }
+                    if (avatarImage != null) {
+                        avatarImage.setRoundRadiusForExpand((int) AndroidUtilities.lerp(getSmallAvatarRoundRadius(), 0f, currentExpandAnimatorValue));
+                    }
+                }
                 final boolean backdropDesign = isBackdropDesignActive();
                 if (buttonsGlass != null) {
                     buttonsGlass.setColoredSource(backdropDesign || isNexusCustomBackdropActive() ? backdrop.getSectionsSource() : null);
@@ -10847,6 +11219,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     backdrop.clearNexusCustom();
                     onBackdropChanged();
                 }
+                updateContentLight(false);
                 if (lastLightStatusBar != isLightStatusBar()) {
                     lastLightStatusBar = !lastLightStatusBar;
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needCheckSystemBarColors, true);
@@ -10854,6 +11227,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 applyPagesInsets();
                 updateHeaderFadeColor();
                 updateHeaderButtonsColors();
+                fixLayout();
+                needLayout(false);
+            }
+            if (avatarContainer2 != null) {
+                avatarContainer2.invalidate();
             }
         }
         updateItemsUsername();
@@ -11174,11 +11552,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         topView.setBackgroundColor(ColorUtils.blendARGB(actionBarColor, color, progress));
         timerDrawable.setBackgroundColor(ColorUtils.blendARGB(actionBarColor2, color, progress));
 
-        color = peerColor != null ? Color.WHITE : AvatarDrawable.getIconColorForId(userId != 0 || ChatObject.isChannel(chatId, currentAccount) && !currentChat.megagroup ? 5 : chatId, resourcesProvider);
+        color = isNexusCustomBackdropActive()
+                ? getProfileHeaderIconColor()
+                : (peerColor != null ? Color.WHITE : AvatarDrawable.getIconColorForId(userId != 0 || ChatObject.isChannel(chatId, currentAccount) && !currentChat.megagroup ? 5 : chatId, resourcesProvider));
         int iconColor = getThemedColor(Theme.key_actionBarDefaultIcon);
         actionBar.setItemsColor(ColorUtils.blendARGB(iconColor, color, avatarAnimationProgress), false);
 
-        color = peerColor != null ? Color.WHITE : getThemedColor(Theme.key_profile_title);
+        color = getProfileHeaderTitleColor();
         int titleColor = /*peerColor != null ? Color.WHITE :*/ getThemedColor(Theme.key_actionBarDefaultTitle);
         if (nameTextView != null && playProfileAnimation != 2) {
             nameTextView.setTextColor(ColorUtils.blendARGB(titleColor, color, progress));
@@ -11188,7 +11568,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         int subtitleColor = getThemedColor(isOnline[0] ? Theme.key_chat_status : Theme.key_actionBarDefaultSubtitle);
         if (onlineTextView != null && playProfileAnimation != 2) {
             // from the colors of the header of the chat, where the status moves from
-            onlineTextView.setTextColor(ColorUtils.blendARGB(subtitleColor, applyPeerColor(color, true, isOnline[0]), progress));
+            int targetSubtitle = isNexusCustomBackdropActive()
+                    ? getNexusHeaderSubtitleColor(isOnline[0])
+                    : applyPeerColor(color, true, isOnline[0]);
+            onlineTextView.setTextColor(ColorUtils.blendARGB(subtitleColor, targetSubtitle, progress));
         }
         extraHeight = initialAnimationExtraHeight * progress;
         color = AvatarDrawable.getProfileColorForId(userId != 0 ? userId : chatId, resourcesProvider);
@@ -11992,6 +12375,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         channelBalanceRow = -1;
         balanceDividerRow = -1;
         hasMusic = false;
+        extraInfoDividerRows.clear();
         hasBalance = userId != 0 && userInfo != null && userInfo.wallet_card != null
                 && (imageUpdater == null || myProfile);
 
@@ -12039,7 +12423,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         if (userId != 0) {
             TLRPC.User user = getMessagesController().getUser(userId);
-            if (userInfo != null && userInfo.saved_music != null && (imageUpdater == null || myProfile)) {
+            if (userInfo != null && userInfo.saved_music != null && (imageUpdater == null || myProfile)
+                    && !(isOwnMyProfile() && NexusProfileConfig.isHideMusicPill())) {
                 hasMusic = true;
             }
 
@@ -12134,52 +12519,154 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     unofficialSecurityRiskDividerRow = rowCount++;
                 }
 
-                if (userInfo != null && (userInfo.flags2 & 64) != 0 && (profileChannelMessageFetcher == null || !profileChannelMessageFetcher.loaded || !profileChannelMessageFetcher.messageObjects.isEmpty())) {
-                    final TLRPC.Chat channel = getMessagesController().getChat(userInfo.personal_channel_id);
-                    if (channel != null && (ChatObject.isPublic(channel) || !ChatObject.isNotInChat(channel))) {
-                        channelRow = rowCount++;
-                        channelDividerRow = rowCount++;
+                if (isOwnMyProfile()) {
+                    final List<String> blockOrder = NexusProfileConfig.getBlockOrder();
+                    final List<String> infoRowOrder = NexusProfileConfig.getInfoRowOrder();
+                    final Set<String> hiddenRows = NexusProfileConfig.getHiddenInfoRows();
+                    final boolean separateCards = NexusProfileConfig.isSeparateInfoCards();
+                    for (String blockKey : blockOrder) {
+                        if (NexusProfileConfig.BLOCK_CHANNEL.equals(blockKey)) {
+                            if (userInfo != null && (userInfo.flags2 & 64) != 0 && (profileChannelMessageFetcher == null || !profileChannelMessageFetcher.loaded || !profileChannelMessageFetcher.messageObjects.isEmpty())) {
+                                final TLRPC.Chat channel = getMessagesController().getChat(userInfo.personal_channel_id);
+                                if (channel != null && (ChatObject.isPublic(channel) || !ChatObject.isNotInChat(channel))) {
+                                    channelRow = rowCount++;
+                                    channelDividerRow = rowCount++;
+                                }
+                            }
+                        } else if (NexusProfileConfig.BLOCK_INFO.equals(blockKey)) {
+                            infoStartRow = rowCount;
+                            int addedInfoRows = 0;
+                            for (String infoKey : infoRowOrder) {
+                                if (hiddenRows.contains(infoKey)) {
+                                    continue;
+                                }
+                                if (NexusProfileConfig.INFO_PHONE.equals(infoKey)) {
+                                    if (!isBot && (hasPhone || !hasInfo) && !hidePhone) {
+                                        if (separateCards && addedInfoRows > 0) {
+                                            extraInfoDividerRows.add(rowCount++);
+                                        }
+                                        phoneRow = rowCount++;
+                                        addedInfoRows++;
+                                    }
+                                } else if (NexusProfileConfig.INFO_BIO.equals(infoKey)) {
+                                    if (userInfo != null && !TextUtils.isEmpty(userInfo.about)) {
+                                        if (separateCards && addedInfoRows > 0) {
+                                            extraInfoDividerRows.add(rowCount++);
+                                        }
+                                        userInfoRow = rowCount++;
+                                        addedInfoRows++;
+                                    }
+                                } else if (NexusProfileConfig.INFO_USERNAME.equals(infoKey)) {
+                                    if (user != null && username != null) {
+                                        if (separateCards && addedInfoRows > 0) {
+                                            extraInfoDividerRows.add(rowCount++);
+                                        }
+                                        usernameRow = rowCount++;
+                                        addedInfoRows++;
+                                    }
+                                } else if (NexusProfileConfig.INFO_BIRTHDAY.equals(infoKey)) {
+                                    if (userInfo != null && userInfo.birthday != null) {
+                                        if (separateCards && addedInfoRows > 0) {
+                                            extraInfoDividerRows.add(rowCount++);
+                                        }
+                                        birthdayRow = rowCount++;
+                                        addedInfoRows++;
+                                    }
+                                } else if (NexusProfileConfig.INFO_BUSINESS.equals(infoKey)) {
+                                    if (userInfo != null && (userInfo.business_work_hours != null || userInfo.business_location != null)) {
+                                        if (userInfo.business_work_hours != null) {
+                                            if (separateCards && addedInfoRows > 0) {
+                                                extraInfoDividerRows.add(rowCount++);
+                                            }
+                                            bizHoursRow = rowCount++;
+                                            addedInfoRows++;
+                                        }
+                                        if (userInfo.business_location != null) {
+                                            if (separateCards && addedInfoRows > 0) {
+                                                extraInfoDividerRows.add(rowCount++);
+                                            }
+                                            bizLocationRow = rowCount++;
+                                            addedInfoRows++;
+                                        }
+                                    }
+                                }
+                            }
+                            if (user != null && !user.restriction_reason.isEmpty()) {
+                                if (separateCards && addedInfoRows > 0) {
+                                    extraInfoDividerRows.add(rowCount++);
+                                }
+                                restrictionReasonRow = rowCount++;
+                                addedInfoRows++;
+                            }
+                            if (userInfo != null && userInfo.note != null) {
+                                if (separateCards && addedInfoRows > 0) {
+                                    extraInfoDividerRows.add(rowCount++);
+                                }
+                                noteRow = rowCount++;
+                                addedInfoRows++;
+                            }
+                            infoEndRow = rowCount - 1;
+                            if (addedInfoRows > 0) {
+                                infoSectionRow = rowCount++;
+                            } else {
+                                infoStartRow = -1;
+                                infoEndRow = -1;
+                            }
+                        } else if (NexusProfileConfig.BLOCK_LINKED_COMMUNITY.equals(blockKey)) {
+                            if (user != null && user.linked_community_id != 0) {
+                                linkedCommunityRow = rowCount++;
+                                linkedCommunityDividerRow = rowCount++;
+                            }
+                        }
                     }
-                }
-                infoStartRow = rowCount;
-                if (!isBot && (hasPhone || !hasInfo)) {
-                    phoneRow = hidePhone ? -1 : rowCount++;
-                }
-                if (userInfo != null && !TextUtils.isEmpty(userInfo.about)) {
-                    userInfoRow = rowCount++;
-                }
-                if (user != null && username != null) {
-                    usernameRow = rowCount++;
-                }
-                if (user != null && !user.restriction_reason.isEmpty()) {
-                    restrictionReasonRow = rowCount++;
-                }
-                if (userInfo != null) {
-                    if (userInfo.birthday != null) {
-                        birthdayRow = rowCount++;
+                } else {
+                    if (userInfo != null && (userInfo.flags2 & 64) != 0 && (profileChannelMessageFetcher == null || !profileChannelMessageFetcher.loaded || !profileChannelMessageFetcher.messageObjects.isEmpty())) {
+                        final TLRPC.Chat channel = getMessagesController().getChat(userInfo.personal_channel_id);
+                        if (channel != null && (ChatObject.isPublic(channel) || !ChatObject.isNotInChat(channel))) {
+                            channelRow = rowCount++;
+                            channelDividerRow = rowCount++;
+                        }
                     }
-                    if (userInfo.business_work_hours != null) {
-                        bizHoursRow = rowCount++;
+                    infoStartRow = rowCount;
+                    if (!isBot && (hasPhone || !hasInfo)) {
+                        phoneRow = hidePhone ? -1 : rowCount++;
                     }
-                    if (userInfo.business_location != null) {
-                        bizLocationRow = rowCount++;
+                    if (userInfo != null && !TextUtils.isEmpty(userInfo.about)) {
+                        userInfoRow = rowCount++;
                     }
-                    if (userInfo.note != null) {
-                        noteRow = rowCount++;
+                    if (user != null && username != null) {
+                        usernameRow = rowCount++;
                     }
-                }
-                if (actionsView == null && userId != getUserConfig().getClientUserId()) {
-                    notificationsRow = rowCount++;
-                }
-                if (isBot && user != null && user.bot_has_main_app) {
-                    botAppRow = rowCount++;
-                }
-                infoEndRow = rowCount - 1;
-                infoSectionRow = rowCount++;
+                    if (user != null && !user.restriction_reason.isEmpty()) {
+                        restrictionReasonRow = rowCount++;
+                    }
+                    if (userInfo != null) {
+                        if (userInfo.birthday != null) {
+                            birthdayRow = rowCount++;
+                        }
+                        if (userInfo.business_work_hours != null) {
+                            bizHoursRow = rowCount++;
+                        }
+                        if (userInfo.business_location != null) {
+                            bizLocationRow = rowCount++;
+                        }
+                        if (userInfo.note != null) {
+                            noteRow = rowCount++;
+                        }
+                    }
+                    if (actionsView == null && userId != getUserConfig().getClientUserId()) {
+                        notificationsRow = rowCount++;
+                    }
+                    if (isBot && user != null && user.bot_has_main_app) {
+                        botAppRow = rowCount++;
+                    }
+                    infoEndRow = rowCount - 1;
+                    infoSectionRow = rowCount++;
 
-                if (user != null && user.linked_community_id != 0) {
-                    linkedCommunityRow = rowCount++;
-                    linkedCommunityDividerRow = rowCount++;
+                    if (user != null && user.linked_community_id != 0) {
+                        linkedCommunityRow = rowCount++;
+                        linkedCommunityDividerRow = rowCount++;
+                    }
                 }
 
                 if (isBot && userInfo != null && userInfo.starref_program != null && (userInfo.starref_program.flags & 2) == 0 && getMessagesController().config.starrefConnectAllowed.get()) {
@@ -12530,10 +13017,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (verifiedCrossfadeDrawable == null) {
             verifiedDrawable = Theme.profile_verifiedDrawable.getConstantState().newDrawable().mutate();
             verifiedCheckDrawable = Theme.profile_verifiedCheckDrawable.getConstantState().newDrawable().mutate();
-            if (peerColor != null) {
-                int color = Theme.adaptHSV(peerColor.hasColor6(Theme.isCurrentThemeDark()) ? peerColor.getColor5() : peerColor.getColor3(), +.1f, Theme.isCurrentThemeDark() ? -.1f : -.08f);
+            if (peerColor != null || isNexusCustomBackdropActive()) {
+                int color = getProfileVerifiedBgColor();
                 verifiedDrawable.setColorFilter(AndroidUtilities.getOffsetColor(color, getThemedColor(Theme.key_player_actionBarTitle), mediaHeaderAnimationProgress, 1.0f), PorterDuff.Mode.MULTIPLY);
-                color = Color.WHITE;
+                color = getProfileVerifiedCheckColor();
                 verifiedCheckDrawable.setColorFilter(AndroidUtilities.getOffsetColor(color, getThemedColor(Theme.key_windowBackgroundWhite), mediaHeaderAnimationProgress, 1.0f), PorterDuff.Mode.MULTIPLY);
             }
             verifiedCrossfadeDrawable = new CrossfadeDrawable(
@@ -12617,19 +13104,26 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private void updateEmojiStatusDrawableColor(float progress) {
         final int fromColor;
-        if (peerColor != null) {
+        if (isNexusCustomBackdropActive()) {
+            fromColor = isNexusHeaderTextLight()
+                    ? NexusPaletteExtractor.TEXT_DARK
+                    : ColorUtils.blendARGB(NexusProfileConfig.getAccentColor(), Color.WHITE, 0.35f);
+        } else if (peerColor != null) {
             fromColor = ColorUtils.blendARGB(peerColor.getStoryColor1(Theme.isCurrentThemeDark()), 0xFFFFFFFF, 0.25f);
         } else {
             fromColor = AndroidUtilities.getOffsetColor(getThemedColor(Theme.key_profile_verifiedBackground), getThemedColor(Theme.key_player_actionBarTitle), mediaHeaderAnimationProgress, 1.0f);
         }
         // the simple header's title color, light over the profile's colours
-        final int titleColor = ColorUtils.blendARGB(getThemedColor(Theme.key_player_actionBarTitle), Color.WHITE, contentLight);
-        final int color = ColorUtils.blendARGB(ColorUtils.blendARGB(fromColor, 0xffffffff, progress), titleColor, Math.max(mediaHeaderAnimationProgress, headerBlurFactor));
+        final int titleColor = isNexusCustomBackdropActive()
+                ? ColorUtils.blendARGB(getProfileHeaderTitleColor(), getThemedColor(Theme.key_player_actionBarTitle), Math.max(mediaHeaderAnimationProgress, headerBlurFactor))
+                : ColorUtils.blendARGB(getThemedColor(Theme.key_player_actionBarTitle), Color.WHITE, contentLight);
+        final float headerBlend = Math.max(mediaHeaderAnimationProgress, headerBlurFactor);
+        final int color = ColorUtils.blendARGB(ColorUtils.blendARGB(fromColor, 0xffffffff, progress), titleColor, headerBlend);
         if (emojiStatusDrawable != null) {
             emojiStatusDrawable.setColor(color);
         }
         if (botVerificationDrawable != null) {
-            botVerificationDrawable.setColor(ColorUtils.blendARGB(ColorUtils.blendARGB(fromColor, 0x99ffffff, progress), getThemedColor(Theme.key_player_actionBarTitle), mediaHeaderAnimationProgress));
+            botVerificationDrawable.setColor(ColorUtils.blendARGB(ColorUtils.blendARGB(fromColor, 0x99ffffff, progress), titleColor, headerBlend));
         }
         if (animatedStatusView != null) {
             animatedStatusView.setColor(color);
@@ -12654,17 +13148,20 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         final int newTop = ActionBar.getCurrentActionBarHeight() + (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0);
+        final int actionsHeightPx = dp(getOwnProfileActionsHeightDp());
         actionsView.isOpeningLayout = openAnimationInProgress;
 
-        if (openAnimationInProgress && playProfileAnimation == 2 && avatarContainer != null) {
+        if (actionsHeightPx <= 0) {
+            actionsView.setVisibility(View.GONE);
+        } else if (openAnimationInProgress && playProfileAnimation == 2 && avatarContainer != null) {
             float vh = avatarContainer.getHeight() * avatarContainer.getScaleY();
             actionsView.clipHeight = avatarContainer.getY() + vh;
             actionsView.setAlpha(avatarAnimationProgress);
-            actionsView.updatePosition(listView.getMeasuredWidth(), dp(74));
+            actionsView.updatePosition(listView.getMeasuredWidth(), actionsHeightPx);
         } else {
             actionsView.clipHeight = -1;
             float bottom = extraHeight + newTop - dp(hasMusic || hasBalance ? 25 : 0);
-            float height = Math.min(dp(74), bottom - newTop);
+            float height = Math.min(actionsHeightPx, bottom - newTop);
             actionsView.updatePosition(bottom - height, height);
         }
 
@@ -12684,22 +13181,23 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         final int newTop = ActionBar.getCurrentActionBarHeight() + (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0);
+        final int actionsHeightPx = dp(getOwnProfileActionsHeightDp());
 //        musicView.isOpeningLayout = openAnimationInProgress;
 
         if (openAnimationInProgress && playProfileAnimation == 2 && avatarContainer != null) {
 //            float vh = avatarContainer.getHeight() * avatarContainer.getScaleY();
 //            musicView.clipHeight = avatarContainer.getY() + vh;
             musicView.setAlpha(avatarAnimationProgress);
-            musicView.updatePosition(listView.getMeasuredWidth() + dp(74), getActionsExtraHeight() - dp(74));
+            musicView.updatePosition(listView.getMeasuredWidth() + actionsHeightPx, getActionsExtraHeight() - actionsHeightPx);
         } else {
             if (openAnimationInProgress) {
                 musicView.setAlpha(avatarAnimationProgress);
             }
 
 //            musicView.clipHeight = -1;
-            float bottom = extraHeight + newTop + dp(74);
+            float bottom = extraHeight + newTop + actionsHeightPx;
             float height = Math.min(getActionsExtraHeight(), bottom - newTop);
-            musicView.updatePosition(bottom - height, height - dp(74));
+            musicView.updatePosition(bottom - height, height - actionsHeightPx);
         }
     }
 
@@ -13300,12 +13798,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             actionBar.setItemsBackgroundColor(ColorUtils.blendARGB(peerColor != null ? Theme.ACTION_BAR_WHITE_SELECTOR_COLOR : peerColor != null ? 0x20ffffff : getThemedColor(Theme.key_avatar_actionBarSelectorBlue), getThemedColor(Theme.key_actionBarActionModeDefaultSelector), mediaHeaderAnimationProgress), false);
         }
         if (verifiedDrawable != null) {
-            final int color1 = peerColor != null ? Theme.adaptHSV(ColorUtils.blendARGB(peerColor.getColor2(), peerColor.hasColor6(Theme.isCurrentThemeDark()) ? peerColor.getColor5() : peerColor.getColor3(), .4f), +.1f, Theme.isCurrentThemeDark() ? -.1f : -.08f) : getThemedColor(Theme.key_profile_verifiedBackground);
+            final int color1 = getProfileVerifiedBgColor();
             final int color2 = getThemedColor(Theme.key_player_actionBarTitle);
             verifiedDrawable.setColorFilter(AndroidUtilities.getOffsetColor(color1, color2, mediaHeaderAnimationProgress, 1.0f), PorterDuff.Mode.MULTIPLY);
         }
         if (verifiedCheckDrawable != null) {
-            final int color1 = peerColor != null ? Color.WHITE : dontApplyPeerColor(getThemedColor(Theme.key_profile_verifiedCheck));
+            final int color1 = getProfileVerifiedCheckColor();
             final int color2 = getThemedColor(Theme.key_windowBackgroundWhite);
             verifiedCheckDrawable.setColorFilter(AndroidUtilities.getOffsetColor(color1, color2, mediaHeaderAnimationProgress, 1.0f), PorterDuff.Mode.MULTIPLY);
         }
@@ -15698,6 +16196,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     position == phoneSuggestionSectionRow || position == premiumSectionsRow || position == reportDividerRow || position == inviteToBotDividerRow ||
                     position == channelDividerRow || position == graceSuggestionSectionRow || position == balanceDividerRow ||
                     position == botPermissionsDivider || position == channelBalanceSectionRow || position == unofficialSecurityRiskDividerRow
+                    || extraInfoDividerRows.contains(position)
             ) {
                 return VIEW_TYPE_SHADOW;
             } else if (position >= membersStartRow && position < membersEndRow) {
@@ -17201,7 +17700,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         } else if (mediaHeaderVisible || headerBlurFactor > 0.5f) {
             color = getThemedColor(Theme.key_windowBackgroundWhite);
         } else if (isNexusCustomBackdropActive() && getBackdropProgress() > 0.5f) {
-            return NexusProfileConfig.isEffectiveLightBackdrop();
+            return isNexusTopBarLight();
         } else if (contentLightTarget && getScreenBackdropProgress() > 0.5f) {
             // the status bar over the profile's colours is white, as the texts over them
             return false;
@@ -18480,7 +18979,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             }
                         }
                         if (lockIconDrawable != null) {
-                            lockIconDrawable.setColorFilter(peerColor != null ? Color.WHITE : getThemedColor(Theme.key_chat_lockIcon), PorterDuff.Mode.MULTIPLY);
+                            lockIconDrawable.setColorFilter(getProfileLockIconColor(0f), PorterDuff.Mode.MULTIPLY);
                         }
                         if (scamDrawable != null) {
                             scamDrawable.setColor(getThemedColor(Theme.key_avatar_subtitleInProfileBlue));

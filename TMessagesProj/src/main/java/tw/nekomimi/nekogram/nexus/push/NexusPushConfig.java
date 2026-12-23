@@ -108,15 +108,22 @@ public final class NexusPushConfig {
         if (prefs != null) {
             prefs.edit().putBoolean(KEY_KEEP_ALIVE_FOREGROUND, enabled).apply();
         }
-        SharedPreferences globalNotif = getNotificationsPreferences(0);
-        if (globalNotif != null) {
-            globalNotif.edit().putBoolean(KEY_PUSH_SERVICE, enabled).apply();
-        }
         int selectedAccount = UserConfig.selectedAccount;
-        if (selectedAccount > 0) {
-            SharedPreferences selectedNotif = getNotificationsPreferences(selectedAccount);
-            if (selectedNotif != null) {
-                selectedNotif.edit().putBoolean(KEY_PUSH_SERVICE, enabled).apply();
+        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            SharedPreferences notifPrefs = getNotificationsPreferences(account);
+            if (notifPrefs == null) {
+                continue;
+            }
+            boolean shouldSync = account == 0 || account == selectedAccount || notifPrefs.contains(KEY_PUSH_SERVICE);
+            if (!shouldSync) {
+                try {
+                    UserConfig uc = UserConfig.getInstance(account);
+                    shouldSync = uc != null && uc.isClientActivated();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (shouldSync) {
+                notifPrefs.edit().putBoolean(KEY_PUSH_SERVICE, enabled).apply();
             }
         }
     }

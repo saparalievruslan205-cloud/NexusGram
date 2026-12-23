@@ -1328,7 +1328,11 @@ public class RLottieDrawable extends BitmapDrawable implements Animatable, Bitma
         masterParent = new WeakReference<>(parent);
     }
 
-    private boolean canLoadFrames() {
+    public boolean isRecycled() {
+        return isRecycled;
+    }
+
+    public boolean canLoadFrames() {
         if (precache) {
             return bitmapsCache != null || fallbackCache;
         } else {

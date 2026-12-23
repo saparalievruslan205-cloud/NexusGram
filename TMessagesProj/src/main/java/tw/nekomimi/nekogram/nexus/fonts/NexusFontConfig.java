@@ -36,20 +36,57 @@ public final class NexusFontConfig {
     public static final String BUILTIN_PREFIX = "builtin:";
     public static final String CUSTOM_PREFIX = "custom:";
 
+    public enum FontCategory {
+        CLASSIC,
+        GAMING_PIXEL,
+        CYBER_SCIFI,
+        FANTASY_RPG,
+        STYLIZED
+    }
+
     public enum BuiltInFont {
-        SYSTEM("builtin:system", null, null, null, null),
-        ROBOTO_CLASSIC("builtin:roboto", "sans-serif", null, null, null),
-        ROBOTO_LIGHT("builtin:roboto_light", "sans-serif-light", null, null, null),
-        ROBOTO_CONDENSED("builtin:roboto_condensed", "sans-serif-condensed", null, null, null),
-        SERIF_CLASSIC("builtin:serif", "serif", null, null, null),
-        MERRIWEATHER("builtin:merriweather", null, "fonts/mw_bold.ttf", "fonts/mw_bolditalic.ttf", null),
-        MONOSPACE_CLASSIC("builtin:monospace", "monospace", null, null, null),
-        ROBOTO_MONO("builtin:roboto_mono", null, "fonts/rmono_var.ttf", null, null),
-        CASUAL("builtin:casual", "casual", null, null, null),
-        CURSIVE("builtin:cursive", "cursive", null, null, null),
-        SMALLCAPS("builtin:smallcaps", "sans-serif-smallcaps", null, null, null);
+        SYSTEM("builtin:system", FontCategory.CLASSIC, null, null, null, null),
+        ROBOTO_CLASSIC("builtin:roboto", FontCategory.CLASSIC, "sans-serif", null, null, null),
+        ROBOTO_LIGHT("builtin:roboto_light", FontCategory.CLASSIC, "sans-serif-light", null, null, null),
+        ROBOTO_CONDENSED("builtin:roboto_condensed", FontCategory.CLASSIC, "sans-serif-condensed", null, null, null),
+        SERIF_CLASSIC("builtin:serif", FontCategory.CLASSIC, "serif", null, null, null),
+        MERRIWEATHER("builtin:merriweather", FontCategory.CLASSIC, null, "fonts/mw_bold.ttf", "fonts/mw_bolditalic.ttf", null),
+        MONOSPACE_CLASSIC("builtin:monospace", FontCategory.CLASSIC, "monospace", null, null, null),
+        ROBOTO_MONO("builtin:roboto_mono", FontCategory.CLASSIC, null, "fonts/rmono_var.ttf", null, null),
+        CASUAL("builtin:casual", FontCategory.CLASSIC, "casual", null, null, null),
+        CURSIVE("builtin:cursive", FontCategory.CLASSIC, "cursive", null, null, null),
+        SMALLCAPS("builtin:smallcaps", FontCategory.CLASSIC, "sans-serif-smallcaps", null, null, null),
+
+        // Games & Pixel (verified full Cyrillic + Latin + Yo)
+        MONOCRAFT("builtin:monocraft", FontCategory.GAMING_PIXEL, null, "fonts/nexus_monocraft.ttf", null, "fonts/nexus_monocraft_bold.ttf"),
+        PRESS_START_2P("builtin:press_start_2p", FontCategory.GAMING_PIXEL, null, "fonts/nexus_press_start.ttf", null, null),
+        HANDJET("builtin:handjet", FontCategory.GAMING_PIXEL, null, "fonts/nexus_handjet.ttf", null, null),
+
+        // Cyberpunk & Sci-Fi
+        TEKTUR("builtin:tektur", FontCategory.CYBER_SCIFI, null, "fonts/nexus_tektur.ttf", null, null),
+        RUSSO_ONE("builtin:russo_one", FontCategory.CYBER_SCIFI, null, "fonts/nexus_russo.ttf", null, null),
+        KELLY_SLAB("builtin:kelly_slab", FontCategory.CYBER_SCIFI, null, "fonts/nexus_kelly_slab.ttf", null, null),
+        PLAY("builtin:play", FontCategory.CYBER_SCIFI, null, "fonts/nexus_play.ttf", null, null),
+        JURA("builtin:jura", FontCategory.CYBER_SCIFI, null, "fonts/nexus_jura.ttf", null, null),
+        EXO_2("builtin:exo_2", FontCategory.CYBER_SCIFI, null, "fonts/nexus_exo2.ttf", null, null),
+
+        // Fantasy & RPG
+        PHILOSOPHER("builtin:philosopher", FontCategory.FANTASY_RPG, null, "fonts/nexus_philosopher.ttf", null, "fonts/nexus_philosopher_bold.ttf"),
+        UNDERDOG("builtin:underdog", FontCategory.FANTASY_RPG, null, "fonts/nexus_underdog.ttf", null, null),
+        KURALE("builtin:kurale", FontCategory.FANTASY_RPG, null, "fonts/nexus_kurale.ttf", null, null),
+        FORUM("builtin:forum", FontCategory.FANTASY_RPG, null, "fonts/nexus_forum.ttf", null, null),
+
+        // Stylized & Handwritten
+        COMFORTAA("builtin:comfortaa", FontCategory.STYLIZED, null, "fonts/nexus_comfortaa.ttf", null, null),
+        RUBIK_GLITCH("builtin:rubik_glitch", FontCategory.STYLIZED, null, "fonts/nexus_rubik_glitch.ttf", null, null),
+        RUBIK_BUBBLES("builtin:rubik_bubbles", FontCategory.STYLIZED, null, "fonts/nexus_rubik_bubbles.ttf", null, null),
+        CAVEAT("builtin:caveat", FontCategory.STYLIZED, null, "fonts/nexus_caveat.ttf", null, null),
+        NEUCHA("builtin:neucha", FontCategory.STYLIZED, null, "fonts/nexus_neucha.ttf", null, null),
+        JETBRAINS_MONO("builtin:jetbrains_mono", FontCategory.STYLIZED, null, "fonts/nexus_jetbrains_mono.ttf", null, null),
+        PACIFICO("builtin:pacifico", FontCategory.STYLIZED, null, "fonts/nexus_pacifico.ttf", null, null);
 
         public final String id;
+        @NonNull public final FontCategory category;
         @Nullable public final String systemFamily;
         @Nullable public final String assetRegularPath;
         @Nullable public final String assetItalicPath;
@@ -57,11 +94,13 @@ public final class NexusFontConfig {
 
         BuiltInFont(
                 @NonNull String id,
+                @NonNull FontCategory category,
                 @Nullable String systemFamily,
                 @Nullable String assetRegularPath,
                 @Nullable String assetItalicPath,
                 @Nullable String assetBoldPath) {
             this.id = id;
+            this.category = category;
             this.systemFamily = systemFamily;
             this.assetRegularPath = assetRegularPath;
             this.assetItalicPath = assetItalicPath;
@@ -167,8 +206,8 @@ public final class NexusFontConfig {
     private static final AtomicInteger FONT_VERSION = new AtomicInteger(1);
 
     @Nullable
-    private static Context loadedContext;
-    private static boolean loaded;
+    private static volatile Context loadedContext;
+    private static volatile boolean loaded;
 
     @NonNull
     private static volatile String activeFontId = BuiltInFont.SYSTEM.id;
@@ -380,7 +419,12 @@ public final class NexusFontConfig {
         Runnable task = () -> {
             try {
                 File storageRoot = getFontsStorageDir();
-                if (!dir.getAbsolutePath().startsWith(storageRoot.getAbsolutePath())) {
+                String rootCanonical = storageRoot.getCanonicalPath();
+                if (!rootCanonical.endsWith(File.separator)) {
+                    rootCanonical = rootCanonical + File.separator;
+                }
+                String dirCanonical = dir.getCanonicalPath();
+                if (!dirCanonical.startsWith(rootCanonical)) {
                     return;
                 }
                 deleteRecursively(dir);
@@ -452,16 +496,13 @@ public final class NexusFontConfig {
         if (loaded && context == loadedContext) {
             return;
         }
-        loadedContext = context;
-        loaded = true;
-        customFonts.clear();
-        activeFontId = BuiltInFont.SYSTEM.id;
-        applyToMonospace = false;
-
         SharedPreferences prefs = getPreferences();
         if (prefs == null) {
             return;
         }
+        customFonts.clear();
+        activeFontId = BuiltInFont.SYSTEM.id;
+        applyToMonospace = false;
         try {
             String savedId = prefs.getString(KEY_ACTIVE_ID, BuiltInFont.SYSTEM.id);
             applyToMonospace = prefs.getBoolean(KEY_APPLY_MONOSPACE, false);
@@ -499,6 +540,8 @@ public final class NexusFontConfig {
         } catch (Throwable e) {
             FileLog.e("NexusFontConfig load failed", e);
         }
+        loadedContext = context;
+        loaded = true;
     }
 
     @Nullable

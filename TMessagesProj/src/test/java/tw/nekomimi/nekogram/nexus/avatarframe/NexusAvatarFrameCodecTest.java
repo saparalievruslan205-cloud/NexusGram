@@ -112,6 +112,9 @@ public class NexusAvatarFrameCodecTest {
                 .setImageScale(5.0f)
                 .setImageRotation(-999f)
                 .setImageAlpha(2.0f)
+                .setImageOffsetX(3.0f)
+                .setImageOffsetY(-2.0f)
+                .setDoodleCanvasRatio(9.0f)
                 .build();
 
         assertEquals(NexusAvatarFrameStyle.PRESET_NONE, clamped.presetId);
@@ -122,6 +125,9 @@ public class NexusAvatarFrameCodecTest {
         assertEquals(NexusAvatarFrameStyle.MAX_IMAGE_SCALE, clamped.imageScale, 0.001f);
         assertEquals(NexusAvatarFrameStyle.MIN_IMAGE_ROTATION, clamped.imageRotation, 0.001f);
         assertEquals(NexusAvatarFrameStyle.MAX_IMAGE_ALPHA, clamped.imageAlpha, 0.001f);
+        assertEquals(NexusAvatarFrameStyle.MAX_IMAGE_OFFSET, clamped.imageOffsetX, 0.001f);
+        assertEquals(NexusAvatarFrameStyle.MIN_IMAGE_OFFSET, clamped.imageOffsetY, 0.001f);
+        assertEquals(NexusAvatarFrameStyle.MAX_DOODLE_CANVAS_RATIO, clamped.doodleCanvasRatio, 0.001f);
     }
 
     @Test
@@ -144,6 +150,9 @@ public class NexusAvatarFrameCodecTest {
                 .setImageScale(1.15f)
                 .setImageRotation(15f)
                 .setImageAlpha(0.88f)
+                .setImageOffsetX(0.12f)
+                .setImageOffsetY(-0.25f)
+                .setDoodleCanvasRatio(1.45f)
                 .setCustomDoodlePath(doodleFile.getAbsolutePath())
                 .build();
 
@@ -164,6 +173,9 @@ public class NexusAvatarFrameCodecTest {
         assertEquals(original.imageScale, imported.imageScale, 0.001f);
         assertEquals(original.imageRotation, imported.imageRotation, 0.001f);
         assertEquals(original.imageAlpha, imported.imageAlpha, 0.001f);
+        assertEquals(original.imageOffsetX, imported.imageOffsetX, 0.001f);
+        assertEquals(original.imageOffsetY, imported.imageOffsetY, 0.001f);
+        assertEquals(original.doodleCanvasRatio, imported.doodleCanvasRatio, 0.001f);
 
         assertNotNull(imported.customFrameImagePath);
         assertNotNull(imported.customDoodlePath);

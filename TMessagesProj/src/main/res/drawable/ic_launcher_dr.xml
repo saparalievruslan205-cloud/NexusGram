@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group>
+        <clip-path android:pathData="M54,4 A50,50 0 1,1 53.99,4 Z" />
+
+        <!-- Background gradient matching ic_nexus_sky_bg -->
+        <path android:pathData="M0,0h108v108h-108z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="12"
+                    android:startY="6"
+                    android:endX="96"
+                    android:endY="102">
+                    <item android:color="#FF38C6FF" android:offset="0" />
+                    <item android:color="#FF1E9CE6" android:offset="0.52" />
+                    <item android:color="#FF126EC9" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <path android:pathData="M0,0h108v108h-108z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="radial"
+                    android:centerX="36"
+                    android:centerY="28"
+                    android:gradientRadius="58">
+                    <item android:color="#578CE8FF" android:offset="0" />
+                    <item android:color="#1A8CE8FF" android:offset="0.58" />
+                    <item android:color="#008CE8FF" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <path android:pathData="M0,0h108v108h-108z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="radial"
+                    android:centerX="82"
+                    android:centerY="86"
+                    android:gradientRadius="46">
+                    <item android:color="#420A4A8A" android:offset="0" />
+                    <item android:color="#000A4A8A" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Foreground Nexus mark scaled slightly to fill circle nicely -->
+        <group
+            android:pivotX="54"
+            android:pivotY="54"
+            android:scaleX="1.28"
+            android:scaleY="1.28">
+            <path
+                android:pathData="M 31.473,38.227 A 27.50,27.50 0 0,1 79.842,44.594"
+                android:fillColor="#00000000"
+                android:strokeColor="#FFFFFF"
+                android:strokeAlpha="0.74"
+                android:strokeWidth="2.5"
+                android:strokeLineCap="round" />
+            <path
+                android:pathData="M 76.527,69.773 A 27.50,27.50 0 0,1 28.158,63.406"
+                android:fillColor="#00000000"
+                android:strokeColor="#FFFFFF"
+                android:strokeAlpha="0.74"
+                android:strokeWidth="2.5"
+                android:strokeLineCap="round" />
+            <path
+                android:pathData="M 78.682,50.173 A 2.550,2.550 0 1,0 83.782,50.173 A 2.550,2.550 0 1,0 78.682,50.173 Z"
+                android:fillColor="#FFFFFF" />
+            <path
+                android:pathData="M 24.218,57.827 A 2.550,2.550 0 1,0 29.318,57.827 A 2.550,2.550 0 1,0 24.218,57.827 Z"
+                android:fillColor="#FFFFFF" />
+            <path
+                android:pathData="M 36.00,39.25 A 4.25,4.25 0 0,1 44.50,39.25 L 44.50,68.75 A 4.25,4.25 0 0,1 36.00,68.75 Z"
+                android:fillColor="#FFFFFF" />
+            <path
+                android:pathData="M 63.50,39.25 A 4.25,4.25 0 0,1 72.00,39.25 L 72.00,68.75 A 4.25,4.25 0 0,1 63.50,68.75 Z"
+                android:fillColor="#FFFFFF" />
+            <path
+                android:pathData="M 44.200,36.668 L 71.700,66.168 A 5.40,5.40 0 0,1 63.800,73.532 L 36.300,44.032 A 5.40,5.40 0 0,1 44.200,36.668 Z"
+                android:fillColor="#0D5BA3"
+                android:fillAlpha="0.22" />
+            <path
+                android:pathData="M 43.359,36.352 L 70.859,65.852 A 4.25,4.25 0 0,1 64.641,71.648 L 37.141,42.148 A 4.25,4.25 0 0,1 43.359,36.352 Z"
+                android:fillColor="#FFFFFF" />
+            <path
+                android:pathData="M 54.000,49.300 L 55.308,52.692 L 58.700,54.000 L 55.308,55.308 L 54.000,58.700 L 52.692,55.308 L 49.300,54.000 L 52.692,52.692 Z"
+                android:fillColor="#1E9CE6"
+                android:fillAlpha="0.38" />
+        </group>
+    </group>
+</vector>

@@ -1,6 +1,7 @@
 package tw.nekomimi.nekogram.nexus.fonts;
 
 import android.app.Application;
+import android.graphics.Typeface;
 
 import org.junit.After;
 import org.junit.Before;
@@ -10,6 +11,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.Utilities;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -17,6 +19,8 @@ import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -149,6 +153,100 @@ public class NexusFontTest {
         assertFalse(bad.isSuccess());
     }
 
+    @Test
+    public void importerZipSelectsBoldOverBlackAndItalicOverExtraLightAndIgnoresJunkCount() throws Exception {
+        byte[] regularBytes = padBytes(buildMinimalTtfWithFamilyName("WeightTest"), 11);
+        byte[] blackBytes = padBytes(buildMinimalTtfWithFamilyName("WeightTest"), 22);
+        byte[] boldBytes = padBytes(buildMinimalTtfWithFamilyName("WeightTest"), 33);
+        byte[] extraLightItalicBytes = padBytes(buildMinimalTtfWithFamilyName("WeightTest"), 44);
+        byte[] italicBytes = padBytes(buildMinimalTtfWithFamilyName("WeightTest"), 55);
+
+        ByteArrayOutputStream zipOutBytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(zipOutBytes)) {
+            for (int i = 0; i < 70; i++) {
+                putZipEntry(zos, "__MACOSX/._junk_" + i + ".ttf", new byte[]{1, 2, 3, 4});
+            }
+            putZipEntry(zos, "static/WeightTest-Black.ttf", blackBytes);
+            putZipEntry(zos, "static/WeightTest-Bold.ttf", boldBytes);
+            putZipEntry(zos, "static/WeightTest-ExtraLightItalic.ttf", extraLightItalicBytes);
+            putZipEntry(zos, "static/WeightTest-Italic.ttf", italicBytes);
+            putZipEntry(zos, "static/WeightTest-Regular.ttf", regularBytes);
+        }
+
+        NexusFontImporter.ImportResult res = NexusFontImporter.importFromStream(
+                new ByteArrayInputStream(zipOutBytes.toByteArray()),
+                "WeightTest.zip",
+                tempFontsRoot,
+                fontFile -> true
+        );
+        assertTrue(res.isSuccess());
+        assertEquals(1, res.importedEntries.size());
+        NexusFontConfig.CustomFontEntry imported = res.importedEntries.get(0);
+        assertEquals(regularBytes.length, new File(imported.regularPath).length());
+        assertNotNull(imported.boldPath);
+        assertEquals("Expected Bold over Black", boldBytes.length, new File(imported.boldPath).length());
+        assertNotNull(imported.italicPath);
+        assertEquals("Expected Italic over ExtraLightItalic", italicBytes.length, new File(imported.italicPath).length());
+    }
+
+    @Test
+    public void protectedIconTypefaceIsNotOverwrittenByResolveOrViewTree() {
+        Typeface protectedTf = Typeface.create("serif", Typeface.ITALIC);
+        NexusFontManager.registerProtectedTypeface(protectedTf);
+        NexusFontConfig.setActiveBuiltInFont(NexusFontConfig.BuiltInFont.MONOSPACE_CLASSIC);
+        assertTrue(NexusFontManager.isCustomFontActive());
+        assertSame(protectedTf, NexusFontManager.resolveTypeface(protectedTf));
+    }
+
+    @Test
+    public void deleteCustomFontRefusesSiblingOrRootDirectory() throws Exception {
+        File storageRoot = NexusFontConfig.getFontsStorageDir();
+        if (!storageRoot.exists()) {
+            assertTrue(storageRoot.mkdirs());
+        }
+        File siblingDir = new File(storageRoot.getParentFile(), NexusFontConfig.FONTS_DIR_NAME + "_evil");
+        File siblingFile = new File(siblingDir, "keep.ttf");
+        assertTrue(siblingDir.mkdirs() || siblingDir.exists());
+        try (FileOutputStream fos = new FileOutputStream(siblingFile)) {
+            fos.write(buildMinimalTtfWithFamilyName("Keep"));
+        }
+
+        NexusFontConfig.CustomFontEntry siblingEntry = new NexusFontConfig.CustomFontEntry(
+                "custom:sibling", "Evil", siblingFile.getAbsolutePath(), null, null, null, 1L);
+        NexusFontConfig.addCustomFont(siblingEntry);
+        NexusFontConfig.deleteCustomFont("custom:sibling");
+
+        File rootFile = new File(storageRoot, "root_marker.ttf");
+        try (FileOutputStream fos = new FileOutputStream(rootFile)) {
+            fos.write(buildMinimalTtfWithFamilyName("Root"));
+        }
+        NexusFontConfig.CustomFontEntry rootEntry = new NexusFontConfig.CustomFontEntry(
+                "custom:root", "Root", rootFile.getAbsolutePath(), null, null, null, 2L);
+        NexusFontConfig.addCustomFont(rootEntry);
+        NexusFontConfig.deleteCustomFont("custom:root");
+
+        if (Utilities.globalQueue != null) {
+            CountDownLatch latch = new CountDownLatch(1);
+            Utilities.globalQueue.postRunnable(latch::countDown);
+            assertTrue(latch.await(5, TimeUnit.SECONDS));
+        }
+
+        try {
+            assertTrue("Sibling directory must not be deleted", siblingFile.exists());
+            assertTrue("Fonts storage root must not be deleted", rootFile.exists());
+        } finally {
+            deleteRec(siblingDir);
+            //noinspection ResultOfMethodCallIgnored
+            rootFile.delete();
+        }
+    }
+
+    private static byte[] padBytes(byte[] src, int extra) {
+        byte[] out = new byte[src.length + extra];
+        System.arraycopy(src, 0, out, 0, src.length);
+        return out;
+    }
+
     private static void putZipEntry(ZipOutputStream zos, String name, byte[] data) throws Exception {
         zos.putNextEntry(new ZipEntry(name));
         zos.write(data);
@@ -193,6 +291,37 @@ public class NexusFontTest {
         out.write(ntData);
         out.flush();
         return fileOut.toByteArray();
+    }
+
+    @Test
+    public void allBundledAssetFontsExistWithValidTtfMagicAndUniqueIds() throws Exception {
+        java.util.Set<String> seenIds = new java.util.HashSet<>();
+        File assetsRoot = new File("src/main/assets");
+        assertTrue("Expected src/main/assets directory", assetsRoot.isDirectory());
+
+        int assetCount = 0;
+        for (NexusFontConfig.BuiltInFont font : NexusFontConfig.BuiltInFont.values()) {
+            assertTrue("Duplicate BuiltInFont id: " + font.id, seenIds.add(font.id));
+            if (font.isAssetFont()) {
+                assetCount++;
+                File regFile = new File(assetsRoot, font.assetRegularPath);
+                assertTrue("Missing font asset: " + regFile.getPath(), regFile.isFile() && regFile.length() > 1000);
+                try (java.io.FileInputStream fis = new java.io.FileInputStream(regFile)) {
+                    byte[] magic = new byte[4];
+                    assertEquals(4, fis.read(magic));
+                    assertTrue("Invalid TTF/OTF magic for " + font.assetRegularPath, NexusFontImporter.hasValidFontMagic(magic));
+                }
+                if (font.assetBoldPath != null) {
+                    File boldFile = new File(assetsRoot, font.assetBoldPath);
+                    assertTrue("Missing bold font asset: " + boldFile.getPath(), boldFile.isFile() && boldFile.length() > 1000);
+                }
+                if (font.assetItalicPath != null) {
+                    File italicFile = new File(assetsRoot, font.assetItalicPath);
+                    assertTrue("Missing italic font asset: " + italicFile.getPath(), italicFile.isFile() && italicFile.length() > 1000);
+                }
+            }
+        }
+        assertTrue("Expected at least 20 bundled asset fonts, found " + assetCount, assetCount >= 20);
     }
 
     private static void deleteRec(File f) {

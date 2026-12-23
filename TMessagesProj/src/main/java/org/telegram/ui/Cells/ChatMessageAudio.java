@@ -196,6 +196,14 @@ class ChatMessageAudio {
             Theme.chat_audioTitlePaint.setColor(nc.textColor);
             Theme.chat_audioPerformerPaint.setColor(nc.timeColor);
             Theme.chat_audioTimePaint.setColor(nc.timeColor);
+            cell.radialProgress.setProgressColor(nc.linkColor);
+            cell.seekBar.setColors(
+                    ColorUtils.setAlphaComponent(nc.timeColor, 0x66),
+                    ColorUtils.setAlphaComponent(nc.timeColor, 0x99),
+                    nc.linkColor,
+                    nc.linkColor,
+                    nc.textColor
+            );
         }
         float tx = 0;
         if (cell.transitionParams.animateBackgroundBoundsInner) {

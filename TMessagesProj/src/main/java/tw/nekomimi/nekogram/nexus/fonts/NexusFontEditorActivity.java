@@ -154,7 +154,7 @@ public class NexusFontEditorActivity extends BaseFragment {
             boolean active = i == tab;
             tabScrolls[i].setVisibility(active ? View.VISIBLE : View.GONE);
             tabButtons[i].setTextColor(active ? accent : idle);
-            tabButtons[i].setTypeface(active ? AndroidUtilities.bold() : Typeface.DEFAULT);
+            tabButtons[i].setTypeface(active ? AndroidUtilities.bold() : NexusFontManager.getRegularTypeface());
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(dp(10));
             bg.setColor(active ? ColorUtils.setAlphaComponent(accent, 28) : Color.TRANSPARENT);
@@ -296,23 +296,70 @@ public class NexusFontEditorActivity extends BaseFragment {
         container.setPadding(dp(12), dp(10), dp(12), dp(24));
 
         classicCards.clear();
-        for (NexusFontConfig.BuiltInFont font : NexusFontConfig.BuiltInFont.values()) {
-            FontCardRefs refs = createFontSpecimenCard(
-                    context,
-                    getBuiltInFontDisplayName(font),
-                    NexusFontManager.getPreviewTypefaceForBuiltIn(font),
-                    null,
-                    v -> {
-                        NexusFontConfig.setActiveBuiltInFont(font);
-                        applyAndNotify(getBuiltInFontDisplayName(font), context);
-                    },
-                    null,
-                    null
-            );
-            classicCards.put(font, refs);
-            container.addView(refs.card);
+        // Pin System Default right at the top for quick reset
+        addBuiltInCard(context, container, NexusFontConfig.BuiltInFont.SYSTEM);
+
+        NexusFontConfig.FontCategory[] orderedCategories = new NexusFontConfig.FontCategory[]{
+                NexusFontConfig.FontCategory.GAMING_PIXEL,
+                NexusFontConfig.FontCategory.CYBER_SCIFI,
+                NexusFontConfig.FontCategory.FANTASY_RPG,
+                NexusFontConfig.FontCategory.STYLIZED,
+                NexusFontConfig.FontCategory.CLASSIC
+        };
+        for (NexusFontConfig.FontCategory category : orderedCategories) {
+            boolean headerAdded = false;
+            for (NexusFontConfig.BuiltInFont font : NexusFontConfig.BuiltInFont.values()) {
+                if (font == NexusFontConfig.BuiltInFont.SYSTEM || font.category != category) {
+                    continue;
+                }
+                if (!headerAdded) {
+                    TextView sectionHeader = new TextView(context);
+                    sectionHeader.setText(getCategoryDisplayName(category));
+                    sectionHeader.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+                    sectionHeader.setTypeface(AndroidUtilities.bold());
+                    sectionHeader.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
+                    sectionHeader.setPadding(dp(4), dp(8), dp(4), dp(6));
+                    container.addView(sectionHeader, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                    headerAdded = true;
+                }
+                addBuiltInCard(context, container, font);
+            }
         }
         return container;
+    }
+
+    private void addBuiltInCard(@NonNull Context context, @NonNull LinearLayout container, @NonNull NexusFontConfig.BuiltInFont font) {
+        FontCardRefs refs = createFontSpecimenCard(
+                context,
+                getBuiltInFontDisplayName(font),
+                NexusFontManager.getPreviewTypefaceForBuiltIn(font),
+                null,
+                v -> {
+                    NexusFontConfig.setActiveBuiltInFont(font);
+                    applyAndNotify(getBuiltInFontDisplayName(font), context);
+                },
+                null,
+                null
+        );
+        classicCards.put(font, refs);
+        container.addView(refs.card);
+    }
+
+    @NonNull
+    private static String getCategoryDisplayName(@NonNull NexusFontConfig.FontCategory category) {
+        switch (category) {
+            case GAMING_PIXEL:
+                return LocaleController.getString(R.string.NexusFontCatGaming);
+            case CYBER_SCIFI:
+                return LocaleController.getString(R.string.NexusFontCatCyber);
+            case FANTASY_RPG:
+                return LocaleController.getString(R.string.NexusFontCatFantasy);
+            case STYLIZED:
+                return LocaleController.getString(R.string.NexusFontCatStylized);
+            case CLASSIC:
+            default:
+                return LocaleController.getString(R.string.NexusFontCatClassic);
+        }
     }
 
     private View buildImportedTab(@NonNull Context context) {
@@ -731,6 +778,46 @@ public class NexusFontEditorActivity extends BaseFragment {
                 return LocaleController.getString(R.string.NexusFontCursiveName);
             case SMALLCAPS:
                 return LocaleController.getString(R.string.NexusFontSmallCapsName);
+            case MONOCRAFT:
+                return LocaleController.getString(R.string.NexusFontMonocraftName);
+            case PRESS_START_2P:
+                return LocaleController.getString(R.string.NexusFontPressStartName);
+            case HANDJET:
+                return LocaleController.getString(R.string.NexusFontHandjetName);
+            case TEKTUR:
+                return LocaleController.getString(R.string.NexusFontTekturName);
+            case RUSSO_ONE:
+                return LocaleController.getString(R.string.NexusFontRussoOneName);
+            case KELLY_SLAB:
+                return LocaleController.getString(R.string.NexusFontKellySlabName);
+            case PLAY:
+                return LocaleController.getString(R.string.NexusFontPlayName);
+            case JURA:
+                return LocaleController.getString(R.string.NexusFontJuraName);
+            case EXO_2:
+                return LocaleController.getString(R.string.NexusFontExo2Name);
+            case PHILOSOPHER:
+                return LocaleController.getString(R.string.NexusFontPhilosopherName);
+            case UNDERDOG:
+                return LocaleController.getString(R.string.NexusFontUnderdogName);
+            case KURALE:
+                return LocaleController.getString(R.string.NexusFontKuraleName);
+            case FORUM:
+                return LocaleController.getString(R.string.NexusFontForumName);
+            case COMFORTAA:
+                return LocaleController.getString(R.string.NexusFontComfortaaName);
+            case RUBIK_GLITCH:
+                return LocaleController.getString(R.string.NexusFontRubikGlitchName);
+            case RUBIK_BUBBLES:
+                return LocaleController.getString(R.string.NexusFontRubikBubblesName);
+            case CAVEAT:
+                return LocaleController.getString(R.string.NexusFontCaveatName);
+            case NEUCHA:
+                return LocaleController.getString(R.string.NexusFontNeuchaName);
+            case JETBRAINS_MONO:
+                return LocaleController.getString(R.string.NexusFontJetBrainsMonoName);
+            case PACIFICO:
+                return LocaleController.getString(R.string.NexusFontPacificoName);
             case SYSTEM:
             default:
                 return LocaleController.getString(R.string.NexusFontSystemName);

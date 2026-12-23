@@ -13,13 +13,23 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.exifinterface.media.ExifInterface;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -47,6 +57,30 @@ public final class NexusProfileConfig {
     private static final String KEY_CUSTOM_LIGHT = "custom_palette_is_light";
     private static final String KEY_HAS_CUSTOM_PALETTE = "has_custom_palette";
 
+    private static final String KEY_BACKDROP_COVERAGE = "backdrop_coverage";
+    private static final String KEY_BODY_BLUR_RADIUS = "body_blur_radius";
+    private static final String KEY_BODY_DIM_ALPHA = "body_dim_alpha";
+    private static final String KEY_CARD_OPACITY = "card_opacity_percent";
+    private static final String KEY_CARD_CORNER_RADIUS = "card_corner_radius_dp";
+    private static final String KEY_CARD_GLASS_TONE = "card_glass_tone";
+    private static final String KEY_HEADER_HEIGHT_STYLE = "header_height_style";
+    private static final String KEY_HEADER_ALIGNMENT = "header_alignment";
+    private static final String KEY_AVATAR_SHAPE = "avatar_shape";
+    private static final String KEY_ACTION_STYLE = "action_button_style";
+    private static final String KEY_ACTION_HEIGHT = "action_button_height";
+    private static final String KEY_ACTION_RADIUS = "action_button_radius_dp";
+    private static final String KEY_ACTION_ORDER = "action_order";
+    private static final String KEY_ENABLED_ACTIONS = "enabled_actions";
+    private static final String KEY_BLOCK_ORDER = "block_order";
+    private static final String KEY_INFO_ROW_ORDER = "info_row_order";
+    private static final String KEY_HIDDEN_INFO_ROWS = "hidden_info_rows";
+    private static final String KEY_SEPARATE_INFO_CARDS = "separate_info_cards";
+    private static final String KEY_HIDE_GIFTS_ORBIT = "hide_gifts_orbit";
+    private static final String KEY_HIDE_EMOJI_PATTERN = "hide_emoji_pattern";
+    private static final String KEY_HIDE_RATING_BADGE = "hide_rating_badge";
+    private static final String KEY_HIDE_MUSIC_PILL = "hide_music_pill";
+    private static final String KEY_SAVED_PRESETS = "saved_profile_presets";
+
     public static final boolean DEFAULT_ENABLED = false;
     public static final int MIN_BLUR_RADIUS = 0;
     public static final int MAX_BLUR_RADIUS = 25;
@@ -55,6 +89,350 @@ public final class NexusProfileConfig {
     public static final int MIN_DIM_ALPHA = 0;
     public static final int MAX_DIM_ALPHA = 70;
     public static final int DEFAULT_DIM_ALPHA = 22;
+
+    public static final int DEFAULT_BODY_BLUR_RADIUS = 18;
+    public static final int MIN_BODY_DIM_ALPHA = 0;
+    public static final int MAX_BODY_DIM_ALPHA = 85;
+    public static final int DEFAULT_BODY_DIM_ALPHA = 38;
+
+    public static final int MIN_CARD_OPACITY = 50;
+    public static final int MAX_CARD_OPACITY = 95;
+    public static final int DEFAULT_CARD_OPACITY = 74;
+
+    public static final int MIN_CARD_CORNER_RADIUS_DP = 8;
+    public static final int MAX_CARD_CORNER_RADIUS_DP = 24;
+    public static final int DEFAULT_CARD_CORNER_RADIUS_DP = 16;
+
+    public static final int MIN_ACTION_RADIUS_DP = 8;
+    public static final int MAX_ACTION_RADIUS_DP = 22;
+    public static final int DEFAULT_ACTION_RADIUS_DP = 16;
+
+    public static final int MAX_SAVED_PRESETS = 16;
+
+    public static final String ACTION_SET_PHOTO = "set_photo";
+    public static final String ACTION_EDIT_INFO = "edit_info";
+    public static final String ACTION_SETTINGS = "settings";
+    public static final String ACTION_EDIT_USERNAME = "edit_username";
+    public static final String ACTION_STORY = "story";
+    public static final String ACTION_SHARE = "share";
+    public static final String ACTION_NEXUS_STUDIO = "nexus_studio";
+
+    private static final List<String> DEFAULT_ACTION_ORDER = Collections.unmodifiableList(Arrays.asList(
+            ACTION_SET_PHOTO,
+            ACTION_EDIT_INFO,
+            ACTION_SETTINGS,
+            ACTION_EDIT_USERNAME,
+            ACTION_STORY,
+            ACTION_SHARE,
+            ACTION_NEXUS_STUDIO
+    ));
+
+    private static final List<String> DEFAULT_ENABLED_ACTIONS = Collections.unmodifiableList(Arrays.asList(
+            ACTION_SET_PHOTO,
+            ACTION_EDIT_INFO,
+            ACTION_SETTINGS
+    ));
+
+    public static final String BLOCK_CHANNEL = "channel";
+    public static final String BLOCK_INFO = "info";
+    public static final String BLOCK_LINKED_COMMUNITY = "linked_community";
+
+    private static final List<String> DEFAULT_BLOCK_ORDER = Collections.unmodifiableList(Arrays.asList(
+            BLOCK_CHANNEL,
+            BLOCK_INFO,
+            BLOCK_LINKED_COMMUNITY
+    ));
+
+    public static final String INFO_PHONE = "phone";
+    public static final String INFO_BIO = "bio";
+    public static final String INFO_USERNAME = "username";
+    public static final String INFO_BIRTHDAY = "birthday";
+    public static final String INFO_BUSINESS = "business";
+
+    private static final List<String> DEFAULT_INFO_ROW_ORDER = Collections.unmodifiableList(Arrays.asList(
+            INFO_PHONE,
+            INFO_BIO,
+            INFO_USERNAME,
+            INFO_BIRTHDAY,
+            INFO_BUSINESS
+    ));
+
+    public enum BackdropCoverage {
+        HEADER_ONLY("HEADER_ONLY"),
+        FULL_PROFILE("FULL_PROFILE"),
+        HEADER_PLUS_BLUR_BODY("HEADER_PLUS_BLUR_BODY");
+
+        public final String storageKey;
+
+        BackdropCoverage(String storageKey) {
+            this.storageKey = storageKey;
+        }
+
+        @NonNull
+        public static BackdropCoverage fromKey(@Nullable String key) {
+            if (key != null) {
+                for (BackdropCoverage v : values()) {
+                    if (v.storageKey.equals(key)) {
+                        return v;
+                    }
+                }
+            }
+            return HEADER_ONLY;
+        }
+    }
+
+    public enum CardGlassTone {
+        AUTO("AUTO"),
+        LIGHT("LIGHT"),
+        DARK("DARK"),
+        ART_TINT("ART_TINT");
+
+        public final String storageKey;
+
+        CardGlassTone(String storageKey) {
+            this.storageKey = storageKey;
+        }
+
+        @NonNull
+        public static CardGlassTone fromKey(@Nullable String key) {
+            if (key != null) {
+                for (CardGlassTone v : values()) {
+                    if (v.storageKey.equals(key)) {
+                        return v;
+                    }
+                }
+            }
+            return AUTO;
+        }
+    }
+
+    public enum HeaderHeightStyle {
+        COMPACT("COMPACT"),
+        STANDARD("STANDARD"),
+        HERO("HERO");
+
+        public final String storageKey;
+
+        HeaderHeightStyle(String storageKey) {
+            this.storageKey = storageKey;
+        }
+
+        @NonNull
+        public static HeaderHeightStyle fromKey(@Nullable String key) {
+            if (key != null) {
+                for (HeaderHeightStyle v : values()) {
+                    if (v.storageKey.equals(key)) {
+                        return v;
+                    }
+                }
+            }
+            return STANDARD;
+        }
+    }
+
+    public enum HeaderAlignment {
+        CENTER("CENTER"),
+        LEFT("LEFT"),
+        RIGHT("RIGHT");
+
+        public final String storageKey;
+
+        HeaderAlignment(String storageKey) {
+            this.storageKey = storageKey;
+        }
+
+        @NonNull
+        public static HeaderAlignment fromKey(@Nullable String key) {
+            if (key != null) {
+                for (HeaderAlignment v : values()) {
+                    if (v.storageKey.equals(key)) {
+                        return v;
+                    }
+                }
+            }
+            return CENTER;
+        }
+    }
+
+    public enum AvatarShape {
+        CIRCLE("CIRCLE"),
+        SQUIRCLE("SQUIRCLE"),
+        ROUNDED_SQUARE("ROUNDED_SQUARE");
+
+        public final String storageKey;
+
+        AvatarShape(String storageKey) {
+            this.storageKey = storageKey;
+        }
+
+        @NonNull
+        public static AvatarShape fromKey(@Nullable String key) {
+            if (key != null) {
+                for (AvatarShape v : values()) {
+                    if (v.storageKey.equals(key)) {
+                        return v;
+                    }
+                }
+            }
+            return CIRCLE;
+        }
+    }
+
+    public enum ActionButtonStyle {
+        ICON_AND_TEXT("ICON_AND_TEXT"),
+        ICONS_ONLY("ICONS_ONLY"),
+        HIDDEN("HIDDEN");
+
+        public final String storageKey;
+
+        ActionButtonStyle(String storageKey) {
+            this.storageKey = storageKey;
+        }
+
+        @NonNull
+        public static ActionButtonStyle fromKey(@Nullable String key) {
+            if (key != null) {
+                for (ActionButtonStyle v : values()) {
+                    if (v.storageKey.equals(key)) {
+                        return v;
+                    }
+                }
+            }
+            return ICON_AND_TEXT;
+        }
+    }
+
+    public enum ActionButtonHeight {
+        COMPACT("COMPACT"),
+        NORMAL("NORMAL"),
+        TALL("TALL");
+
+        public final String storageKey;
+
+        ActionButtonHeight(String storageKey) {
+            this.storageKey = storageKey;
+        }
+
+        @NonNull
+        public static ActionButtonHeight fromKey(@Nullable String key) {
+            if (key != null) {
+                for (ActionButtonHeight v : values()) {
+                    if (v.storageKey.equals(key)) {
+                        return v;
+                    }
+                }
+            }
+            return NORMAL;
+        }
+    }
+
+    public static final class SavedProfilePreset {
+        @NonNull public final String id;
+        @NonNull public final String name;
+        @NonNull public final BackdropMode backdropMode;
+        public final boolean enabled;
+        @NonNull public final BackdropCoverage coverage;
+        public final int blurRadius;
+        public final int dimAlpha;
+        public final int bodyBlurRadius;
+        public final int bodyDimAlpha;
+        public final int liquidGlassStrength;
+        public final int cardOpacityPercent;
+        public final int cardCornerRadiusDp;
+        @NonNull public final CardGlassTone cardGlassTone;
+        public final boolean adaptiveButtonsEnabled;
+        @ColorInt public final int primaryColor;
+        @ColorInt public final int secondaryColor;
+        @ColorInt public final int accentColor;
+        public final boolean isLightBackdrop;
+        @NonNull public final HeaderHeightStyle headerHeightStyle;
+        @NonNull public final HeaderAlignment headerAlignment;
+        @NonNull public final AvatarShape avatarShape;
+        @NonNull public final ActionButtonStyle actionButtonStyle;
+        @NonNull public final ActionButtonHeight actionButtonHeight;
+        public final int actionButtonRadiusDp;
+        @NonNull public final List<String> actionOrder;
+        @NonNull public final Set<String> enabledActions;
+        @NonNull public final List<String> blockOrder;
+        @NonNull public final List<String> infoRowOrder;
+        @NonNull public final Set<String> hiddenInfoRows;
+        public final boolean separateInfoCards;
+        public final boolean hideGiftsOrbit;
+        public final boolean hideEmojiPattern;
+        public final boolean hideRatingBadge;
+        public final boolean hideMusicPill;
+
+        public SavedProfilePreset(
+                @NonNull String id,
+                @NonNull String name,
+                boolean enabled,
+                @NonNull BackdropMode backdropMode,
+                @NonNull BackdropCoverage coverage,
+                int blurRadius,
+                int dimAlpha,
+                int bodyBlurRadius,
+                int bodyDimAlpha,
+                int liquidGlassStrength,
+                int cardOpacityPercent,
+                int cardCornerRadiusDp,
+                @NonNull CardGlassTone cardGlassTone,
+                boolean adaptiveButtonsEnabled,
+                @ColorInt int primaryColor,
+                @ColorInt int secondaryColor,
+                @ColorInt int accentColor,
+                boolean isLightBackdrop,
+                @NonNull HeaderHeightStyle headerHeightStyle,
+                @NonNull HeaderAlignment headerAlignment,
+                @NonNull AvatarShape avatarShape,
+                @NonNull ActionButtonStyle actionButtonStyle,
+                @NonNull ActionButtonHeight actionButtonHeight,
+                int actionButtonRadiusDp,
+                @NonNull List<String> actionOrder,
+                @NonNull Set<String> enabledActions,
+                @NonNull List<String> blockOrder,
+                @NonNull List<String> infoRowOrder,
+                @NonNull Set<String> hiddenInfoRows,
+                boolean separateInfoCards,
+                boolean hideGiftsOrbit,
+                boolean hideEmojiPattern,
+                boolean hideRatingBadge,
+                boolean hideMusicPill) {
+            this.id = id;
+            this.name = name;
+            this.enabled = enabled;
+            this.backdropMode = backdropMode;
+            this.coverage = coverage;
+            this.blurRadius = blurRadius;
+            this.dimAlpha = dimAlpha;
+            this.bodyBlurRadius = bodyBlurRadius;
+            this.bodyDimAlpha = bodyDimAlpha;
+            this.liquidGlassStrength = liquidGlassStrength;
+            this.cardOpacityPercent = cardOpacityPercent;
+            this.cardCornerRadiusDp = cardCornerRadiusDp;
+            this.cardGlassTone = cardGlassTone;
+            this.adaptiveButtonsEnabled = adaptiveButtonsEnabled;
+            this.primaryColor = primaryColor;
+            this.secondaryColor = secondaryColor;
+            this.accentColor = accentColor;
+            this.isLightBackdrop = isLightBackdrop;
+            this.headerHeightStyle = headerHeightStyle;
+            this.headerAlignment = headerAlignment;
+            this.avatarShape = avatarShape;
+            this.actionButtonStyle = actionButtonStyle;
+            this.actionButtonHeight = actionButtonHeight;
+            this.actionButtonRadiusDp = actionButtonRadiusDp;
+            this.actionOrder = Collections.unmodifiableList(new ArrayList<>(actionOrder));
+            this.enabledActions = Collections.unmodifiableSet(new LinkedHashSet<>(enabledActions));
+            this.blockOrder = Collections.unmodifiableList(new ArrayList<>(blockOrder));
+            this.infoRowOrder = Collections.unmodifiableList(new ArrayList<>(infoRowOrder));
+            this.hiddenInfoRows = Collections.unmodifiableSet(new LinkedHashSet<>(hiddenInfoRows));
+            this.separateInfoCards = separateInfoCards;
+            this.hideGiftsOrbit = hideGiftsOrbit;
+            this.hideEmojiPattern = hideEmojiPattern;
+            this.hideRatingBadge = hideRatingBadge;
+            this.hideMusicPill = hideMusicPill;
+        }
+    }
 
     public static final int MIN_LIQUID_GLASS_STRENGTH = 0;
     public static final int MAX_LIQUID_GLASS_STRENGTH = 100;
@@ -216,8 +594,9 @@ public final class NexusProfileConfig {
     private static final AtomicLong IMAGE_VERSION = new AtomicLong(1L);
 
     @Nullable
-    private static Context loadedContext;
-    private static boolean loaded;
+    private static volatile Context loadedContext;
+    private static volatile boolean loaded;
+    private static volatile int loadedAccount = -1;
     private static volatile boolean hasCustomFileCached;
 
     private static volatile boolean customBackdropEnabled = DEFAULT_ENABLED;
@@ -236,6 +615,30 @@ public final class NexusProfileConfig {
     @ColorInt private static volatile int customSecondaryColor = NexusPaletteExtractor.DEFAULT_SECONDARY;
     @ColorInt private static volatile int customAccentColor = NexusPaletteExtractor.DEFAULT_ACCENT;
     private static volatile boolean customIsLightBackdrop = false;
+
+    private static volatile BackdropCoverage backdropCoverage = BackdropCoverage.HEADER_ONLY;
+    private static volatile int bodyBlurRadius = DEFAULT_BODY_BLUR_RADIUS;
+    private static volatile int bodyDimAlpha = DEFAULT_BODY_DIM_ALPHA;
+    private static volatile int cardOpacityPercent = DEFAULT_CARD_OPACITY;
+    private static volatile int cardCornerRadiusDp = DEFAULT_CARD_CORNER_RADIUS_DP;
+    private static volatile CardGlassTone cardGlassTone = CardGlassTone.AUTO;
+    private static volatile HeaderHeightStyle headerHeightStyle = HeaderHeightStyle.STANDARD;
+    private static volatile HeaderAlignment headerAlignment = HeaderAlignment.CENTER;
+    private static volatile AvatarShape avatarShape = AvatarShape.CIRCLE;
+    private static volatile ActionButtonStyle actionButtonStyle = ActionButtonStyle.ICON_AND_TEXT;
+    private static volatile ActionButtonHeight actionButtonHeight = ActionButtonHeight.NORMAL;
+    private static volatile int actionButtonRadiusDp = DEFAULT_ACTION_RADIUS_DP;
+    private static volatile List<String> actionOrder = new ArrayList<>(DEFAULT_ACTION_ORDER);
+    private static volatile Set<String> enabledActions = new LinkedHashSet<>(DEFAULT_ENABLED_ACTIONS);
+    private static volatile List<String> blockOrder = new ArrayList<>(DEFAULT_BLOCK_ORDER);
+    private static volatile List<String> infoRowOrder = new ArrayList<>(DEFAULT_INFO_ROW_ORDER);
+    private static volatile Set<String> hiddenInfoRows = new LinkedHashSet<>();
+    private static volatile boolean separateInfoCards = false;
+    private static volatile boolean hideGiftsOrbit = false;
+    private static volatile boolean hideEmojiPattern = false;
+    private static volatile boolean hideRatingBadge = false;
+    private static volatile boolean hideMusicPill = false;
+    private static volatile List<SavedProfilePreset> savedPresets = new ArrayList<>();
 
     private NexusProfileConfig() {
     }
@@ -272,13 +675,21 @@ public final class NexusProfileConfig {
         synchronized (LOCK) {
             ensureLoadedLocked();
             customBackdropEnabled = enabled;
-            if (enabled && backdropMode == BackdropMode.NONE) {
-                if (hasCustomFileCached) {
-                    backdropMode = BackdropMode.CUSTOM_IMAGE;
-                    applyCustomImagePaletteLocked();
-                } else {
-                    applyPresetPaletteLocked(BackdropMode.PRESET_AURORA);
+            if (enabled) {
+                if (backdropMode == BackdropMode.CUSTOM_IMAGE && !checkCustomBackdropFileOnDisk()) {
+                    hasCustomFileCached = false;
                     backdropMode = BackdropMode.PRESET_AURORA;
+                    applyPresetPaletteLocked(BackdropMode.PRESET_AURORA);
+                } else if (backdropMode == BackdropMode.NONE) {
+                    if (checkCustomBackdropFileOnDisk()) {
+                        hasCustomFileCached = true;
+                        backdropMode = BackdropMode.CUSTOM_IMAGE;
+                        applyCustomImagePaletteLocked();
+                    } else {
+                        hasCustomFileCached = false;
+                        backdropMode = BackdropMode.PRESET_AURORA;
+                        applyPresetPaletteLocked(BackdropMode.PRESET_AURORA);
+                    }
                 }
             }
             persistAllLocked();
@@ -488,18 +899,30 @@ public final class NexusProfileConfig {
         }
     }
 
+    private static int getActiveAccount() {
+        return Math.max(0, UserConfig.selectedAccount);
+    }
+
+    @NonNull
+    private static String getPrefsNameForAccount(int account) {
+        return account <= 0 ? PREFS_NAME : (PREFS_NAME + "_" + account);
+    }
+
+    @NonNull
+    private static File getBackdropDirForAccount(int account) {
+        File root = ApplicationLoader.getFilesDirFixed();
+        File base = new File(root, BACKDROP_DIR_NAME);
+        return account <= 0 ? base : new File(base, "acc_" + account);
+    }
+
     @NonNull
     public static File getCustomBackdropFile() {
-        File root = ApplicationLoader.getFilesDirFixed();
-        File dir = new File(root, BACKDROP_DIR_NAME);
-        return new File(dir, BACKDROP_FILE_NAME);
+        return new File(getBackdropDirForAccount(getActiveAccount()), BACKDROP_FILE_NAME);
     }
 
     @NonNull
     public static File getCustomBackdropSourceFile() {
-        File root = ApplicationLoader.getFilesDirFixed();
-        File dir = new File(root, BACKDROP_DIR_NAME);
-        return new File(dir, BACKDROP_SOURCE_FILE_NAME);
+        return new File(getBackdropDirForAccount(getActiveAccount()), BACKDROP_SOURCE_FILE_NAME);
     }
 
     public static boolean hasCustomBackdropFile() {
@@ -589,6 +1012,7 @@ public final class NexusProfileConfig {
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(toLoad.getAbsolutePath(), bounds);
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                hasCustomFileCached = false;
                 return null;
             }
             BitmapFactory.Options opts = new BitmapFactory.Options();
@@ -627,6 +1051,8 @@ public final class NexusProfileConfig {
         File tmp = new File(dir, target.getName() + ".tmp");
         try (FileOutputStream out = new FileOutputStream(tmp)) {
             if (!bitmap.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
                 return false;
             }
             out.flush();
@@ -636,15 +1062,37 @@ public final class NexusProfileConfig {
             tmp.delete();
             return false;
         }
-        if (target.exists() && !target.delete()) {
-            FileLog.e("NexusProfileConfig could not replace file: " + target.getName());
+        if (tmp.renameTo(target)) {
+            return true;
         }
-        if (!tmp.renameTo(target)) {
+        File backup = null;
+        if (target.exists()) {
+            backup = new File(dir, target.getName() + ".bak");
+            if (backup.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                backup.delete();
+            }
+            if (!target.renameTo(backup)) {
+                FileLog.e("NexusProfileConfig could not stage backup for: " + target.getName());
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+                return false;
+            }
+        }
+        if (tmp.renameTo(target)) {
+            if (backup != null && backup.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                backup.delete();
+            }
+            return true;
+        }
+        if (backup != null && backup.exists()) {
             //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-            return false;
+            backup.renameTo(target);
         }
-        return true;
+        //noinspection ResultOfMethodCallIgnored
+        tmp.delete();
+        return false;
     }
 
     /**
@@ -721,6 +1169,7 @@ public final class NexusProfileConfig {
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                hasCustomFileCached = false;
                 return null;
             }
             BitmapFactory.Options opts = new BitmapFactory.Options();
@@ -756,6 +1205,8 @@ public final class NexusProfileConfig {
             accentColor = NexusPaletteExtractor.DEFAULT_ACCENT;
             isLightBackdrop = false;
 
+            resetV2FieldsLocked();
+
             SharedPreferences prefs = getPreferences();
             if (prefs != null) {
                 prefs.edit().clear().apply();
@@ -766,10 +1217,776 @@ public final class NexusProfileConfig {
         scheduleBackdropFileDelete();
     }
 
+    public static boolean isFullScreenBackdropActive() {
+        ensureLoaded();
+        return isCustomBackdropEnabled() && backdropCoverage != BackdropCoverage.HEADER_ONLY;
+    }
+
+    @NonNull
+    public static BackdropCoverage getBackdropCoverage() {
+        ensureLoaded();
+        return backdropCoverage;
+    }
+
+    public static void setBackdropCoverage(@NonNull BackdropCoverage coverage) {
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (backdropCoverage == coverage) {
+                return;
+            }
+            backdropCoverage = coverage;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    public static int getBodyBlurRadius() {
+        ensureLoaded();
+        return bodyBlurRadius;
+    }
+
+    public static void setBodyBlurRadius(int radius) {
+        int clamped = clampBlurRadius(radius);
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (bodyBlurRadius == clamped) {
+                return;
+            }
+            bodyBlurRadius = clamped;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    public static int getBodyDimAlpha() {
+        ensureLoaded();
+        return bodyDimAlpha;
+    }
+
+    public static void setBodyDimAlpha(int percent) {
+        int clamped = clampBodyDimAlpha(percent);
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (bodyDimAlpha == clamped) {
+                return;
+            }
+            bodyDimAlpha = clamped;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    public static int getCardOpacityPercent() {
+        ensureLoaded();
+        return cardOpacityPercent;
+    }
+
+    public static void setCardOpacityPercent(int percent) {
+        int clamped = clampCardOpacity(percent);
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (cardOpacityPercent == clamped) {
+                return;
+            }
+            cardOpacityPercent = clamped;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    public static int getCardCornerRadiusDp() {
+        ensureLoaded();
+        return cardCornerRadiusDp;
+    }
+
+    public static void setCardCornerRadiusDp(int radiusDp) {
+        int clamped = clampCardCornerRadiusDp(radiusDp);
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (cardCornerRadiusDp == clamped) {
+                return;
+            }
+            cardCornerRadiusDp = clamped;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    @NonNull
+    public static CardGlassTone getCardGlassTone() {
+        ensureLoaded();
+        return cardGlassTone;
+    }
+
+    public static void setCardGlassTone(@NonNull CardGlassTone tone) {
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (cardGlassTone == tone) {
+                return;
+            }
+            cardGlassTone = tone;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    @NonNull
+    public static HeaderHeightStyle getHeaderHeightStyle() {
+        ensureLoaded();
+        return headerHeightStyle;
+    }
+
+    public static void setHeaderHeightStyle(@NonNull HeaderHeightStyle style) {
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (headerHeightStyle == style) {
+                return;
+            }
+            headerHeightStyle = style;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    @NonNull
+    public static HeaderAlignment getHeaderAlignment() {
+        ensureLoaded();
+        return headerAlignment;
+    }
+
+    public static void setHeaderAlignment(@NonNull HeaderAlignment alignment) {
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (headerAlignment == alignment) {
+                return;
+            }
+            headerAlignment = alignment;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    @NonNull
+    public static AvatarShape getAvatarShape() {
+        ensureLoaded();
+        return avatarShape;
+    }
+
+    public static void setAvatarShape(@NonNull AvatarShape shape) {
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (avatarShape == shape) {
+                return;
+            }
+            avatarShape = shape;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    @NonNull
+    public static ActionButtonStyle getActionButtonStyle() {
+        ensureLoaded();
+        return actionButtonStyle;
+    }
+
+    public static void setActionButtonStyle(@NonNull ActionButtonStyle style) {
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (actionButtonStyle == style) {
+                return;
+            }
+            actionButtonStyle = style;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    @NonNull
+    public static ActionButtonHeight getActionButtonHeight() {
+        ensureLoaded();
+        return actionButtonHeight;
+    }
+
+    public static void setActionButtonHeight(@NonNull ActionButtonHeight height) {
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (actionButtonHeight == height) {
+                return;
+            }
+            actionButtonHeight = height;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    public static int getActionButtonRadiusDp() {
+        ensureLoaded();
+        return actionButtonRadiusDp;
+    }
+
+    public static void setActionButtonRadiusDp(int radiusDp) {
+        int clamped = clampActionRadiusDp(radiusDp);
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (actionButtonRadiusDp == clamped) {
+                return;
+            }
+            actionButtonRadiusDp = clamped;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    @NonNull
+    public static List<String> getActionOrder() {
+        ensureLoaded();
+        return Collections.unmodifiableList(new ArrayList<>(actionOrder));
+    }
+
+    public static void setActionOrder(@Nullable List<String> order) {
+        List<String> sanitized = sanitizeOrderedList(order, DEFAULT_ACTION_ORDER);
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            actionOrder = sanitized;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    @NonNull
+    public static Set<String> getEnabledActions() {
+        ensureLoaded();
+        return Collections.unmodifiableSet(new LinkedHashSet<>(enabledActions));
+    }
+
+    public static boolean isActionEnabled(@NonNull String actionKey) {
+        ensureLoaded();
+        return enabledActions.contains(actionKey);
+    }
+
+    public static void setActionEnabled(@NonNull String actionKey, boolean enabled) {
+        if (!DEFAULT_ACTION_ORDER.contains(actionKey)) {
+            return;
+        }
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            LinkedHashSet<String> updated = new LinkedHashSet<>(enabledActions);
+            if (enabled) {
+                updated.add(actionKey);
+            } else {
+                updated.remove(actionKey);
+            }
+            enabledActions = updated;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    public static void setEnabledActions(@Nullable Set<String> actions) {
+        LinkedHashSet<String> sanitized = sanitizeKnownSet(actions, DEFAULT_ACTION_ORDER);
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            enabledActions = sanitized;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    @NonNull
+    public static List<String> getEnabledActionSlots() {
+        ensureLoaded();
+        List<String> order = actionOrder;
+        Set<String> enabled = enabledActions;
+        List<String> result = new ArrayList<>();
+        for (String slot : order) {
+            if (enabled.contains(slot)) {
+                result.add(slot);
+            }
+        }
+        return result;
+    }
+
+    @NonNull
+    public static List<String> getBlockOrder() {
+        ensureLoaded();
+        return Collections.unmodifiableList(new ArrayList<>(blockOrder));
+    }
+
+    public static void setBlockOrder(@Nullable List<String> order) {
+        List<String> sanitized = sanitizeOrderedList(order, DEFAULT_BLOCK_ORDER);
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            blockOrder = sanitized;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    @NonNull
+    public static List<String> getInfoRowOrder() {
+        ensureLoaded();
+        return Collections.unmodifiableList(new ArrayList<>(infoRowOrder));
+    }
+
+    public static void setInfoRowOrder(@Nullable List<String> order) {
+        List<String> sanitized = sanitizeOrderedList(order, DEFAULT_INFO_ROW_ORDER);
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            infoRowOrder = sanitized;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    @NonNull
+    public static Set<String> getHiddenInfoRows() {
+        ensureLoaded();
+        return Collections.unmodifiableSet(new LinkedHashSet<>(hiddenInfoRows));
+    }
+
+    public static boolean isInfoRowHidden(@NonNull String rowKey) {
+        ensureLoaded();
+        return hiddenInfoRows.contains(rowKey);
+    }
+
+    public static void setInfoRowHidden(@NonNull String rowKey, boolean hidden) {
+        if (!DEFAULT_INFO_ROW_ORDER.contains(rowKey)) {
+            return;
+        }
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            LinkedHashSet<String> updated = new LinkedHashSet<>(hiddenInfoRows);
+            if (hidden) {
+                updated.add(rowKey);
+            } else {
+                updated.remove(rowKey);
+            }
+            hiddenInfoRows = updated;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    public static void setHiddenInfoRows(@Nullable Set<String> hidden) {
+        LinkedHashSet<String> sanitized = sanitizeKnownSet(hidden, DEFAULT_INFO_ROW_ORDER);
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            hiddenInfoRows = sanitized;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    public static boolean isSeparateInfoCards() {
+        ensureLoaded();
+        return separateInfoCards;
+    }
+
+    public static void setSeparateInfoCards(boolean separate) {
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (separateInfoCards == separate) {
+                return;
+            }
+            separateInfoCards = separate;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    public static boolean isHideGiftsOrbit() {
+        ensureLoaded();
+        return hideGiftsOrbit;
+    }
+
+    public static void setHideGiftsOrbit(boolean hide) {
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (hideGiftsOrbit == hide) {
+                return;
+            }
+            hideGiftsOrbit = hide;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    public static boolean isHideEmojiPattern() {
+        ensureLoaded();
+        return hideEmojiPattern;
+    }
+
+    public static void setHideEmojiPattern(boolean hide) {
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (hideEmojiPattern == hide) {
+                return;
+            }
+            hideEmojiPattern = hide;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    public static boolean isHideRatingBadge() {
+        ensureLoaded();
+        return hideRatingBadge;
+    }
+
+    public static void setHideRatingBadge(boolean hide) {
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (hideRatingBadge == hide) {
+                return;
+            }
+            hideRatingBadge = hide;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    public static boolean isHideMusicPill() {
+        ensureLoaded();
+        return hideMusicPill;
+    }
+
+    public static void setHideMusicPill(boolean hide) {
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            if (hideMusicPill == hide) {
+                return;
+            }
+            hideMusicPill = hide;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+        }
+    }
+
+    @NonNull
+    public static List<SavedProfilePreset> getSavedPresets() {
+        ensureLoaded();
+        return Collections.unmodifiableList(new ArrayList<>(savedPresets));
+    }
+
+    @Nullable
+    public static SavedProfilePreset saveCurrentAsPreset(@Nullable String rawName) {
+        String name = rawName == null ? "" : rawName.trim();
+        if (name.isEmpty()) {
+            name = "Preset";
+        }
+        if (name.length() > 40) {
+            name = name.substring(0, 40).trim();
+        }
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            String id = UUID.randomUUID().toString();
+            SavedProfilePreset preset = new SavedProfilePreset(
+                    id, name,
+                    customBackdropEnabled, backdropMode, backdropCoverage,
+                    blurRadius, dimAlpha, bodyBlurRadius, bodyDimAlpha,
+                    liquidGlassStrength, cardOpacityPercent, cardCornerRadiusDp, cardGlassTone,
+                    adaptiveButtonsEnabled, primaryColor, secondaryColor, accentColor, isLightBackdrop,
+                    headerHeightStyle, headerAlignment, avatarShape,
+                    actionButtonStyle, actionButtonHeight, actionButtonRadiusDp,
+                    actionOrder, enabledActions, blockOrder, infoRowOrder, hiddenInfoRows,
+                    separateInfoCards, hideGiftsOrbit, hideEmojiPattern, hideRatingBadge, hideMusicPill
+            );
+            List<SavedProfilePreset> updated = new ArrayList<>(savedPresets);
+            updated.add(0, preset);
+            while (updated.size() > MAX_SAVED_PRESETS) {
+                updated.remove(updated.size() - 1);
+            }
+            savedPresets = updated;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+            return preset;
+        }
+    }
+
+    public static boolean applySavedPreset(@Nullable String presetId) {
+        if (TextUtils.isEmpty(presetId)) {
+            return false;
+        }
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            SavedProfilePreset target = null;
+            for (SavedProfilePreset p : savedPresets) {
+                if (p.id.equals(presetId)) {
+                    target = p;
+                    break;
+                }
+            }
+            if (target == null) {
+                return false;
+            }
+            customBackdropEnabled = target.enabled;
+            backdropMode = target.backdropMode;
+            backdropCoverage = target.coverage;
+            blurRadius = clampBlurRadius(target.blurRadius);
+            dimAlpha = clampDimAlpha(target.dimAlpha);
+            bodyBlurRadius = clampBlurRadius(target.bodyBlurRadius);
+            bodyDimAlpha = clampBodyDimAlpha(target.bodyDimAlpha);
+            liquidGlassStrength = clampLiquidGlassStrength(target.liquidGlassStrength);
+            cardOpacityPercent = clampCardOpacity(target.cardOpacityPercent);
+            cardCornerRadiusDp = clampCardCornerRadiusDp(target.cardCornerRadiusDp);
+            cardGlassTone = target.cardGlassTone;
+            adaptiveButtonsEnabled = target.adaptiveButtonsEnabled;
+            primaryColor = target.primaryColor;
+            secondaryColor = target.secondaryColor;
+            accentColor = target.accentColor;
+            isLightBackdrop = target.isLightBackdrop;
+            headerHeightStyle = target.headerHeightStyle;
+            headerAlignment = target.headerAlignment;
+            avatarShape = target.avatarShape;
+            actionButtonStyle = target.actionButtonStyle;
+            actionButtonHeight = target.actionButtonHeight;
+            actionButtonRadiusDp = clampActionRadiusDp(target.actionButtonRadiusDp);
+            actionOrder = sanitizeOrderedList(target.actionOrder, DEFAULT_ACTION_ORDER);
+            enabledActions = sanitizeKnownSet(target.enabledActions, DEFAULT_ACTION_ORDER);
+            blockOrder = sanitizeOrderedList(target.blockOrder, DEFAULT_BLOCK_ORDER);
+            infoRowOrder = sanitizeOrderedList(target.infoRowOrder, DEFAULT_INFO_ROW_ORDER);
+            hiddenInfoRows = sanitizeKnownSet(target.hiddenInfoRows, DEFAULT_INFO_ROW_ORDER);
+            separateInfoCards = target.separateInfoCards;
+            hideGiftsOrbit = target.hideGiftsOrbit;
+            hideEmojiPattern = target.hideEmojiPattern;
+            hideRatingBadge = target.hideRatingBadge;
+            hideMusicPill = target.hideMusicPill;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+            return true;
+        }
+    }
+
+    public static boolean deleteSavedPreset(@Nullable String presetId) {
+        if (TextUtils.isEmpty(presetId)) {
+            return false;
+        }
+        synchronized (LOCK) {
+            ensureLoadedLocked();
+            List<SavedProfilePreset> updated = new ArrayList<>(savedPresets.size());
+            boolean removed = false;
+            for (SavedProfilePreset p : savedPresets) {
+                if (p.id.equals(presetId)) {
+                    removed = true;
+                } else {
+                    updated.add(p);
+                }
+            }
+            if (!removed) {
+                return false;
+            }
+            savedPresets = updated;
+            persistAllLocked();
+            CONFIG_VERSION.incrementAndGet();
+            return true;
+        }
+    }
+
+    private static void resetV2FieldsLocked() {
+        backdropCoverage = BackdropCoverage.HEADER_ONLY;
+        bodyBlurRadius = DEFAULT_BODY_BLUR_RADIUS;
+        bodyDimAlpha = DEFAULT_BODY_DIM_ALPHA;
+        cardOpacityPercent = DEFAULT_CARD_OPACITY;
+        cardCornerRadiusDp = DEFAULT_CARD_CORNER_RADIUS_DP;
+        cardGlassTone = CardGlassTone.AUTO;
+        headerHeightStyle = HeaderHeightStyle.STANDARD;
+        headerAlignment = HeaderAlignment.CENTER;
+        avatarShape = AvatarShape.CIRCLE;
+        actionButtonStyle = ActionButtonStyle.ICON_AND_TEXT;
+        actionButtonHeight = ActionButtonHeight.NORMAL;
+        actionButtonRadiusDp = DEFAULT_ACTION_RADIUS_DP;
+        actionOrder = new ArrayList<>(DEFAULT_ACTION_ORDER);
+        enabledActions = new LinkedHashSet<>(DEFAULT_ENABLED_ACTIONS);
+        blockOrder = new ArrayList<>(DEFAULT_BLOCK_ORDER);
+        infoRowOrder = new ArrayList<>(DEFAULT_INFO_ROW_ORDER);
+        hiddenInfoRows = new LinkedHashSet<>();
+        separateInfoCards = false;
+        hideGiftsOrbit = false;
+        hideEmojiPattern = false;
+        hideRatingBadge = false;
+        hideMusicPill = false;
+        savedPresets = new ArrayList<>();
+    }
+
+    @NonNull
+    public static List<String> sanitizeOrderedList(@Nullable List<String> input, @NonNull List<String> defaults) {
+        List<String> result = new ArrayList<>(defaults.size());
+        if (input != null) {
+            for (String item : input) {
+                if (item != null && defaults.contains(item) && !result.contains(item)) {
+                    result.add(item);
+                }
+            }
+        }
+        for (String def : defaults) {
+            if (!result.contains(def)) {
+                result.add(def);
+            }
+        }
+        return result;
+    }
+
+    @NonNull
+    private static LinkedHashSet<String> sanitizeKnownSet(@Nullable Set<String> input, @NonNull List<String> known) {
+        LinkedHashSet<String> result = new LinkedHashSet<>();
+        if (input != null) {
+            for (String item : input) {
+                if (item != null && known.contains(item)) {
+                    result.add(item);
+                }
+            }
+        }
+        return result;
+    }
+
+    @NonNull
+    private static String encodeStringCollection(@NonNull Iterable<String> values) {
+        StringBuilder sb = new StringBuilder();
+        for (String v : values) {
+            if (v == null || v.isEmpty()) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append(',');
+            }
+            sb.append(v);
+        }
+        return sb.toString();
+    }
+
+    @NonNull
+    private static List<String> decodeStringList(@Nullable String encoded) {
+        List<String> out = new ArrayList<>();
+        if (encoded == null || encoded.isEmpty()) {
+            return out;
+        }
+        for (String part : encoded.split(",")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                out.add(trimmed);
+            }
+        }
+        return out;
+    }
+
+    @NonNull
+    private static String encodeSavedPresets(@NonNull List<SavedProfilePreset> presets) {
+        JSONArray arr = new JSONArray();
+        for (SavedProfilePreset p : presets) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("id", p.id);
+                o.put("name", p.name);
+                o.put("enabled", p.enabled);
+                o.put("mode", p.backdropMode.storageKey);
+                o.put("coverage", p.coverage.storageKey);
+                o.put("blur", p.blurRadius);
+                o.put("dim", p.dimAlpha);
+                o.put("bodyBlur", p.bodyBlurRadius);
+                o.put("bodyDim", p.bodyDimAlpha);
+                o.put("glass", p.liquidGlassStrength);
+                o.put("cardOpacity", p.cardOpacityPercent);
+                o.put("cardRadius", p.cardCornerRadiusDp);
+                o.put("cardTone", p.cardGlassTone.storageKey);
+                o.put("adaptive", p.adaptiveButtonsEnabled);
+                o.put("c1", p.primaryColor);
+                o.put("c2", p.secondaryColor);
+                o.put("accent", p.accentColor);
+                o.put("light", p.isLightBackdrop);
+                o.put("headerH", p.headerHeightStyle.storageKey);
+                o.put("align", p.headerAlignment.storageKey);
+                o.put("avatarShape", p.avatarShape.storageKey);
+                o.put("actStyle", p.actionButtonStyle.storageKey);
+                o.put("actHeight", p.actionButtonHeight.storageKey);
+                o.put("actRadius", p.actionButtonRadiusDp);
+                o.put("actOrder", encodeStringCollection(p.actionOrder));
+                o.put("actEnabled", encodeStringCollection(p.enabledActions));
+                o.put("blockOrder", encodeStringCollection(p.blockOrder));
+                o.put("infoOrder", encodeStringCollection(p.infoRowOrder));
+                o.put("infoHidden", encodeStringCollection(p.hiddenInfoRows));
+                o.put("sepInfo", p.separateInfoCards);
+                o.put("hideGifts", p.hideGiftsOrbit);
+                o.put("hideEmoji", p.hideEmojiPattern);
+                o.put("hideRating", p.hideRatingBadge);
+                o.put("hideMusic", p.hideMusicPill);
+                arr.put(o);
+            } catch (Throwable ignored) {
+            }
+        }
+        return arr.toString();
+    }
+
+    @NonNull
+    private static List<SavedProfilePreset> decodeSavedPresets(@Nullable String raw) {
+        List<SavedProfilePreset> result = new ArrayList<>();
+        if (TextUtils.isEmpty(raw)) {
+            return result;
+        }
+        try {
+            JSONArray arr = new JSONArray(raw);
+            int limit = Math.min(arr.length(), MAX_SAVED_PRESETS);
+            for (int i = 0; i < limit; i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) {
+                    continue;
+                }
+                String id = o.optString("id", "");
+                if (id.isEmpty()) {
+                    continue;
+                }
+                String name = o.optString("name", "Preset");
+                BackdropMode mode = BackdropMode.fromKey(o.optString("mode", BackdropMode.NONE.storageKey));
+                result.add(new SavedProfilePreset(
+                        id,
+                        name,
+                        o.optBoolean("enabled", true),
+                        mode,
+                        BackdropCoverage.fromKey(o.optString("coverage", BackdropCoverage.HEADER_ONLY.storageKey)),
+                        clampBlurRadius(o.optInt("blur", DEFAULT_BLUR_RADIUS)),
+                        clampDimAlpha(o.optInt("dim", DEFAULT_DIM_ALPHA)),
+                        clampBlurRadius(o.optInt("bodyBlur", DEFAULT_BODY_BLUR_RADIUS)),
+                        clampBodyDimAlpha(o.optInt("bodyDim", DEFAULT_BODY_DIM_ALPHA)),
+                        clampLiquidGlassStrength(o.optInt("glass", DEFAULT_LIQUID_GLASS_STRENGTH)),
+                        clampCardOpacity(o.optInt("cardOpacity", DEFAULT_CARD_OPACITY)),
+                        clampCardCornerRadiusDp(o.optInt("cardRadius", DEFAULT_CARD_CORNER_RADIUS_DP)),
+                        CardGlassTone.fromKey(o.optString("cardTone", CardGlassTone.AUTO.storageKey)),
+                        o.optBoolean("adaptive", DEFAULT_ADAPTIVE_BUTTONS),
+                        o.optInt("c1", mode.defaultPrimary),
+                        o.optInt("c2", mode.defaultSecondary),
+                        o.optInt("accent", mode.defaultAccent),
+                        o.optBoolean("light", mode.defaultLight),
+                        HeaderHeightStyle.fromKey(o.optString("headerH", HeaderHeightStyle.STANDARD.storageKey)),
+                        HeaderAlignment.fromKey(o.optString("align", HeaderAlignment.CENTER.storageKey)),
+                        AvatarShape.fromKey(o.optString("avatarShape", AvatarShape.CIRCLE.storageKey)),
+                        ActionButtonStyle.fromKey(o.optString("actStyle", ActionButtonStyle.ICON_AND_TEXT.storageKey)),
+                        ActionButtonHeight.fromKey(o.optString("actHeight", ActionButtonHeight.NORMAL.storageKey)),
+                        clampActionRadiusDp(o.optInt("actRadius", DEFAULT_ACTION_RADIUS_DP)),
+                        sanitizeOrderedList(decodeStringList(o.optString("actOrder", "")), DEFAULT_ACTION_ORDER),
+                        o.has("actEnabled")
+                                ? sanitizeKnownSet(new LinkedHashSet<>(decodeStringList(o.optString("actEnabled", ""))), DEFAULT_ACTION_ORDER)
+                                : new LinkedHashSet<>(DEFAULT_ENABLED_ACTIONS),
+                        sanitizeOrderedList(decodeStringList(o.optString("blockOrder", "")), DEFAULT_BLOCK_ORDER),
+                        sanitizeOrderedList(decodeStringList(o.optString("infoOrder", "")), DEFAULT_INFO_ROW_ORDER),
+                        sanitizeKnownSet(new LinkedHashSet<>(decodeStringList(o.optString("infoHidden", ""))), DEFAULT_INFO_ROW_ORDER),
+                        o.optBoolean("sepInfo", false),
+                        o.optBoolean("hideGifts", false),
+                        o.optBoolean("hideEmoji", false),
+                        o.optBoolean("hideRating", false),
+                        o.optBoolean("hideMusic", false)
+                ));
+            }
+        } catch (Throwable e) {
+            FileLog.e("NexusProfileConfig decodeSavedPresets failed", e);
+        }
+        return result;
+    }
+
     private static void scheduleBackdropFileDelete() {
+        final File file = getCustomBackdropFile();
+        final File source = getCustomBackdropSourceFile();
         Runnable task = () -> {
             try {
-                File file = getCustomBackdropFile();
                 if (file.exists()) {
                     //noinspection ResultOfMethodCallIgnored
                     file.delete();
@@ -777,7 +1994,6 @@ public final class NexusProfileConfig {
             } catch (Throwable ignored) {
             }
             try {
-                File source = getCustomBackdropSourceFile();
                 if (source.exists()) {
                     //noinspection ResultOfMethodCallIgnored
                     source.delete();
@@ -804,10 +2020,27 @@ public final class NexusProfileConfig {
         return Math.max(MIN_LIQUID_GLASS_STRENGTH, Math.min(MAX_LIQUID_GLASS_STRENGTH, strength));
     }
 
+    public static int clampBodyDimAlpha(int percent) {
+        return Math.max(MIN_BODY_DIM_ALPHA, Math.min(MAX_BODY_DIM_ALPHA, percent));
+    }
+
+    public static int clampCardOpacity(int percent) {
+        return Math.max(MIN_CARD_OPACITY, Math.min(MAX_CARD_OPACITY, percent));
+    }
+
+    public static int clampCardCornerRadiusDp(int radiusDp) {
+        return Math.max(MIN_CARD_CORNER_RADIUS_DP, Math.min(MAX_CARD_CORNER_RADIUS_DP, radiusDp));
+    }
+
+    public static int clampActionRadiusDp(int radiusDp) {
+        return Math.max(MIN_ACTION_RADIUS_DP, Math.min(MAX_ACTION_RADIUS_DP, radiusDp));
+    }
+
     public static void resetCacheForTesting() {
         synchronized (LOCK) {
             loaded = false;
             loadedContext = null;
+            loadedAccount = -1;
             hasCustomFileCached = false;
             hasCustomImagePalette = false;
             customPrimaryColor = NexusPaletteExtractor.DEFAULT_PRIMARY;
@@ -824,6 +2057,7 @@ public final class NexusProfileConfig {
             secondaryColor = NexusPaletteExtractor.DEFAULT_SECONDARY;
             accentColor = NexusPaletteExtractor.DEFAULT_ACCENT;
             isLightBackdrop = false;
+            resetV2FieldsLocked();
             IMAGE_VERSION.incrementAndGet();
             CONFIG_VERSION.incrementAndGet();
         }
@@ -842,6 +2076,11 @@ public final class NexusProfileConfig {
             secondaryColor = customSecondaryColor;
             accentColor = customAccentColor;
             isLightBackdrop = customIsLightBackdrop;
+        } else {
+            primaryColor = NexusPaletteExtractor.DEFAULT_PRIMARY;
+            secondaryColor = NexusPaletteExtractor.DEFAULT_SECONDARY;
+            accentColor = NexusPaletteExtractor.DEFAULT_ACCENT;
+            isLightBackdrop = false;
         }
     }
 
@@ -866,12 +2105,39 @@ public final class NexusProfileConfig {
                 .putInt(KEY_CUSTOM_SECONDARY, customSecondaryColor)
                 .putInt(KEY_CUSTOM_ACCENT, customAccentColor)
                 .putBoolean(KEY_CUSTOM_LIGHT, customIsLightBackdrop)
+                .putString(KEY_BACKDROP_COVERAGE, backdropCoverage.storageKey)
+                .putInt(KEY_BODY_BLUR_RADIUS, bodyBlurRadius)
+                .putInt(KEY_BODY_DIM_ALPHA, bodyDimAlpha)
+                .putInt(KEY_CARD_OPACITY, cardOpacityPercent)
+                .putInt(KEY_CARD_CORNER_RADIUS, cardCornerRadiusDp)
+                .putString(KEY_CARD_GLASS_TONE, cardGlassTone.storageKey)
+                .putString(KEY_HEADER_HEIGHT_STYLE, headerHeightStyle.storageKey)
+                .putString(KEY_HEADER_ALIGNMENT, headerAlignment.storageKey)
+                .putString(KEY_AVATAR_SHAPE, avatarShape.storageKey)
+                .putString(KEY_ACTION_STYLE, actionButtonStyle.storageKey)
+                .putString(KEY_ACTION_HEIGHT, actionButtonHeight.storageKey)
+                .putInt(KEY_ACTION_RADIUS, actionButtonRadiusDp)
+                .putString(KEY_ACTION_ORDER, encodeStringCollection(actionOrder))
+                .putString(KEY_ENABLED_ACTIONS, encodeStringCollection(enabledActions))
+                .putString(KEY_BLOCK_ORDER, encodeStringCollection(blockOrder))
+                .putString(KEY_INFO_ROW_ORDER, encodeStringCollection(infoRowOrder))
+                .putString(KEY_HIDDEN_INFO_ROWS, encodeStringCollection(hiddenInfoRows))
+                .putBoolean(KEY_SEPARATE_INFO_CARDS, separateInfoCards)
+                .putBoolean(KEY_HIDE_GIFTS_ORBIT, hideGiftsOrbit)
+                .putBoolean(KEY_HIDE_EMOJI_PATTERN, hideEmojiPattern)
+                .putBoolean(KEY_HIDE_RATING_BADGE, hideRatingBadge)
+                .putBoolean(KEY_HIDE_MUSIC_PILL, hideMusicPill)
+                .putString(KEY_SAVED_PRESETS, encodeSavedPresets(savedPresets))
                 .apply();
     }
 
     private static void ensureLoaded() {
         Context context = ApplicationLoader.applicationContext;
-        if (loaded && context == loadedContext) {
+        if (context == null) {
+            return;
+        }
+        int account = getActiveAccount();
+        if (loaded && context == loadedContext && loadedAccount == account) {
             return;
         }
         synchronized (LOCK) {
@@ -881,16 +2147,35 @@ public final class NexusProfileConfig {
 
     private static void ensureLoadedLocked() {
         Context context = ApplicationLoader.applicationContext;
-        if (loaded && context == loadedContext) {
+        if (context == null) {
             return;
         }
-        loadedContext = context;
-        loaded = true;
-        hasCustomFileCached = checkCustomBackdropFileOnDisk();
+        int account = getActiveAccount();
+        if (loaded && context == loadedContext && loadedAccount == account) {
+            return;
+        }
+        final boolean accountChanged = loadedAccount != -1 && loadedAccount != account;
         SharedPreferences prefs = getPreferences();
         if (prefs == null) {
             return;
         }
+        customBackdropEnabled = DEFAULT_ENABLED;
+        backdropMode = BackdropMode.NONE;
+        blurRadius = DEFAULT_BLUR_RADIUS;
+        dimAlpha = DEFAULT_DIM_ALPHA;
+        liquidGlassStrength = DEFAULT_LIQUID_GLASS_STRENGTH;
+        adaptiveButtonsEnabled = DEFAULT_ADAPTIVE_BUTTONS;
+        primaryColor = NexusPaletteExtractor.DEFAULT_PRIMARY;
+        secondaryColor = NexusPaletteExtractor.DEFAULT_SECONDARY;
+        accentColor = NexusPaletteExtractor.DEFAULT_ACCENT;
+        isLightBackdrop = false;
+        hasCustomImagePalette = false;
+        customPrimaryColor = NexusPaletteExtractor.DEFAULT_PRIMARY;
+        customSecondaryColor = NexusPaletteExtractor.DEFAULT_SECONDARY;
+        customAccentColor = NexusPaletteExtractor.DEFAULT_ACCENT;
+        customIsLightBackdrop = false;
+        resetV2FieldsLocked();
+        hasCustomFileCached = checkCustomBackdropFileOnDisk();
         try {
             customBackdropEnabled = prefs.getBoolean(KEY_ENABLED, DEFAULT_ENABLED);
             backdropMode = BackdropMode.fromKey(prefs.getString(KEY_MODE, BackdropMode.NONE.storageKey));
@@ -907,8 +2192,46 @@ public final class NexusProfileConfig {
             customSecondaryColor = prefs.getInt(KEY_CUSTOM_SECONDARY, NexusPaletteExtractor.DEFAULT_SECONDARY);
             customAccentColor = prefs.getInt(KEY_CUSTOM_ACCENT, NexusPaletteExtractor.DEFAULT_ACCENT);
             customIsLightBackdrop = prefs.getBoolean(KEY_CUSTOM_LIGHT, false);
+            backdropCoverage = BackdropCoverage.fromKey(prefs.getString(KEY_BACKDROP_COVERAGE, BackdropCoverage.HEADER_ONLY.storageKey));
+            bodyBlurRadius = clampBlurRadius(prefs.getInt(KEY_BODY_BLUR_RADIUS, DEFAULT_BODY_BLUR_RADIUS));
+            bodyDimAlpha = clampBodyDimAlpha(prefs.getInt(KEY_BODY_DIM_ALPHA, DEFAULT_BODY_DIM_ALPHA));
+            cardOpacityPercent = clampCardOpacity(prefs.getInt(KEY_CARD_OPACITY, DEFAULT_CARD_OPACITY));
+            cardCornerRadiusDp = clampCardCornerRadiusDp(prefs.getInt(KEY_CARD_CORNER_RADIUS, DEFAULT_CARD_CORNER_RADIUS_DP));
+            cardGlassTone = CardGlassTone.fromKey(prefs.getString(KEY_CARD_GLASS_TONE, CardGlassTone.AUTO.storageKey));
+            headerHeightStyle = HeaderHeightStyle.fromKey(prefs.getString(KEY_HEADER_HEIGHT_STYLE, HeaderHeightStyle.STANDARD.storageKey));
+            headerAlignment = HeaderAlignment.fromKey(prefs.getString(KEY_HEADER_ALIGNMENT, HeaderAlignment.CENTER.storageKey));
+            avatarShape = AvatarShape.fromKey(prefs.getString(KEY_AVATAR_SHAPE, AvatarShape.CIRCLE.storageKey));
+            actionButtonStyle = ActionButtonStyle.fromKey(prefs.getString(KEY_ACTION_STYLE, ActionButtonStyle.ICON_AND_TEXT.storageKey));
+            actionButtonHeight = ActionButtonHeight.fromKey(prefs.getString(KEY_ACTION_HEIGHT, ActionButtonHeight.NORMAL.storageKey));
+            actionButtonRadiusDp = clampActionRadiusDp(prefs.getInt(KEY_ACTION_RADIUS, DEFAULT_ACTION_RADIUS_DP));
+            actionOrder = sanitizeOrderedList(decodeStringList(prefs.getString(KEY_ACTION_ORDER, "")), DEFAULT_ACTION_ORDER);
+            if (prefs.contains(KEY_ENABLED_ACTIONS)) {
+                enabledActions = sanitizeKnownSet(
+                        new LinkedHashSet<>(decodeStringList(prefs.getString(KEY_ENABLED_ACTIONS, ""))),
+                        DEFAULT_ACTION_ORDER);
+            } else {
+                enabledActions = new LinkedHashSet<>(DEFAULT_ENABLED_ACTIONS);
+            }
+            blockOrder = sanitizeOrderedList(decodeStringList(prefs.getString(KEY_BLOCK_ORDER, "")), DEFAULT_BLOCK_ORDER);
+            infoRowOrder = sanitizeOrderedList(decodeStringList(prefs.getString(KEY_INFO_ROW_ORDER, "")), DEFAULT_INFO_ROW_ORDER);
+            hiddenInfoRows = sanitizeKnownSet(
+                    new LinkedHashSet<>(decodeStringList(prefs.getString(KEY_HIDDEN_INFO_ROWS, ""))),
+                    DEFAULT_INFO_ROW_ORDER);
+            separateInfoCards = prefs.getBoolean(KEY_SEPARATE_INFO_CARDS, false);
+            hideGiftsOrbit = prefs.getBoolean(KEY_HIDE_GIFTS_ORBIT, false);
+            hideEmojiPattern = prefs.getBoolean(KEY_HIDE_EMOJI_PATTERN, false);
+            hideRatingBadge = prefs.getBoolean(KEY_HIDE_RATING_BADGE, false);
+            hideMusicPill = prefs.getBoolean(KEY_HIDE_MUSIC_PILL, false);
+            savedPresets = decodeSavedPresets(prefs.getString(KEY_SAVED_PRESETS, ""));
         } catch (Throwable e) {
             FileLog.e("NexusProfileConfig load failed", e);
+        }
+        loadedContext = context;
+        loadedAccount = account;
+        loaded = true;
+        if (accountChanged) {
+            IMAGE_VERSION.incrementAndGet();
+            CONFIG_VERSION.incrementAndGet();
         }
     }
 
@@ -919,7 +2242,7 @@ public final class NexusProfileConfig {
             return null;
         }
         try {
-            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            return context.getSharedPreferences(getPrefsNameForAccount(getActiveAccount()), Context.MODE_PRIVATE);
         } catch (Throwable e) {
             FileLog.e("NexusProfileConfig getSharedPreferences failed", e);
             return null;
@@ -944,6 +2267,7 @@ public final class NexusProfileConfig {
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(path, bounds);
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                hasCustomFileCached = false;
                 return null;
             }
             BitmapFactory.Options opts = new BitmapFactory.Options();
@@ -981,6 +2305,7 @@ public final class NexusProfileConfig {
                 BitmapFactory.decodeStream(is, null, bounds);
             }
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                hasCustomFileCached = false;
                 return null;
             }
             BitmapFactory.Options opts = new BitmapFactory.Options();

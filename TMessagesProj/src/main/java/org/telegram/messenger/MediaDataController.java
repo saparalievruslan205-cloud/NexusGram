@@ -1142,6 +1142,9 @@ public class MediaDataController extends BaseController {
             TLRPC.Document image = recentGifs.get(a);
             if (image.id == document.id) {
                 recentGifs.remove(a);
+                if (document.file_reference != null && document.file_reference.length > 0) {
+                    image.file_reference = document.file_reference;
+                }
                 recentGifs.add(0, image);
                 found = true;
                 break;
@@ -1168,6 +1171,31 @@ public class MediaDataController extends BaseController {
         ArrayList<TLRPC.Document> arrayList = new ArrayList<>();
         arrayList.add(document);
         processLoadedRecentDocuments(0, arrayList, true, date, false);
+    }
+
+    public void updateRecentStickerFileReference(long documentId, byte[] fileReference) {
+        if (documentId == 0 || fileReference == null || fileReference.length == 0) {
+            return;
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            int[] types = new int[]{TYPE_IMAGE, TYPE_FAVE};
+            for (int type : types) {
+                ArrayList<TLRPC.Document> list = recentStickers[type];
+                if (list == null) {
+                    continue;
+                }
+                for (int i = 0; i < list.size(); i++) {
+                    TLRPC.Document doc = list.get(i);
+                    if (doc != null && doc.id == documentId) {
+                        doc.file_reference = fileReference;
+                        ArrayList<TLRPC.Document> updated = new ArrayList<>(1);
+                        updated.add(doc);
+                        processLoadedRecentDocuments(type, updated, false, 0, false);
+                        break;
+                    }
+                }
+            }
+        });
     }
 
     public boolean isLoadingStickers(int type) {

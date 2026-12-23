@@ -286,8 +286,9 @@ public final class NexusBubbleRenderer {
         if (style.accentStripeEnabled) {
             int save = canvas.save();
             canvas.clipPath(s.bubblePath);
-            float stripeW = 3.0f * density;
-            float inset = 2.5f * density;
+            boolean isTicket = style.tailMode == NexusBubbleStyle.TAIL_TICKET;
+            float stripeW = (isTicket ? 2.4f : 3.0f) * density;
+            float inset = (isTicket ? 4.6f : 2.5f) * density;
             if (isOut) {
                 s.tempRectF.set(s.bodyRect.right - stripeW - inset, s.bodyRect.top + inset * 2f, s.bodyRect.right - inset, s.bodyRect.bottom - inset * 2f);
             } else {
@@ -301,12 +302,15 @@ public final class NexusBubbleRenderer {
             canvas.restoreToCount(save);
         }
 
-        // 5. Custom 9-slice frame (clipped inside body bounds)
+        // 5. Custom 9-slice frame (clipped cleanly to bubble contour)
         if (style.customFramePath != null) {
             Bitmap frameBmp = getCachedBitmap(style.customFramePath);
             if (frameBmp != null) {
+                int save = canvas.save();
+                canvas.clipPath(s.bubblePath);
                 s.bitmapPaint.setAlpha(drawableAlpha);
                 drawNineSlice(canvas, frameBmp, s.bodyRect, style.frameInsetPercent, s);
+                canvas.restoreToCount(save);
             }
         }
 
@@ -592,7 +596,8 @@ public final class NexusBubbleRenderer {
                 int topTint = ColorUtils.blendARGB(style.fillColor1, 0xFFFFFFFF, 0.28f);
                 int botTint = style.fillColor2;
                 int c1 = applyAlpha(topTint, effectiveAlpha);
-                int c2 = applyAlpha(botTint, Math.max(28, Math.round(effectiveAlpha * 0.80f)));
+                int minGlassAlpha = Math.round(28f * (drawableAlpha / 255f));
+                int c2 = applyAlpha(botTint, Math.max(minGlassAlpha, Math.round(effectiveAlpha * 0.80f)));
                 LinearGradient glassGrad = s.getGlassGradient(c1, c2);
                 s.shaderMatrix.reset();
                 s.shaderMatrix.setScale(1f, Math.max(1f, s.bodyRect.height()));
@@ -717,6 +722,14 @@ public final class NexusBubbleRenderer {
             }
             case NexusBubbleStyle.TAIL_PIXEL: {
                 buildPixelPath(path, rect, density, insetPx);
+                return;
+            }
+            case NexusBubbleStyle.TAIL_TICKET: {
+                buildTicketPath(path, rect, density, insetPx, style.cornerRadiusDp);
+                return;
+            }
+            case NexusBubbleStyle.TAIL_DIAMOND: {
+                buildDiamondPath(path, rect, density, insetPx);
                 return;
             }
             default:
@@ -983,6 +996,64 @@ public final class NexusBubbleRenderer {
         path.close();
     }
 
+    /**
+     * Ticket-stub silhouette strictly inside {@code rect} with concave side notches centered vertically.
+     */
+    private static void buildTicketPath(@NonNull Path path, @NonNull RectF rect, float d, float insetPx, int cornerRadiusDp) {
+        float w = rect.width();
+        float h = rect.height();
+        float r = Math.max(2f * d, Math.min(Math.min(cornerRadiusDp * d, 12f * d), Math.min(w, h) * 0.30f) - insetPx * 0.5f);
+        float notchR = Math.max(1.5f * d, Math.min(3.8f * d, h * 0.16f));
+        float cy = rect.centerY();
+        if (h < notchR * 2f + r * 2f + 2f * d || w < r * 2f + 16f * d) {
+            path.addRoundRect(rect, r, r, Path.Direction.CW);
+            return;
+        }
+        float l = rect.left;
+        float t = rect.top;
+        float right = rect.right;
+        float b = rect.bottom;
+
+        path.moveTo(l + r, t);
+        path.lineTo(right - r, t);
+        path.quadTo(right, t, right, t + r);
+        path.lineTo(right, cy - notchR);
+        path.quadTo(right - notchR * 1.15f, cy, right, cy + notchR);
+        path.lineTo(right, b - r);
+        path.quadTo(right, b, right - r, b);
+        path.lineTo(l + r, b);
+        path.quadTo(l, b, l, b - r);
+        path.lineTo(l, cy + notchR);
+        path.quadTo(l + notchR * 1.15f, cy, l, cy - notchR);
+        path.lineTo(l, t + r);
+        path.quadTo(l, t, l + r, t);
+        path.close();
+    }
+
+    /**
+     * Sleek hexagonal diamond-capped silhouette strictly inside {@code rect}.
+     */
+    private static void buildDiamondPath(@NonNull Path path, @NonNull RectF rect, float d, float insetPx) {
+        float w = rect.width();
+        float h = rect.height();
+        float bevel = Math.max(2.5f * d, Math.min(7.0f * d, Math.min(w * 0.18f, h * 0.32f)) - insetPx * 0.4f);
+        float l = rect.left;
+        float t = rect.top;
+        float right = rect.right;
+        float b = rect.bottom;
+        float cy = rect.centerY();
+        float capH = Math.min(bevel * 1.25f, h * 0.46f);
+        path.moveTo(l + bevel, t);
+        path.lineTo(right - bevel, t);
+        path.lineTo(right, Math.min(cy, t + capH));
+        path.lineTo(right, Math.max(cy, b - capH));
+        path.lineTo(right - bevel, b);
+        path.lineTo(l + bevel, b);
+        path.lineTo(l, Math.max(cy, b - capH));
+        path.lineTo(l, Math.min(cy, t + capH));
+        path.close();
+    }
+
     private static void drawNineSlice(
             @NonNull Canvas canvas,
             @NonNull Bitmap bmp,
@@ -1240,6 +1311,12 @@ public final class NexusBubbleRenderer {
             case NexusBubbleStyle.ORNAMENT_CYBER_HUD:
                 drawCyberHudFinish(canvas, s, resolvedAccent, isOut, alpha, d);
                 break;
+            case NexusBubbleStyle.ORNAMENT_MINECRAFT:
+                drawMinecraftFinish(canvas, s, resolvedAccent, alpha, d);
+                break;
+            case NexusBubbleStyle.ORNAMENT_NEON_SCAN:
+                drawNeonScanFinish(canvas, s, resolvedAccent, alpha, d);
+                break;
             default:
                 break;
         }
@@ -1440,6 +1517,66 @@ public final class NexusBubbleRenderer {
             canvas.drawRect(s.bodyRect.right - 15.5f * d, tickY, s.bodyRect.right - 13.5f * d, tickY + 1.2f * d, s.decorPaint);
             canvas.drawRect(s.bodyRect.right - 12f * d, tickY, s.bodyRect.right - 9f * d, tickY + 1.2f * d, s.decorPaint);
         }
+
+        canvas.restoreToCount(save);
+    }
+
+    /**
+     * Retro blocky 3D bevel highlight/shadow strictly along the outer 3.5dp perimeter (text-safe).
+     */
+    private static void drawMinecraftFinish(Canvas canvas, RenderScratch s, int resolvedAccent, int alpha, float d) {
+        if (s.bodyRect.width() < 28f * d || s.bodyRect.height() < 20f * d) {
+            return;
+        }
+        int save = canvas.save();
+        canvas.clipPath(s.bubblePath);
+
+        float band = 2.0f * d;
+        float aFactor = alpha / 255f;
+        // Top & left bright pixel bevel
+        s.decorPaint.setShader(null);
+        s.decorPaint.setColor(ColorUtils.setAlphaComponent(
+                ColorUtils.blendARGB(resolvedAccent, 0xFFFFFFFF, 0.55f),
+                Math.round(0x52 * aFactor)));
+        s.tempRectF.set(s.bodyRect.left, s.bodyRect.top, s.bodyRect.right, s.bodyRect.top + band);
+        canvas.drawRect(s.tempRectF, s.decorPaint);
+        s.tempRectF.set(s.bodyRect.left, s.bodyRect.top + band, s.bodyRect.left + band, s.bodyRect.bottom);
+        canvas.drawRect(s.tempRectF, s.decorPaint);
+
+        // Bottom & right dark pixel shadow bevel
+        s.decorPaint.setColor(ColorUtils.setAlphaComponent(0xFF000000, Math.round(0x4C * aFactor)));
+        s.tempRectF.set(s.bodyRect.left, s.bodyRect.bottom - band, s.bodyRect.right, s.bodyRect.bottom);
+        canvas.drawRect(s.tempRectF, s.decorPaint);
+        s.tempRectF.set(s.bodyRect.right - band, s.bodyRect.top + band, s.bodyRect.right, s.bodyRect.bottom - band);
+        canvas.drawRect(s.tempRectF, s.decorPaint);
+
+        canvas.restoreToCount(save);
+    }
+
+    /**
+     * Sleek top & bottom edge neon scanlines strictly outside the vertical text safe zone.
+     */
+    private static void drawNeonScanFinish(Canvas canvas, RenderScratch s, int resolvedAccent, int alpha, float d) {
+        if (s.bodyRect.width() < 28f * d || s.bodyRect.height() < 20f * d) {
+            return;
+        }
+        int save = canvas.save();
+        canvas.clipPath(s.bubblePath);
+
+        float aFactor = alpha / 255f;
+        float barH = 1.4f * d;
+        float padX = Math.min(12f * d, s.bodyRect.width() * 0.22f);
+        float topY = s.bodyRect.top + 1.8f * d;
+        float botY = s.bodyRect.bottom - 3.2f * d;
+
+        s.decorPaint.setShader(null);
+        s.decorPaint.setColor(ColorUtils.setAlphaComponent(resolvedAccent, Math.round(0xB8 * aFactor)));
+        s.tempRectF.set(s.bodyRect.left + padX, topY, s.bodyRect.right - padX, topY + barH);
+        canvas.drawRoundRect(s.tempRectF, barH * 0.5f, barH * 0.5f, s.decorPaint);
+
+        s.decorPaint.setColor(ColorUtils.setAlphaComponent(resolvedAccent, Math.round(0x7A * aFactor)));
+        s.tempRectF.set(s.bodyRect.left + padX * 1.4f, botY, s.bodyRect.right - padX * 1.4f, botY + barH);
+        canvas.drawRoundRect(s.tempRectF, barH * 0.5f, barH * 0.5f, s.decorPaint);
 
         canvas.restoreToCount(save);
     }

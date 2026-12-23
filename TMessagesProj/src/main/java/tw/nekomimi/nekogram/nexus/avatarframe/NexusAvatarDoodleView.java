@@ -233,7 +233,7 @@ public class NexusAvatarDoodleView extends View {
         if (showGuideCircle) {
             float cx = canvasRect.centerX();
             float cy = canvasRect.centerY();
-            float avatarRadius = (canvasRect.width() * 0.48f) / NexusAvatarFrameRenderer.DOODLE_CANVAS_RATIO;
+            float avatarRadius = (canvasRect.width() * 0.5f) / NexusAvatarFrameRenderer.DOODLE_CANVAS_RATIO;
             canvas.drawCircle(cx, cy, avatarRadius, guidePaint);
         }
     }

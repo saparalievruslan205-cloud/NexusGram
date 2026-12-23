@@ -258,6 +258,10 @@ public abstract class JobIntentService extends Service {
             return result;
         }
 
+        @Override
+        public void onNetworkChanged(JobParameters params) {
+        }
+
         /**
          * Dequeue some work.
          */
@@ -292,7 +296,7 @@ public abstract class JobIntentService extends Service {
             super(context, cn);
             ensureJobId(jobId);
             JobInfo.Builder b = new JobInfo.Builder(jobId, mComponentName);
-            mJobInfo = b.setOverrideDeadline(0).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build();
+            mJobInfo = b.setOverrideDeadline(0).build();
             mJobScheduler = (JobScheduler) context.getApplicationContext().getSystemService(
                     Context.JOB_SCHEDULER_SERVICE);
         }

@@ -5015,6 +5015,15 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
         if (scrimDrawable != null) {
             scrimDrawable.setSecondParent(null);
         }
+        if (showAnimator != null) {
+            showAnimator.cancel();
+            showAnimator = null;
+        }
+        if (hideAnimator != null) {
+            hideAnimator.cancel();
+            hideAnimator = null;
+        }
+        HwEmojis.disableHw();
     }
 
     private final Runnable updateRows = () -> updateRows(true, true);
@@ -5075,6 +5084,7 @@ public class SelectAnimatedEmojiDialog extends FrameLayout implements Notificati
         }
         this.dismiss = dismiss;
         if (!drawBackground) {
+            HwEmojis.disableHw();
             checkScroll();
             for (int i = 0; i < emojiGridView.getChildCount(); ++i) {
                 View child = emojiGridView.getChildAt(i);

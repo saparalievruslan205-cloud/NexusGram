@@ -1553,9 +1553,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         if (useLightNavBar && Build.VERSION.SDK_INT >= 26) {
             AndroidUtilities.setLightNavigationBar(this, false);
         }
-        if (tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.isCustomFontActive()) {
-            tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.applyToViewTree(container);
-        }
 
         if (containerView == null) {
             containerView = new FrameLayout(getContext()) {
@@ -1664,6 +1661,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     itemViews.add(cell);
                 }
             }
+        }
+        if (tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.shouldApplyToViewTree()) {
+            tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.applyToViewTree(container);
         }
 
         if (attachedFragment != null) {

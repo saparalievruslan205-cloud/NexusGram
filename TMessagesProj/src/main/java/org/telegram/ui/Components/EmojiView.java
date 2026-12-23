@@ -248,7 +248,63 @@ public class EmojiView extends FrameLayout implements
     private GifLayoutManager gifLayoutManager;
     private GifAdapter gifSearchAdapter;
     private GifSearchPreloader gifSearchPreloader = new GifSearchPreloader();
-    private final Map<String, TLRPC.messages_BotResults> gifCache = new HashMap<>();
+    private static final long MAX_GIF_CACHE_TTL_MS = 180_000L;
+    private static volatile long gifCacheInvalidateVersion;
+    private long localGifCacheVersion = gifCacheInvalidateVersion;
+
+    private static final class CachedGifResults {
+        final TLRPC.messages_BotResults results;
+        final long expiresAtMs;
+
+        CachedGifResults(TLRPC.messages_BotResults results, long expiresAtMs) {
+            this.results = results;
+            this.expiresAtMs = expiresAtMs;
+        }
+    }
+
+    public static void invalidateAllGifCaches() {
+        gifCacheInvalidateVersion++;
+    }
+
+    private TLRPC.messages_BotResults getFreshGifCache(String key) {
+        long currentVersion = gifCacheInvalidateVersion;
+        if (localGifCacheVersion != currentVersion) {
+            gifCache.clear();
+            localGifCacheVersion = currentVersion;
+        }
+        CachedGifResults entry = gifCache.get(key);
+        if (entry == null) {
+            return null;
+        }
+        if (SystemClock.elapsedRealtime() >= entry.expiresAtMs) {
+            gifCache.remove(key);
+            return null;
+        }
+        return entry.results;
+    }
+
+    private void putGifCache(String key, TLRPC.messages_BotResults res) {
+        if (res == null) {
+            return;
+        }
+        long currentVersion = gifCacheInvalidateVersion;
+        if (localGifCacheVersion != currentVersion) {
+            gifCache.clear();
+            localGifCacheVersion = currentVersion;
+        }
+        long ttlMs = computeGifCacheTtlMs(res.cache_time);
+        gifCache.put(key, new CachedGifResults(res, SystemClock.elapsedRealtime() + ttlMs));
+    }
+
+    static long computeGifCacheTtlMs(int cacheTimeSeconds) {
+        if (cacheTimeSeconds <= 0) {
+            return MAX_GIF_CACHE_TTL_MS;
+        }
+        long candidate = cacheTimeSeconds * 1000L;
+        return Math.min(candidate, MAX_GIF_CACHE_TTL_MS);
+    }
+
+    private final Map<String, CachedGifResults> gifCache = new HashMap<>();
     private RecyclerListView.OnItemClickListener gifOnItemClickListener;
     private GifAdapter gifAdapter;
     private SearchField gifSearchField;
@@ -9094,9 +9150,12 @@ public class EmojiView extends FrameLayout implements
                 scrollGifsToTop();
             }
 
-            if (cache && gifCache.containsKey(key)) {
-                processResponse(query, offset, searchUser, isEmoji, true, key, gifCache.get(key));
-                return;
+            if (cache) {
+                TLRPC.messages_BotResults cached = getFreshGifCache(key);
+                if (cached != null) {
+                    processResponse(query, offset, searchUser, isEmoji, true, key, cached);
+                    return;
+                }
             }
 
             if (gifSearchPreloader.isLoading(key)) {
@@ -9139,8 +9198,8 @@ public class EmojiView extends FrameLayout implements
                 int addedCount = 0;
                 int oldCount = results.size();
                 TLRPC.messages_BotResults res = (TLRPC.messages_BotResults) response;
-                if (!gifCache.containsKey(key)) {
-                    gifCache.put(key, res);
+                if (!cache || getFreshGifCache(key) == null) {
+                    putGifCache(key, res);
                 }
                 if (!cache && res.cache_time != 0) {
                     MessagesStorage.getInstance(currentAccount).saveBotCache(key, res);
@@ -9209,7 +9268,7 @@ public class EmojiView extends FrameLayout implements
         private void preload(final String query, final String offset, boolean cache) {
             final String key = "gif_search_" + query + "_" + offset;
 
-            if (cache && gifCache.containsKey(key)) {
+            if (cache && getFreshGifCache(key) != null) {
                 return;
             }
 
@@ -9242,8 +9301,8 @@ public class EmojiView extends FrameLayout implements
             } else {
                 if (cache && (!(response instanceof TLRPC.messages_BotResults) || ((TLRPC.messages_BotResults) response).results.isEmpty())) {
                     preload(query, offset, false);
-                } else if (response instanceof TLRPC.messages_BotResults && !gifCache.containsKey(key)) {
-                    gifCache.put(key, (TLRPC.messages_BotResults) response);
+                } else if (response instanceof TLRPC.messages_BotResults && (!cache || getFreshGifCache(key) == null)) {
+                    putGifCache(key, (TLRPC.messages_BotResults) response);
                 }
             }
         }

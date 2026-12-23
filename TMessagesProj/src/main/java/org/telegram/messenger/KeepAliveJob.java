@@ -13,6 +13,7 @@ import android.content.Intent;
 import org.telegram.messenger.support.JobIntentService;
 
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import tw.nekomimi.nekogram.nexus.push.NexusPushConfig;
 import tw.nekomimi.nekogram.nexus.push.NexusPushWatchdog;
@@ -75,6 +76,22 @@ public class KeepAliveJob extends JobIntentService {
         }
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("started keep-alive job");
+        }
+        if (ApplicationLoader.applicationLoaderInstance != null && !ApplicationLoader.isApplicationInited()) {
+            CountDownLatch initLatch = new CountDownLatch(1);
+            AndroidUtilities.runOnUIThread(() -> {
+                try {
+                    ApplicationLoader.postInitApplication();
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                } finally {
+                    initLatch.countDown();
+                }
+            });
+            try {
+                initLatch.await(5, TimeUnit.SECONDS);
+            } catch (Throwable ignore) {
+            }
         }
         NexusPushWatchdog.ensurePushConnections(NexusPushConfig.isAggressiveReconnectEnabled());
         Utilities.globalQueue.postRunnable(finishJobByTimeoutRunnable, 60 * 1000);

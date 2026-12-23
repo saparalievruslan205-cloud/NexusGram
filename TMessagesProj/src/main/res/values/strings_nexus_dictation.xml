@@ -28,4 +28,5 @@
     <string name="NexusDictationResetPrompt">Reset to built-in prompt</string>
     <string name="NexusDictationSecretChatBlocked">Cloud AI cleanup is disabled in secret chats.</string>
     <string name="NexusDictationNotConfigured">Configure API key, HTTPS URL, and model in Smart Dictation settings.</string>
+    <string name="NexusDictationHttpsRequired">Base URL must use HTTPS to save an API key.</string>
 </resources>

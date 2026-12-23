@@ -174,6 +174,28 @@ public class NexusPushConfigTest {
     }
 
     @Test
+    public void setKeepAliveForegroundEnabledSyncsAllAccountsWithPushPref() {
+        Application app = RuntimeEnvironment.getApplication();
+        UserConfig.selectedAccount = 0;
+        app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS, Context.MODE_PRIVATE)
+                .edit().putBoolean(NexusPushConfig.KEY_PUSH_SERVICE, false).commit();
+        app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS + 1, Context.MODE_PRIVATE)
+                .edit().putBoolean(NexusPushConfig.KEY_PUSH_SERVICE, false).commit();
+        app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS + 3, Context.MODE_PRIVATE)
+                .edit().putBoolean(NexusPushConfig.KEY_PUSH_SERVICE, false).commit();
+
+        NexusPushConfig.setKeepAliveForegroundEnabled(true);
+        assertTrue(app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS, Context.MODE_PRIVATE)
+                .getBoolean(NexusPushConfig.KEY_PUSH_SERVICE, false));
+        assertTrue(app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS + 1, Context.MODE_PRIVATE)
+                .getBoolean(NexusPushConfig.KEY_PUSH_SERVICE, false));
+        assertTrue(app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS + 3, Context.MODE_PRIVATE)
+                .getBoolean(NexusPushConfig.KEY_PUSH_SERVICE, false));
+
+        app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS + 3, Context.MODE_PRIVATE).edit().clear().commit();
+    }
+
+    @Test
     public void supportsIndependentPushConnectionAcrossAllTwentyAccounts() {
         Application app = RuntimeEnvironment.getApplication();
         app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS + 19, Context.MODE_PRIVATE).edit().clear().commit();

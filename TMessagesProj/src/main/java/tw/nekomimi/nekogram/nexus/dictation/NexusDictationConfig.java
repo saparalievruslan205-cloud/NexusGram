@@ -612,9 +612,13 @@ public final class NexusDictationConfig {
     }
 
     public static void resetAll(@Nullable Context context) {
-        SharedPreferences prefs = getPrefs(context);
+        Context ctx = context != null ? context : appContext();
+        SharedPreferences prefs = getPrefs(ctx);
         if (prefs != null) {
             prefs.edit().clear().apply();
+        }
+        if (ctx != null) {
+            NexusDictationKeyStore.clearAll(ctx);
         }
     }
 }

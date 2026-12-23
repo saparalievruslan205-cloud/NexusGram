@@ -54,6 +54,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import tw.nekomimi.nekogram.nexus.icons.NexusIconDrawable;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconManager;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconSlot;
+
 @SuppressLint("ViewConstructor")
 public class ProfileActionsView extends View {
 
@@ -73,8 +77,12 @@ public class ProfileActionsView extends View {
     private int glassUsed;
 
     private int activeCount = 0;
-    private final int targetHeight;
+    private int targetHeight;
     private float currentHeight = 0;
+    private float customCornerRadiusDp = -1f;
+    private boolean iconsOnly;
+    @Nullable
+    private Boolean overrideLightSurface;
 
     private OnActionClickListener onActionClickListener = null;
 
@@ -108,6 +116,7 @@ public class ProfileActionsView extends View {
     public static final int KEY_EDIT_USERNAME = 15;
     public static final int KEY_EDIT_INFO = 16;
     public static final int KEY_SETTINGS = 17;
+    public static final int KEY_NEXUS_STUDIO = 18;
 
     private boolean isApplying;
     private boolean isNotificationsEnabled;
@@ -194,7 +203,43 @@ public class ProfileActionsView extends View {
     }
 
     private boolean isButtonColorLight() {
+        if (overrideLightSurface != null) {
+            return overrideLightSurface;
+        }
         return AndroidUtilities.computePerceivedBrightness(color) > 0.72f;
+    }
+
+    public void setCustomCornerRadiusDp(float radiusDp) {
+        if (Float.compare(customCornerRadiusDp, radiusDp) != 0) {
+            customCornerRadiusDp = radiusDp;
+            invalidate();
+        }
+    }
+
+    public void setIconsOnly(boolean iconsOnly) {
+        if (this.iconsOnly != iconsOnly) {
+            this.iconsOnly = iconsOnly;
+            invalidate();
+        }
+    }
+
+    public void setOverrideLightSurface(@Nullable Boolean lightSurface) {
+        if (overrideLightSurface != lightSurface && (overrideLightSurface == null || !overrideLightSurface.equals(lightSurface))) {
+            overrideLightSurface = lightSurface;
+            invalidate();
+        }
+    }
+
+    public void setTargetHeightPx(int totalHeightPx) {
+        int inner = Math.max(dp(24), (int) (totalHeightPx - ypadding - top));
+        if (targetHeight != inner) {
+            targetHeight = inner;
+            if (radialGradient != null) {
+                createColorShader();
+            }
+            requestLayout();
+            invalidate();
+        }
     }
 
     private void checkPaints() {
@@ -240,6 +285,9 @@ public class ProfileActionsView extends View {
     }
 
     private float getItemWidth() {
+        if (activeCount <= 0) {
+            return 0f;
+        }
         int w = getMeasuredWidth();
         float betweenPadding = xpadding / 2f;
         return (w - betweenPadding * (activeCount - 1) - xpadding * 2f) / activeCount;
@@ -248,6 +296,10 @@ public class ProfileActionsView extends View {
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
         glassUsed = 0;
+        if (activeCount <= 0) {
+            hideUnusedGlass();
+            return;
+        }
         if (clipHeight >= 0f) {
             final float bottom = clipHeight - getY();
             if (bottom <= 0) {
@@ -357,7 +409,9 @@ public class ProfileActionsView extends View {
 
         action.text.setMaxWidth(action.rect.width() - dp(2));
         action.textScale = action.text.getLineCount() >= 3 ? 0.75f : action.text.getLineCount() >= 2 ? 0.85f : 1.0f;
-        final float drawableTop = Math.max(0, (targetHeight - action.text.getHeight() * action.textScale) / 3f + dpf2(1.33f));
+        final float drawableTop = iconsOnly
+                ? Math.max(0f, (targetHeight - drawableSize) / 2f + top * 0.5f)
+                : Math.max(0, (targetHeight - action.text.getHeight() * action.textScale) / 3f + dpf2(1.33f));
         action.setBounds(
             (int) (cx - drawableR),
             (int) (drawableTop),
@@ -394,11 +448,13 @@ public class ProfileActionsView extends View {
 
         updateBounds(action);
 
-        final float textY = action.bounds.bottom + action.bounds.top - action.text.getHeight() * action.textScale / 2.0f - dp(4.66f);
-        canvas.save();
-        canvas.scale(action.textScale, action.textScale, cx, textY + action.text.getHeight() * action.textScale / 2.0f);
-        action.text.draw(canvas, cx - action.text.getWidth() / 2f, textY, textColor, alpha);
-        canvas.restore();
+        if (!iconsOnly) {
+            final float textY = action.bounds.bottom + action.bounds.top - action.text.getHeight() * action.textScale / 2.0f - dp(4.66f);
+            canvas.save();
+            canvas.scale(action.textScale, action.textScale, cx, textY + action.text.getHeight() * action.textScale / 2.0f);
+            action.text.draw(canvas, cx - action.text.getWidth() / 2f, textY, textColor, alpha);
+            canvas.restore();
+        }
 
         if (action.iconTranslationY != 0) {
             canvas.translate(0, action.iconTranslationY);
@@ -435,7 +491,11 @@ public class ProfileActionsView extends View {
 
         final int a = (int) (alpha * 255);
 
-        drawable.setColorFilter(lastColorFilter);
+        if (drawable instanceof NexusIconDrawable && !((NexusIconDrawable) drawable).isTintWithTheme()) {
+            drawable.setColorFilter(null);
+        } else {
+            drawable.setColorFilter(lastColorFilter);
+        }
         drawable.setAlpha(a);
         drawable.draw(canvas);
     }
@@ -492,7 +552,7 @@ public class ProfileActionsView extends View {
     }
 
     public float getRoundRadius() {
-        return dp(16);
+        return customCornerRadiusDp >= 0f ? dp(customCornerRadiusDp) : dp(16);
     }
 
     private Action hit = null;
@@ -620,22 +680,138 @@ public class ProfileActionsView extends View {
         }
     }
 
+    public void clearActions() {
+        actions.clear();
+        firstAction = null;
+        lastAction = null;
+        activeCount = 0;
+        hit = null;
+        glassUsed = 0;
+        hideUnusedGlass();
+        invalidate();
+    }
+
+    @Nullable
+    private static NexusIconSlot resolveSlotForKey(int key) {
+        switch (key) {
+            case KEY_SET_PHOTO: return NexusIconSlot.PROFILE_ACTION_SET_PHOTO;
+            case KEY_EDIT_INFO: return NexusIconSlot.PROFILE_ACTION_EDIT;
+            case KEY_SETTINGS: return NexusIconSlot.PROFILE_ACTION_SETTINGS;
+            case KEY_SHARE: return NexusIconSlot.PROFILE_ACTION_SHARE;
+            case KEY_MESSAGE: return NexusIconSlot.PROFILE_ACTION_MESSAGE;
+            case KEY_CALL: return NexusIconSlot.PROFILE_ACTION_CALL;
+            case KEY_VIDEO: return NexusIconSlot.PROFILE_ACTION_VIDEO;
+            case KEY_NOTIFICATION: return NexusIconSlot.PROFILE_ACTION_MUTE;
+            case KEY_STORY: return NexusIconSlot.PROFILE_ACTION_STORY;
+            case KEY_NEXUS_STUDIO: return NexusIconSlot.PROFILE_ACTION_STUDIO;
+            default: return null;
+        }
+    }
+
+    private void applyNexusOverrideIfAny(@Nullable Action action) {
+        if (action == null) {
+            return;
+        }
+        NexusIconSlot slot = resolveSlotForKey(action.key);
+        if (slot == null) {
+            return;
+        }
+        NexusIconDrawable custom = NexusIconManager.createDrawable(slot, 24);
+        if (custom != null) {
+            custom.attachToView(this);
+            action.drawableAnimated = null;
+            action.drawableFilled = custom;
+            action.drawableOutline = custom;
+            action.checkBounds();
+        }
+    }
+
     public void addCameraAction() {
         Action action = new Action(ActionButton.SET_PHOTO);
         action.key = KEY_SET_PHOTO;
+        applyNexusOverrideIfAny(action);
         actions.add(action);
     }
 
     public void addEditInfo() {
         final Action action = new Action(ActionButton.EDIT_INFO);
         action.key = KEY_EDIT_INFO;
+        applyNexusOverrideIfAny(action);
         actions.add(action);
     }
 
     public void addSettings() {
         final Action action = new Action(ActionButton.SETTINGS);
         action.key = KEY_SETTINGS;
+        applyNexusOverrideIfAny(action);
         actions.add(action);
+    }
+
+    public void addEditUsername() {
+        final Action action = new Action(ActionButton.EDIT_USERNAME);
+        action.key = KEY_EDIT_USERNAME;
+        applyNexusOverrideIfAny(action);
+        actions.add(action);
+    }
+
+    public void addStoryAction() {
+        final Action action = new Action(ActionButton.STORY);
+        action.key = KEY_STORY;
+        applyNexusOverrideIfAny(action);
+        actions.add(action);
+    }
+
+    public void addShareAction() {
+        final Action action = new Action(ActionButton.SHARE);
+        action.key = KEY_SHARE;
+        applyNexusOverrideIfAny(action);
+        actions.add(action);
+    }
+
+    public void addNexusStudioAction() {
+        final Action action = new Action(ActionButton.NEXUS_STUDIO);
+        action.key = KEY_NEXUS_STUDIO;
+        applyNexusOverrideIfAny(action);
+        actions.add(action);
+    }
+
+    public void setMyProfileActions(@NonNull List<String> slots) {
+        beginApplyingActions();
+        clearActions();
+        for (String slot : slots) {
+            if (slot == null) {
+                continue;
+            }
+            switch (slot) {
+                case "set_photo":
+                    addCameraAction();
+                    break;
+                case "edit_info":
+                    addEditInfo();
+                    break;
+                case "settings":
+                    addSettings();
+                    break;
+                case "edit_username":
+                    addEditUsername();
+                    break;
+                case "story":
+                    addStoryAction();
+                    break;
+                case "share":
+                    addShareAction();
+                    break;
+                case "nexus_studio":
+                    addNexusStudioAction();
+                    break;
+                default:
+                    break;
+            }
+        }
+        commitActions();
+        if (radialGradient != null) {
+            createColorShader();
+        }
     }
 
     public void startAnimatedActions() {
@@ -894,6 +1070,7 @@ public class ProfileActionsView extends View {
 
         if (newAction != null) {
             newAction.key = key;
+            applyNexusOverrideIfAny(newAction);
         }
         return newAction;
     }
@@ -1229,7 +1406,8 @@ public class ProfileActionsView extends View {
         SET_PHOTO(R.string.ProfileActionsEditPhoto2, R.drawable.filled_profile_photo, R.drawable.outline_profile_photo),
         EDIT_USERNAME(R.string.ProfileActionsEditUsername, R.drawable.filled_profile_edit_24, R.drawable.outline_profile_edit_24),
         EDIT_INFO(R.string.ProfileActionsEditInfo, R.drawable.filled_profile_edit_24, R.drawable.outline_profile_edit_24),
-        SETTINGS(R.string.Settings, R.drawable.filled_profile_settings, R.drawable.outline_profile_settings),;
+        SETTINGS(R.string.Settings, R.drawable.filled_profile_settings, R.drawable.outline_profile_settings),
+        NEXUS_STUDIO(R.string.NexusProfileActionStudio, R.drawable.msg_palette, R.drawable.msg_palette),;
 
         final @StringRes int title;
         final @DrawableRes int filledIcon;

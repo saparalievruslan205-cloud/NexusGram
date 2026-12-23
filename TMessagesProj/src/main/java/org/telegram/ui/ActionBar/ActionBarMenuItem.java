@@ -84,6 +84,9 @@ import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Components.RLottieDrawable;
+
+import tw.nekomimi.nekogram.nexus.icons.NexusIconDrawable;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconManager;
 import org.telegram.ui.Components.RLottieImageView;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
@@ -466,8 +469,13 @@ public class ActionBarMenuItem extends FrameLayout {
             iconColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
             iconColorFilterColor = color;
         }
-        if (iconView != null && iconView.getColorFilter() != iconColorFilter) {
-            iconView.setColorFilter(iconColorFilter);
+        if (iconView != null) {
+            if (iconView.getDrawable() instanceof NexusIconDrawable
+                    && !((NexusIconDrawable) iconView.getDrawable()).isTintWithTheme()) {
+                iconView.clearColorFilter();
+            } else if (iconView.getColorFilter() != iconColorFilter) {
+                iconView.setColorFilter(iconColorFilter);
+            }
         }
         if (textView != null) {
             textView.setTextColor(color);
@@ -1278,7 +1286,7 @@ public class ActionBarMenuItem extends FrameLayout {
                                 set.playTogether(
                                         ObjectAnimator.ofFloat(view, View.ALPHA, view.getAlpha(), 0f),
                                         ObjectAnimator.ofFloat(view, View.SCALE_X,  view.getScaleX(), 0.5f),
-                                        ObjectAnimator.ofFloat(view, View.SCALE_Y,  view.getScaleX(), 0.5f)
+                                        ObjectAnimator.ofFloat(view, View.SCALE_Y,  view.getScaleY(), 0.5f)
                                 );
                                 set.setInterpolator(CubicBezierInterpolator.DEFAULT);
                                 return set;
@@ -1449,17 +1457,35 @@ public class ActionBarMenuItem extends FrameLayout {
         if (iconView == null) {
             return;
         }
-        iconView.setImageResource(iconViewResId = resId);
+        iconViewResId = resId;
+        NexusIconDrawable custom = resId != 0 ? NexusIconManager.createGlobalDrawableForResId(resId, 24) : null;
+        if (custom != null) {
+            custom.attachToView(iconView);
+            if (!custom.isTintWithTheme()) {
+                iconView.clearColorFilter();
+            }
+            iconView.setImageDrawable(custom);
+        } else {
+            iconView.setImageResource(resId);
+        }
     }
 
     public void setIcon(int resId, boolean animated) {
         if (iconView == null || iconViewResId == resId) {
             return;
         }
-        if (animated) {
-            AndroidUtilities.updateImageViewImageAnimated(iconView, iconViewResId = resId);
+        iconViewResId = resId;
+        NexusIconDrawable custom = resId != 0 ? NexusIconManager.createGlobalDrawableForResId(resId, 24) : null;
+        if (custom != null) {
+            custom.attachToView(iconView);
+            if (!custom.isTintWithTheme()) {
+                iconView.clearColorFilter();
+            }
+            iconView.setImageDrawable(custom);
+        } else if (animated) {
+            AndroidUtilities.updateImageViewImageAnimated(iconView, resId);
         } else {
-            iconView.setImageResource(iconViewResId = resId);
+            iconView.setImageResource(resId);
         }
     }
 
@@ -2178,6 +2204,9 @@ public class ActionBarMenuItem extends FrameLayout {
      * Hides this menu item if no subitems are available
      */
     public void checkHideMenuItem() {
+        if (popupLayout == null) {
+            return;
+        }
         boolean isVisible = false;
         for (int i = 0; i < popupLayout.getItemsCount(); i++) {
             if (popupLayout.getItemAt(i).getVisibility() == VISIBLE) {
@@ -2215,6 +2244,9 @@ public class ActionBarMenuItem extends FrameLayout {
     }
 
     public View getSubItem(int id) {
+        if (popupLayout == null) {
+            return null;
+        }
         return popupLayout.findViewWithTag(id);
     }
     public void showSubItem(int id, boolean animated) {
@@ -2242,6 +2274,9 @@ public class ActionBarMenuItem extends FrameLayout {
     }
 
     public int getVisibleSubItemsCount() {
+        if (popupLayout == null) {
+            return 0;
+        }
         int count = 0;
         for (int i = 0; i < popupLayout.getItemsCount(); ++i) {
             View item = popupLayout.getItemAt(i);

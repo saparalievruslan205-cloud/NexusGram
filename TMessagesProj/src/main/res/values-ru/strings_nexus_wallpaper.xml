@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexusLocalWallpaperMenu">Изменить фон (для себя)</string>
+    <string name="NexusLocalWallpaperTitle">Локальный фон</string>
+    <string name="NexusLocalWallpaperHint">Видно только вам</string>
+    <string name="NexusLocalWallpaperReset">Сбросить локальный фон</string>
+    <string name="NexusLocalWallpaperHideGroup">Скрыть фон группы</string>
+    <string name="NexusLocalWallpaperApplied">Фон применён локально (только для вас)</string>
+    <string name="NexusLocalWallpaperResetDone">Локальный фон сброшен</string>
+</resources>

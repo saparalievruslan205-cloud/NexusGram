@@ -2540,7 +2540,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             child.setAccessibilityDelegate(null);
         }
         super.onChildAttachedToWindow(child);
-        if (tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.isCustomFontActive()) {
+        if (tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.shouldApplyToViewTree()) {
             tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.applyToViewTree(child);
         }
     }

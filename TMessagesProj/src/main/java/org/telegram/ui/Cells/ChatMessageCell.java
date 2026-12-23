@@ -20018,12 +20018,16 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 } else {
                     Theme.chat_namePaint.setColor(getThemedColor(Theme.key_chat_inForwardedNameText));
                 }
-                if (shouldUseNexusBubble()) {
+                final NexusBubbleStyle.TextColors nexusNameColors = resolveNexusTextColors();
+                if (nexusNameColors != null) {
                     Theme.chat_namePaint.setColor(resolveNexusReadableColor(Theme.chat_namePaint.getColor()));
                 }
                 nameY = dp(drawPinnedTop && !shouldUseNexusBubble() ? 9 : 10) + compactHeaderHeight;
                 if (viaSpan1 != null || viaSpan2 != null) {
                     int color = getThemedColor(currentMessageObject.isOutOwner() ? Theme.key_chat_outViaBotNameText : Theme.key_chat_inViaBotNameText);
+                    if (nexusNameColors != null) {
+                        color = resolveNexusReadableColor(color);
+                    }
                     if (viaSpan1 != null) {
                         viaSpan1.setColor(color);
                     }
@@ -20467,7 +20471,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         }
                     }
                 }
-                if (shouldUseNexusBubble()) {
+                if (resolveNexusTextColors() != null) {
                     Theme.chat_forwardNamePaint.setColor(resolveNexusReadableColor(Theme.chat_forwardNamePaint.getColor()));
                 }
                 if (currentMessageObject.isOutOwner()) {
@@ -21441,7 +21445,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
                 Theme.chat_instantViewPaint.setColor(getThemedColor(Theme.key_chat_inPreviewInstantText));
                 final boolean useNexusComment = shouldUseNexusBubble();
-                final NexusBubbleStyle.TextColors nexusCommentColors = useNexusComment ? resolveNexusTextColors() : null;
+                final NexusBubbleStyle.TextColors nexusCommentColors = resolveNexusTextColors();
                 boolean drawnAvatars = false;
                 int avatarsOffset = 2;
                 if (commentAvatarImages != null) {
@@ -21454,7 +21458,26 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         commentAvatarImages[a].setImageX(ax + toAdd * a);
                         commentAvatarImages[a].setImageY(y - dp(4) + (pinnedBottom && !useNexusComment ? dp(2) : 0));
                         if (a != commentAvatarImages.length - 1) {
-                            canvas.drawCircle(commentAvatarImages[a].getCenterX(), commentAvatarImages[a].getCenterY(), dp(13), currentBackgroundDrawable.getPaint());
+                            if (nexusCommentColors != null) {
+                                NexusBubbleStyle commentStyle = NexusBubbleConfig.getActiveStyle(currentMessageObject.isOutOwner());
+                                if (commentStyle.fillType != NexusBubbleStyle.FILL_THEME_DEFAULT) {
+                                    int haloColor = (commentStyle.fillType == NexusBubbleStyle.FILL_GRADIENT || commentStyle.fillType == NexusBubbleStyle.FILL_TRANSPARENT_GLASS)
+                                            ? ColorUtils.blendARGB(commentStyle.fillColor1, commentStyle.fillColor2, 0.7f)
+                                            : commentStyle.fillColor1;
+                                    Paint bgPaint = currentBackgroundDrawable.getPaint();
+                                    int savedColor = bgPaint.getColor();
+                                    Shader savedShader = bgPaint.getShader();
+                                    bgPaint.setShader(null);
+                                    bgPaint.setColor(haloColor);
+                                    canvas.drawCircle(commentAvatarImages[a].getCenterX(), commentAvatarImages[a].getCenterY(), dp(13), bgPaint);
+                                    bgPaint.setColor(savedColor);
+                                    bgPaint.setShader(savedShader);
+                                } else {
+                                    canvas.drawCircle(commentAvatarImages[a].getCenterX(), commentAvatarImages[a].getCenterY(), dp(13), currentBackgroundDrawable.getPaint());
+                                }
+                            } else {
+                                canvas.drawCircle(commentAvatarImages[a].getCenterX(), commentAvatarImages[a].getCenterY(), dp(13), currentBackgroundDrawable.getPaint());
+                            }
                         }
                         commentAvatarImages[a].draw(canvas);
                         drawnAvatars = true;
@@ -22272,7 +22295,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             Theme.chat_timePaint.setColor(getThemedColor(drawSelectionBackground ? Theme.key_chat_inAdminSelectedText : Theme.key_chat_inAdminText));
         }
         final boolean useNexusBubble = shouldUseNexusBubble();
-        final NexusBubbleStyle.TextColors nexusTimeColors = useNexusBubble ? resolveNexusTextColors() : null;
+        final NexusBubbleStyle.TextColors nexusTimeColors = resolveNexusTextColors();
         if (nexusTimeColors != null && currentMessageObject.type != MessageObject.TYPE_ROUND_VIDEO && !shouldDrawTimeOnMedia() && !isCompactTimeInName()) {
             Theme.chat_timePaint.setColor(nexusTimeColors.timeColor);
         }
@@ -23052,7 +23075,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     private void drawStatusDrawable(Canvas canvas, boolean drawCheck1, boolean drawCheck2, boolean drawClock, boolean drawError, float alpha, boolean bigRadius, float timeYOffset, float layoutHeight, float progress, boolean moveCheck, boolean drawSelectionBackground) {
         final boolean useNexusBubble = shouldUseNexusBubble();
-        final NexusBubbleStyle.TextColors nexusTimeColors = useNexusBubble ? resolveNexusTextColors() : null;
+        final NexusBubbleStyle.TextColors nexusTimeColors = resolveNexusTextColors();
         final boolean useScale = progress != 1f && !moveCheck;
         float scale = 0.5f + 0.5f * progress;
         if (useScale) {

@@ -20,8 +20,8 @@ public final class NexusVisualConfig {
 
     private static final Object LOCK = new Object();
     @Nullable
-    private static Context loadedContext;
-    private static boolean loaded;
+    private static volatile Context loadedContext;
+    private static volatile boolean loaded;
     private static volatile boolean inputPanelSnowflakes = DEFAULT_INPUT_PANEL_SNOWFLAKES;
 
     private NexusVisualConfig() {
@@ -59,6 +59,9 @@ public final class NexusVisualConfig {
 
     private static void ensureLoaded() {
         Context context = ApplicationLoader.applicationContext;
+        if (context == null) {
+            return;
+        }
         if (loaded && context == loadedContext) {
             return;
         }
@@ -69,11 +72,12 @@ public final class NexusVisualConfig {
 
     private static void ensureLoadedLocked() {
         Context context = ApplicationLoader.applicationContext;
+        if (context == null) {
+            return;
+        }
         if (loaded && context == loadedContext) {
             return;
         }
-        loadedContext = context;
-        loaded = true;
         SharedPreferences prefs = getPreferences();
         if (prefs == null) {
             return;
@@ -83,6 +87,8 @@ public final class NexusVisualConfig {
         } catch (Throwable e) {
             FileLog.e("NexusVisualConfig load failed", e);
         }
+        loadedContext = context;
+        loaded = true;
     }
 
     @Nullable

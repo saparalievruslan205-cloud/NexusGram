@@ -199,7 +199,7 @@ public class ProfileGooeyView extends FrameLayout {
                 bitmap = null;
             }
 
-            optimizedW = Math.min(dp(120), w);
+            optimizedW = Math.min(dp(180), w);
             optimizedH = Math.min(dp(220), h);
 
             bitmapOrigW = optimizedW;
@@ -344,7 +344,7 @@ public class ProfileGooeyView extends FrameLayout {
                 if (notchInfo != null) {
                     wholeOptimized.union(notchInfo.bounds);
                 }
-                wholeOptimized.inset(-dp(20), -dp(20));
+                wholeOptimized.inset(-dp(48), -dp(48));
                 wholeOptimized.intersect(whole);
                 wholeOptimized.top = 0;
             } else {

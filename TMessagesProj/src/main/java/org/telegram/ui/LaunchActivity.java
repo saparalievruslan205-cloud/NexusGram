@@ -409,6 +409,30 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     private FrameMetricsOverlayView frameMetricsOverlayView;
     // private RefreshRateController refreshRateController;
 
+    private void updateTaskDescription() {
+        updateTaskDescription(LauncherIconController.getActiveIcon());
+    }
+
+    private void updateTaskDescription(LauncherIconController.LauncherIcon active) {
+        try {
+            int primaryColor = Theme.getColor(Theme.key_actionBarDefault) | 0xff000000;
+            String label = LocaleController.getString(R.string.NexusGramName);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                setTaskDescription(new ActivityManager.TaskDescription.Builder()
+                        .setLabel(label)
+                        .setIcon(active.mipmapRes)
+                        .setPrimaryColor(primaryColor)
+                        .build());
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                setTaskDescription(new ActivityManager.TaskDescription(label, active.mipmapRes, primaryColor));
+            } else {
+                Bitmap iconBmp = LauncherIconController.renderIconBitmap(this, active, AndroidUtilities.dp(48));
+                setTaskDescription(new ActivityManager.TaskDescription(label, iconBmp, primaryColor));
+            }
+        } catch (Throwable ignore) {
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         isActive = true;
@@ -451,11 +475,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         setTheme(R.style.Theme_TMessages);
-        try {
-            setTaskDescription(new ActivityManager.TaskDescription(null, null, Theme.getColor(Theme.key_actionBarDefault) | 0xff000000));
-        } catch (Throwable ignore) {
-
-        }
+        updateTaskDescription();
         getWindow().setBackgroundDrawable(new ActivityWindowEmptyBackgroundDrawable());
         getWindow().setFormat(PixelFormat.OPAQUE);
 
@@ -7615,11 +7635,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             notifyThemeColorsChanged();
             Boolean nightTheme = (Boolean) args[0];
             if (!nightTheme) {
-                try {
-                    setTaskDescription(new ActivityManager.TaskDescription(null, null, Theme.getColor(Theme.key_actionBarDefault) | 0xff000000));
-                } catch (Exception ignore) {
-
-                }
+                updateTaskDescription();
             }
             boolean checkNavigationBarColor = true;
             if (args.length > 1) {
@@ -7911,6 +7927,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         break;
                     case Bulletin.TYPE_APP_ICON: {
                         LauncherIconController.LauncherIcon icon = (LauncherIconController.LauncherIcon) args[1];
+                        updateTaskDescription(icon);
                         AppIconBulletinLayout layout = new AppIconBulletinLayout(this, icon, null);
                         int duration = Bulletin.DURATION_SHORT;
                         if (fragment != null) {

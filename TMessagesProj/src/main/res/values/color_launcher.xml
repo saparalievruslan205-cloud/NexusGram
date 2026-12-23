@@ -2,4 +2,5 @@
 <resources>
     <color name="ic_launcher_background">#C4DEFF</color>
     <color name="ic_launcher_foreground">#FFFFFF</color>
+    <color name="ic_nexus_splash_background">#1E9CE6</color>
 </resources>

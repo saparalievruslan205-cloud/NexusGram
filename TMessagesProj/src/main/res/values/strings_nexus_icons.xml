@@ -4,4 +4,5 @@
     <string name="AppIconNexusMidnight">Nexus Midnight</string>
     <string name="AppIconNexusLight">Nexus Pearl</string>
     <string name="AppIconNexusNewYear">Nexus Winter</string>
+    <string name="AppIconLegacyClassic">Classic</string>
 </resources>

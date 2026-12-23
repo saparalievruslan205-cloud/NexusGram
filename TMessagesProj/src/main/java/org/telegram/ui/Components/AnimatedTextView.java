@@ -1057,30 +1057,34 @@ public class AnimatedTextView extends View {
             final float lastTextPaint = textPaint.getTextSize();
             textPaint.setTextSize(textSizePx);
             if (Math.abs(lastTextPaint - textSizePx) > 0.5f) {
-                final int width = overrideFullWidth > 0 ? overrideFullWidth : bounds.width();
-                if (currentParts != null) {
-                    // relayout parts:
-                    currentWidth = 0;
-                    resetCurrentHeight();
-                    for (int i = 0; i < currentParts.length; ++i) {
-                        StaticLayout layout = makeLayout(currentParts[i].layout.getText(), width - (int) Math.ceil(Math.min(currentWidth, oldWidth)));
-                        currentParts[i] = new Part(layout, currentParts[i].offset, currentParts[i].toOppositeIndex);
-                        currentWidth += currentParts[i].width;
-                        includeCurrentPartHeight(currentParts[i]);
-                    }
-                }
-                if (oldParts != null) {
-                    oldWidth = 0;
-                    resetOldHeight();
-                    for (int i = 0; i < oldParts.length; ++i) {
-                        StaticLayout layout = makeLayout(oldParts[i].layout.getText(), width - (int) Math.ceil(Math.min(currentWidth, oldWidth)));
-                        oldParts[i] = new Part(layout, oldParts[i].offset, oldParts[i].toOppositeIndex);
-                        oldWidth += oldParts[i].width;
-                        includeOldPartHeight(oldParts[i]);
-                    }
-                }
-                invalidateSelf();
+                relayoutParts();
             }
+        }
+
+        void relayoutParts() {
+            final int width = overrideFullWidth > 0 ? overrideFullWidth : bounds.width();
+            if (currentParts != null) {
+                // relayout parts:
+                currentWidth = 0;
+                resetCurrentHeight();
+                for (int i = 0; i < currentParts.length; ++i) {
+                    StaticLayout layout = makeLayout(currentParts[i].layout.getText(), width - (int) Math.ceil(Math.min(currentWidth, oldWidth)));
+                    currentParts[i] = new Part(layout, currentParts[i].offset, currentParts[i].toOppositeIndex);
+                    currentWidth += currentParts[i].width;
+                    includeCurrentPartHeight(currentParts[i]);
+                }
+            }
+            if (oldParts != null) {
+                oldWidth = 0;
+                resetOldHeight();
+                for (int i = 0; i < oldParts.length; ++i) {
+                    StaticLayout layout = makeLayout(oldParts[i].layout.getText(), width - (int) Math.ceil(Math.min(currentWidth, oldWidth)));
+                    oldParts[i] = new Part(layout, oldParts[i].offset, oldParts[i].toOppositeIndex);
+                    oldWidth += oldParts[i].width;
+                    includeOldPartHeight(oldParts[i]);
+                }
+            }
+            invalidateSelf();
         }
 
         public float getTextSize() {
@@ -1174,7 +1178,11 @@ public class AnimatedTextView extends View {
         }
 
         public void setTypeface(Typeface typeface) {
-            textPaint.setTypeface(tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.resolveTypeface(typeface));
+            Typeface resolved = tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.resolveTypeface(typeface);
+            if (textPaint.getTypeface() != resolved) {
+                textPaint.setTypeface(resolved);
+                relayoutParts();
+            }
         }
 
         public void setGravity(int gravity) {
@@ -1460,7 +1468,13 @@ public class AnimatedTextView extends View {
     }
 
     public void setTypeface(Typeface typeface) {
-        drawable.textPaint.setTypeface(tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.resolveTypefaceForView(this, typeface));
+        Typeface resolved = tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.resolveTypefaceForView(this, typeface);
+        if (drawable.textPaint.getTypeface() != resolved) {
+            drawable.textPaint.setTypeface(resolved);
+            drawable.relayoutParts();
+            requestLayout();
+            invalidate();
+        }
     }
 
     public void setGravity(int gravity) {

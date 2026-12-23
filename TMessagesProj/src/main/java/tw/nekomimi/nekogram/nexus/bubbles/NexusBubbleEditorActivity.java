@@ -51,6 +51,8 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
+import tw.nekomimi.nekogram.nexus.fonts.NexusFontManager;
+
 /**
  * Polished visual studio for Nexus message bubbles:
  * - Pinned live 4-bubble consecutive chat &amp; photo-exclusion preview with light/dark backdrop toggle.
@@ -82,7 +84,9 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             NexusBubbleStyle.ORNAMENT_FROST,
             NexusBubbleStyle.ORNAMENT_SPARKLES,
             NexusBubbleStyle.ORNAMENT_BOKEH,
-            NexusBubbleStyle.ORNAMENT_CYBER_HUD
+            NexusBubbleStyle.ORNAMENT_CYBER_HUD,
+            NexusBubbleStyle.ORNAMENT_MINECRAFT,
+            NexusBubbleStyle.ORNAMENT_NEON_SCAN
     };
 
     private int currentTab = TAB_PRESETS;
@@ -130,6 +134,10 @@ public class NexusBubbleEditorActivity extends BaseFragment {
     private ChipGroupHolder ornamentGroup;
     private TextCheckCell accentAutoCell;
     private ColorRowHolder accentColorRow;
+    private LinearLayout customAssetsCard;
+    private TextView clearStickerBtn;
+    private TextView clearFrameBtn;
+    private TextView clearDoodleBtn;
 
     private static final class PresetCardRefs {
         final LinearLayout card;
@@ -340,7 +348,7 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             boolean active = i == tab;
             tabScrolls[i].setVisibility(active ? View.VISIBLE : View.GONE);
             tabButtons[i].setTextColor(active ? accent : idle);
-            tabButtons[i].setTypeface(active ? AndroidUtilities.bold() : Typeface.DEFAULT);
+            tabButtons[i].setTypeface(active ? AndroidUtilities.bold() : NexusFontManager.getRegularTypeface());
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(AndroidUtilities.dp(10));
             bg.setColor(active ? ColorUtils.setAlphaComponent(accent, 28) : Color.TRANSPARENT);
@@ -645,7 +653,9 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                         LocaleController.getString(R.string.NexusBubbleShapeCatEars),
                         LocaleController.getString(R.string.NexusBubbleShapeBearEars),
                         LocaleController.getString(R.string.NexusBubbleShapeCloud),
-                        LocaleController.getString(R.string.NexusBubbleShapePixel)
+                        LocaleController.getString(R.string.NexusBubbleShapePixel),
+                        LocaleController.getString(R.string.NexusBubbleShapeTicket),
+                        LocaleController.getString(R.string.NexusBubbleShapeDiamond)
                 }, idx -> {
                     if (updatingControls) return;
                     editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
@@ -800,7 +810,9 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                         LocaleController.getString(R.string.NexusBubbleFinishFrost),
                         LocaleController.getString(R.string.NexusBubbleFinishSparkles),
                         LocaleController.getString(R.string.NexusBubbleFinishBokeh),
-                        LocaleController.getString(R.string.NexusBubbleFinishCyber)
+                        LocaleController.getString(R.string.NexusBubbleFinishCyber),
+                        LocaleController.getString(R.string.NexusBubbleFinishMinecraft),
+                        LocaleController.getString(R.string.NexusBubbleFinishNeonScan)
                 }, idx -> {
                     if (updatingControls) return;
                     editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
@@ -838,6 +850,36 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                 });
         effectsCard.addView(accentColorRow.root);
         container.addView(effectsCard);
+
+        customAssetsCard = createCard(context, 14, 12, 14, 12);
+        customAssetsCard.addView(createSectionHeader(context, LocaleController.getString(R.string.NexusBubbleSectionCustomMedia)));
+        clearStickerBtn = createDangerPillButton(context, LocaleController.getString(R.string.NexusBubbleClearSticker));
+        clearStickerBtn.setOnClickListener(v -> {
+            editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+            editingStyle.customStickerPath = null;
+            persistEditingStyle(true);
+            syncUiFromState();
+        });
+        customAssetsCard.addView(clearStickerBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 36, 0, 2, 0, 6));
+
+        clearFrameBtn = createDangerPillButton(context, LocaleController.getString(R.string.NexusBubbleClearFrame));
+        clearFrameBtn.setOnClickListener(v -> {
+            editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+            editingStyle.customFramePath = null;
+            persistEditingStyle(true);
+            syncUiFromState();
+        });
+        customAssetsCard.addView(clearFrameBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 36, 0, 0, 0, 6));
+
+        clearDoodleBtn = createDangerPillButton(context, LocaleController.getString(R.string.NexusBubbleClearDoodle));
+        clearDoodleBtn.setOnClickListener(v -> {
+            editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
+            editingStyle.customDoodlePath = null;
+            persistEditingStyle(true);
+            syncUiFromState();
+        });
+        customAssetsCard.addView(clearDoodleBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 36, 0, 0, 0, 2));
+        container.addView(customAssetsCard);
 
         return container;
     }
@@ -945,6 +987,16 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                 updateColorRow(accentColorRow, editingStyle.accentColor);
             }
 
+            if (customAssetsCard != null) {
+                boolean hasSticker = editingStyle.customStickerPath != null;
+                boolean hasFrame = editingStyle.customFramePath != null;
+                boolean hasDoodle = editingStyle.customDoodlePath != null;
+                clearStickerBtn.setVisibility(hasSticker ? View.VISIBLE : View.GONE);
+                clearFrameBtn.setVisibility(hasFrame ? View.VISIBLE : View.GONE);
+                clearDoodleBtn.setVisibility(hasDoodle ? View.VISIBLE : View.GONE);
+                customAssetsCard.setVisibility(hasSticker || hasFrame || hasDoodle ? View.VISIBLE : View.GONE);
+            }
+
             if (previewView != null) {
                 previewView.invalidate();
             }
@@ -1002,7 +1054,15 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             sliders[i] = createSliderRow(context, channels[i], 0, 255, String::valueOf, (val, stop) -> {
                 if (syncing[0]) return;
                 rgb[ch] = val;
-                applyVisuals.run();
+                swatchBg.setColor(Color.argb(alpha, rgb[0], rgb[1], rgb[2]));
+                sliders[ch].valueText.setText(String.valueOf(val));
+                syncing[0] = true;
+                try {
+                    hexInput.setText(String.format(Locale.US, "#%02X%02X%02X", rgb[0], rgb[1], rgb[2]));
+                    hexInput.setSelection(hexInput.length());
+                } finally {
+                    syncing[0] = false;
+                }
             });
             wrap.addView(sliders[i].root);
         }
@@ -1062,6 +1122,23 @@ public class NexusBubbleEditorActivity extends BaseFragment {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(10), AndroidUtilities.dp(12), AndroidUtilities.dp(24));
         return content;
+    }
+
+    private TextView createDangerPillButton(@NonNull Context context, @NonNull String text) {
+        TextView tv = new TextView(context);
+        tv.setText(text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        tv.setTypeface(AndroidUtilities.bold());
+        tv.setGravity(Gravity.CENTER);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        int red = Theme.getColor(Theme.key_text_RedRegular);
+        tv.setTextColor(red);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(AndroidUtilities.dp(10));
+        bg.setColor(ColorUtils.setAlphaComponent(red, 24));
+        tv.setBackground(bg);
+        return tv;
     }
 
     private LinearLayout createCard(@NonNull Context context, int padL, int padT, int padR, int padB) {
@@ -1250,7 +1327,16 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             gd.setShape(GradientDrawable.OVAL);
             gd.setColor(c);
             v.setBackground(gd);
-            v.setOnClickListener(view -> onPick.accept(c));
+            v.setOnClickListener(view -> {
+                int picked = c;
+                if (preserveAlpha) {
+                    int curAlpha = Color.alpha(currentColorSupplier.get());
+                    if (curAlpha > 0) {
+                        picked = ColorUtils.setAlphaComponent(c, curAlpha);
+                    }
+                }
+                onPick.accept(picked);
+            });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(AndroidUtilities.dp(30), AndroidUtilities.dp(30));
             lp.rightMargin = AndroidUtilities.dp(8);
             row.addView(v, lp);
@@ -1299,6 +1385,24 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                 return LocaleController.getString(R.string.NexusBubblePresetCyberHud);
             case NexusBubbleStyle.PRESET_GLASS:
                 return LocaleController.getString(R.string.NexusBubblePresetGlass);
+            case NexusBubbleStyle.PRESET_MINECRAFT:
+                return LocaleController.getString(R.string.NexusBubblePresetMinecraft);
+            case NexusBubbleStyle.PRESET_AURORA:
+                return LocaleController.getString(R.string.NexusBubblePresetAurora);
+            case NexusBubbleStyle.PRESET_ROYAL_GOLD:
+                return LocaleController.getString(R.string.NexusBubblePresetRoyalGold);
+            case NexusBubbleStyle.PRESET_CRIMSON_DEMON:
+                return LocaleController.getString(R.string.NexusBubblePresetCrimson);
+            case NexusBubbleStyle.PRESET_VAPORWAVE:
+                return LocaleController.getString(R.string.NexusBubblePresetVaporwave);
+            case NexusBubbleStyle.PRESET_MATCHA:
+                return LocaleController.getString(R.string.NexusBubblePresetMatcha);
+            case NexusBubbleStyle.PRESET_LAVENDER_CLOUD:
+                return LocaleController.getString(R.string.NexusBubblePresetLavender);
+            case NexusBubbleStyle.PRESET_MATRIX:
+                return LocaleController.getString(R.string.NexusBubblePresetMatrix);
+            case NexusBubbleStyle.PRESET_TICKET_VIP:
+                return LocaleController.getString(R.string.NexusBubblePresetTicketVip);
             case NexusBubbleStyle.PRESET_CUSTOM:
                 return LocaleController.getString(R.string.NexusBubblePresetCustom);
             case NexusBubbleStyle.PRESET_DEFAULT:

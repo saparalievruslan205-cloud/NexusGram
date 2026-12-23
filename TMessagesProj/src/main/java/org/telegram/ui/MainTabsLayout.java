@@ -52,6 +52,8 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     public MainTabsLayout(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        setClipChildren(false);
+        setClipToPadding(false);
     }
 
     private static final float[] PASS_TEXT_SIZES_DP = {12f, 12f, 10f};

@@ -419,7 +419,7 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         if (inputSnowflakesOverlay != null) {
-            inputSnowflakesOverlay.pause();
+            inputSnowflakesOverlay.onDetachedFromWindow();
         }
     }
 

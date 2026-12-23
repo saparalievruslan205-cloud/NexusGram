@@ -28,6 +28,15 @@
     <string name="NexusAvatarFramePresetSakura">Sakura</string>
     <string name="NexusAvatarFramePresetCyber">Cyber Orbit</string>
     <string name="NexusAvatarFramePresetGlass">Liquid Glass</string>
+    <string name="NexusAvatarFramePresetDevil">Devil Horns</string>
+    <string name="NexusAvatarFramePresetHalo">Angel Halo</string>
+    <string name="NexusAvatarFramePresetPixel">Pixel Craft</string>
+    <string name="NexusAvatarFramePresetFox">Kitsune Ears</string>
+    <string name="NexusAvatarFramePresetFlame">Dragon Flame</string>
+    <string name="NexusAvatarFramePresetMoon">Cosmic Moon</string>
+    <string name="NexusAvatarFramePresetThunder">Thunder Bolt</string>
+    <string name="NexusAvatarFramePresetRibbon">Kawaii Bow</string>
+    <string name="NexusAvatarFramePresetDiamond">Diamond Crest</string>
     <string name="NexusAvatarFramePresetCustom">Custom</string>
 
     <string name="NexusAvatarFramePrimaryColor">Primary color</string>
@@ -42,6 +51,8 @@
     <string name="NexusAvatarFrameImageScale">Image scale</string>
     <string name="NexusAvatarFrameImageRotation">Image rotation</string>
     <string name="NexusAvatarFrameImageAlpha">Image opacity</string>
+    <string name="NexusAvatarFrameImageOffsetX">Horizontal offset</string>
+    <string name="NexusAvatarFrameImageOffsetY">Vertical offset</string>
     <string name="NexusAvatarFrameImageLoaded">Custom frame image applied</string>
     <string name="NexusAvatarFrameImageLoadFailed">Could not decode image</string>
 
@@ -60,6 +71,7 @@
     <string name="NexusAvatarFrameSavePreset">Save preset</string>
     <string name="NexusAvatarFrameSavePresetHint">Preset name</string>
     <string name="NexusAvatarFramePresetSaved">Preset saved</string>
+    <string name="NexusAvatarFramePresetApplied">Preset applied</string>
     <string name="NexusAvatarFrameDeletePresetTitle">Delete preset?</string>
     <string name="NexusAvatarFrameDeletePresetMsg">Delete \"%s\" from saved presets?</string>
     <string name="NexusAvatarFramePresetDeleted">Preset deleted</string>

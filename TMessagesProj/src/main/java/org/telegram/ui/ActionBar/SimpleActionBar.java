@@ -42,6 +42,9 @@ import org.telegram.ui.Adapters.FiltersView;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.CubicBezierInterpolator;
+
+import tw.nekomimi.nekogram.nexus.icons.NexusIconDrawable;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconManager;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
@@ -1043,7 +1046,12 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     /* Back button */
 
     public void setBackButtonImage(int resId) {
-        setBackButtonDrawable(resId != 0 ? ContextCompat.getDrawable(getContext(), resId).mutate() : null);
+        Drawable drawable = null;
+        if (resId != 0) {
+            NexusIconDrawable custom = NexusIconManager.createGlobalDrawableForResId(resId, 24);
+            drawable = custom != null ? custom : ContextCompat.getDrawable(getContext(), resId).mutate();
+        }
+        setBackButtonDrawable(drawable);
     }
 
     public void setBackButtonDrawable(@Nullable Drawable drawable) {
@@ -1054,7 +1062,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
 
     /** Changes the icon of the back button with a shrink/grow animation; the glass circle stays in place. */
     public void setBackButtonImageAnimated(int resId) {
-        final Drawable drawable = ContextCompat.getDrawable(getContext(), resId).mutate();
+        NexusIconDrawable custom = resId != 0 ? NexusIconManager.createGlobalDrawableForResId(resId, 24) : null;
+        final Drawable drawable = custom != null ? custom : ContextCompat.getDrawable(getContext(), resId).mutate();
         final boolean hadBack = hasBackButton();
         backButton.replaceDrawable(drawable);
         if (!hadBack) {
@@ -2083,6 +2092,8 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
                 ((BackDrawable) drawable).setRotatedColor(itemsActionModeColor);
             } else if (drawable instanceof MenuDrawable) {
                 ((MenuDrawable) drawable).setIconColor(itemsColor);
+            } else if (drawable instanceof NexusIconDrawable && !((NexusIconDrawable) drawable).isTintWithTheme()) {
+                drawable.setColorFilter(null);
             } else if (drawable != null) {
                 drawable.setColorFilter(new PorterDuffColorFilter(itemsColor, PorterDuff.Mode.SRC_IN));
             }

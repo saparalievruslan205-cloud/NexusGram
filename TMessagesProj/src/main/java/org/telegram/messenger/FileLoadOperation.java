@@ -1367,9 +1367,10 @@ public class FileLoadOperation {
             Utilities.stageQueue.postRunnable(() -> {
                 boolean videoPreloaded = isPreloadVideoOperation && preloaded[0];
                 boolean preloadedByPrefixSize = preloadPrefixSize > 0 && downloadedBytes >= preloadPrefixSize && canFinishPreload();
-                if (totalBytesCount != 0 && (videoPreloaded || downloadedBytes == totalBytesCount || preloadedByPrefixSize)) {
+                boolean fullTempComplete = downloadedBytes == totalBytesCount && FileDownloadIntegrity.canFinish(totalBytesCount, downloadedBytes, notLoadedBytesRanges);
+                if (totalBytesCount != 0 && (videoPreloaded || fullTempComplete || preloadedByPrefixSize)) {
                     try {
-                        onFinishLoadingFile(false, FINISH_CODE_FILE_ALREADY_EXIST, true);
+                        onFinishLoadingFile(false, FINISH_CODE_FILE_ALREADY_EXIST, videoPreloaded || preloadedByPrefixSize);
                     } catch (Exception e) {
                         onFail(true, 0);
                     }
@@ -1775,7 +1776,7 @@ public class FileLoadOperation {
                             try {
                                 renameResult = AndroidUtilities.copyFile(cacheFileTempLocal, cacheFileFinal);
                                 if (renameResult) {
-                                    cacheFileFinal.delete();
+                                    cacheFileTempLocal.delete();
                                 }
                             } catch (Throwable e) {
                                 FileLog.e(e);

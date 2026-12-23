@@ -17,9 +17,12 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.UserConfig;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 
 import static org.junit.Assert.*;
 
@@ -286,6 +289,79 @@ public class NexusPaletteExtractorTest {
     }
 
     @Test
+    public void winterFrostAtDefaultDim_matchesCachedPaletteAndEffectiveLight() {
+        NexusProfileConfig.setBackdropMode(NexusProfileConfig.BackdropMode.PRESET_WINTER_FROST);
+        NexusProfileConfig.setDimAlpha(NexusProfileConfig.DEFAULT_DIM_ALPHA);
+        assertTrue(NexusProfileConfig.isEffectiveLightBackdrop());
+        assertEquals(NexusPaletteExtractor.TEXT_DARK, NexusProfileConfig.getCachedPalette().onGlassTextColor);
+    }
+
+    @Test
+    public void perAccountProfileIsolation_keepsSettingsAndFilesSeparate() {
+        int prevAccount = UserConfig.selectedAccount;
+        try {
+            UserConfig.selectedAccount = 0;
+            NexusProfileConfig.resetCacheForTesting();
+            NexusProfileConfig.setBackdropMode(NexusProfileConfig.BackdropMode.PRESET_WINTER_FROST);
+            File acc0File = NexusProfileConfig.getCustomBackdropFile();
+
+            UserConfig.selectedAccount = 1;
+            NexusProfileConfig.resetToDefaults();
+            assertEquals(NexusProfileConfig.BackdropMode.NONE, NexusProfileConfig.getBackdropMode());
+            assertFalse(NexusProfileConfig.isCustomBackdropEnabled());
+            File acc1File = NexusProfileConfig.getCustomBackdropFile();
+            assertNotEquals(acc0File.getAbsolutePath(), acc1File.getAbsolutePath());
+            assertTrue(acc1File.getAbsolutePath().contains("acc_1"));
+
+            NexusProfileConfig.setBackdropMode(NexusProfileConfig.BackdropMode.PRESET_CYBER_NEON);
+            assertEquals(NexusProfileConfig.BackdropMode.PRESET_CYBER_NEON, NexusProfileConfig.getBackdropMode());
+
+            UserConfig.selectedAccount = 0;
+            assertEquals(NexusProfileConfig.BackdropMode.PRESET_WINTER_FROST, NexusProfileConfig.getBackdropMode());
+            assertTrue(NexusProfileConfig.isCustomBackdropEnabled());
+
+            UserConfig.selectedAccount = 1;
+            NexusProfileConfig.resetToDefaults();
+        } finally {
+            UserConfig.selectedAccount = prevAccount;
+            NexusProfileConfig.resetCacheForTesting();
+        }
+    }
+
+    @Test
+    public void switchingToCustomImageWithoutCustomPalette_doesNotLeakLightPresetFlag() {
+        NexusProfileConfig.setBackdropMode(NexusProfileConfig.BackdropMode.PRESET_WINTER_FROST);
+        assertTrue(NexusProfileConfig.isLightBackdrop());
+        NexusProfileConfig.setBackdropMode(NexusProfileConfig.BackdropMode.CUSTOM_IMAGE);
+        assertFalse(NexusProfileConfig.isLightBackdrop());
+    }
+
+    @Test
+    public void backdropRenderer_preservesHigherResolutionWhenBlurIsZero() {
+        Bitmap src = Bitmap.createBitmap(1200, 1200, Bitmap.Config.ARGB_8888);
+        src.eraseColor(0xFF224466);
+        try {
+            NexusProfileBackdropRenderer.RenderOutput out = NexusProfileBackdropRenderer.renderCustomImage(
+                    src, 1200, 1200, 0, 15, 75, 0xFF4FA3FF, true, false);
+            try {
+                assertEquals(960, out.backdropBitmap.getWidth());
+                assertEquals(960, out.backdropBitmap.getHeight());
+                assertTrue("Expected sectionsBitmap width <= 360, got " + out.sectionsBitmap.getWidth(),
+                        out.sectionsBitmap.getWidth() <= 360);
+            } finally {
+                if (!out.backdropBitmap.isRecycled()) {
+                    out.backdropBitmap.recycle();
+                }
+                if (!out.sectionsBitmap.isRecycled()) {
+                    out.sectionsBitmap.recycle();
+                }
+            }
+        } finally {
+            src.recycle();
+        }
+    }
+
+    @Test
     public void allEightPresetsRenderValidBackdropAndSectionsBitmaps() {
         NexusProfileConfig.BackdropMode[] presets = NexusProfileConfig.BackdropMode.presets();
         assertEquals(8, presets.length);
@@ -307,5 +383,195 @@ public class NexusPaletteExtractorTest {
                 }
             }
         }
+    }
+
+    @Test
+    public void v2ConfigFieldsPersistClampSanitizeAndSaveApplyPresets() {
+        NexusProfileConfig.setBackdropMode(NexusProfileConfig.BackdropMode.PRESET_AURORA);
+        NexusProfileConfig.setBackdropCoverage(NexusProfileConfig.BackdropCoverage.FULL_PROFILE);
+        NexusProfileConfig.setBodyBlurRadius(99);
+        NexusProfileConfig.setBodyDimAlpha(120);
+        NexusProfileConfig.setCardOpacityPercent(10);
+        NexusProfileConfig.setCardCornerRadiusDp(40);
+        NexusProfileConfig.setCardGlassTone(NexusProfileConfig.CardGlassTone.ART_TINT);
+        NexusProfileConfig.setHeaderHeightStyle(NexusProfileConfig.HeaderHeightStyle.HERO);
+        NexusProfileConfig.setHeaderAlignment(NexusProfileConfig.HeaderAlignment.LEFT);
+        NexusProfileConfig.setAvatarShape(NexusProfileConfig.AvatarShape.SQUIRCLE);
+        NexusProfileConfig.setActionButtonStyle(NexusProfileConfig.ActionButtonStyle.ICONS_ONLY);
+        NexusProfileConfig.setActionButtonHeight(NexusProfileConfig.ActionButtonHeight.COMPACT);
+        NexusProfileConfig.setActionButtonRadiusDp(4);
+        NexusProfileConfig.setActionOrder(Arrays.asList(
+                NexusProfileConfig.ACTION_NEXUS_STUDIO,
+                "unknown_slot",
+                NexusProfileConfig.ACTION_SETTINGS,
+                NexusProfileConfig.ACTION_SETTINGS));
+        NexusProfileConfig.setEnabledActions(new LinkedHashSet<>(Arrays.asList(
+                NexusProfileConfig.ACTION_NEXUS_STUDIO,
+                NexusProfileConfig.ACTION_SETTINGS,
+                "unknown_slot")));
+        NexusProfileConfig.setBlockOrder(Arrays.asList(
+                NexusProfileConfig.BLOCK_LINKED_COMMUNITY,
+                NexusProfileConfig.BLOCK_INFO));
+        NexusProfileConfig.setInfoRowOrder(Arrays.asList(
+                NexusProfileConfig.INFO_USERNAME,
+                NexusProfileConfig.INFO_BIO));
+        NexusProfileConfig.setInfoRowHidden(NexusProfileConfig.INFO_PHONE, true);
+        NexusProfileConfig.setSeparateInfoCards(true);
+        NexusProfileConfig.setHideGiftsOrbit(true);
+        NexusProfileConfig.setHideEmojiPattern(true);
+        NexusProfileConfig.setHideRatingBadge(true);
+        NexusProfileConfig.setHideMusicPill(true);
+
+        assertEquals(NexusProfileConfig.MAX_BLUR_RADIUS, NexusProfileConfig.getBodyBlurRadius());
+        assertEquals(NexusProfileConfig.MAX_BODY_DIM_ALPHA, NexusProfileConfig.getBodyDimAlpha());
+        assertEquals(NexusProfileConfig.MIN_CARD_OPACITY, NexusProfileConfig.getCardOpacityPercent());
+        assertEquals(NexusProfileConfig.MAX_CARD_CORNER_RADIUS_DP, NexusProfileConfig.getCardCornerRadiusDp());
+        assertEquals(NexusProfileConfig.MIN_ACTION_RADIUS_DP, NexusProfileConfig.getActionButtonRadiusDp());
+        assertEquals(Arrays.asList(NexusProfileConfig.ACTION_NEXUS_STUDIO, NexusProfileConfig.ACTION_SETTINGS),
+                NexusProfileConfig.getEnabledActionSlots());
+        assertEquals(7, NexusProfileConfig.getActionOrder().size());
+        assertEquals(NexusProfileConfig.BLOCK_LINKED_COMMUNITY, NexusProfileConfig.getBlockOrder().get(0));
+        assertEquals(3, NexusProfileConfig.getBlockOrder().size());
+        assertEquals(NexusProfileConfig.INFO_USERNAME, NexusProfileConfig.getInfoRowOrder().get(0));
+        assertEquals(5, NexusProfileConfig.getInfoRowOrder().size());
+        assertTrue(NexusProfileConfig.isInfoRowHidden(NexusProfileConfig.INFO_PHONE));
+        assertTrue(NexusProfileConfig.isFullScreenBackdropActive());
+
+        NexusProfileConfig.SavedProfilePreset saved = NexusProfileConfig.saveCurrentAsPreset("Hero Glass");
+        assertNotNull(saved);
+
+        // Reload from SharedPreferences to verify persistence
+        NexusProfileConfig.resetCacheForTesting();
+        assertEquals(NexusProfileConfig.BackdropCoverage.FULL_PROFILE, NexusProfileConfig.getBackdropCoverage());
+        assertEquals(NexusProfileConfig.CardGlassTone.ART_TINT, NexusProfileConfig.getCardGlassTone());
+        assertEquals(NexusProfileConfig.HeaderHeightStyle.HERO, NexusProfileConfig.getHeaderHeightStyle());
+        assertEquals(NexusProfileConfig.HeaderAlignment.LEFT, NexusProfileConfig.getHeaderAlignment());
+        assertEquals(NexusProfileConfig.AvatarShape.SQUIRCLE, NexusProfileConfig.getAvatarShape());
+        assertEquals(NexusProfileConfig.ActionButtonStyle.ICONS_ONLY, NexusProfileConfig.getActionButtonStyle());
+        assertEquals(NexusProfileConfig.ActionButtonHeight.COMPACT, NexusProfileConfig.getActionButtonHeight());
+        assertTrue(NexusProfileConfig.isSeparateInfoCards());
+        assertTrue(NexusProfileConfig.isHideGiftsOrbit());
+        assertTrue(NexusProfileConfig.isHideEmojiPattern());
+        assertTrue(NexusProfileConfig.isHideRatingBadge());
+        assertTrue(NexusProfileConfig.isHideMusicPill());
+        assertEquals(1, NexusProfileConfig.getSavedPresets().size());
+
+        // Change settings, then re-apply preset
+        NexusProfileConfig.setBackdropCoverage(NexusProfileConfig.BackdropCoverage.HEADER_ONLY);
+        NexusProfileConfig.setHeaderAlignment(NexusProfileConfig.HeaderAlignment.RIGHT);
+        NexusProfileConfig.setSeparateInfoCards(false);
+        assertTrue(NexusProfileConfig.applySavedPreset(saved.id));
+        assertEquals(NexusProfileConfig.BackdropCoverage.FULL_PROFILE, NexusProfileConfig.getBackdropCoverage());
+        assertEquals(NexusProfileConfig.HeaderAlignment.LEFT, NexusProfileConfig.getHeaderAlignment());
+        assertTrue(NexusProfileConfig.isSeparateInfoCards());
+
+        assertTrue(NexusProfileConfig.deleteSavedPreset(saved.id));
+        assertTrue(NexusProfileConfig.getSavedPresets().isEmpty());
+    }
+
+    @Test
+    public void perZoneAnalysisAndAccentAdaptationEnsureWcagContrast() {
+        Bitmap split = Bitmap.createBitmap(120, 240, Bitmap.Config.ARGB_8888);
+        int[] pixels = new int[120 * 240];
+        // Dark header top/middle, bright white lower body (setPixels works under Robolectric graphics)
+        for (int y = 0; y < 240; y++) {
+            int color = y < 120 ? 0xFF0E1422 : 0xFFF5F8FD;
+            for (int x = 0; x < 120; x++) {
+                pixels[y * 120 + x] = color;
+            }
+        }
+        split.setPixels(pixels, 0, 120, 0, 0, 120, 240);
+        try {
+            NexusPaletteExtractor.ZoneLightness zones = NexusPaletteExtractor.analyzeZones(
+                    split, 120, 240, 75, NexusProfileConfig.CardGlassTone.AUTO,
+                    0xFF101828, 0xFFEAF0FA, 0xFF4FA3FF, false);
+            assertFalse("Dark header top should pick light icons", zones.topBarLight);
+            assertFalse("Dark header text band should pick light text", zones.headerTextLight);
+            assertTrue("Bright body with AUTO glass should yield light card surface", zones.cardSurfaceLight);
+
+            int lightSurfaceAccent = NexusPaletteExtractor.adaptAccentForSurface(0xFFE6F7FF, true);
+            assertTrue("Adapted accent on light surface must meet WCAG 4.5",
+                    ColorUtils.calculateContrast(lightSurfaceAccent, 0xFFF4F7FC) >= 4.5);
+
+            int darkSurfaceAccent = NexusPaletteExtractor.adaptAccentForSurface(0xFF182238, false);
+            assertTrue("Adapted accent on dark surface must meet WCAG 4.5",
+                    ColorUtils.calculateContrast(darkSurfaceAccent, 0xFF141923) >= 4.5);
+        } finally {
+            split.recycle();
+        }
+    }
+
+    @Test
+    public void twoZoneRendererProducesDistinctBackdropAndCardSectionsBitmaps() {
+        Bitmap src = Bitmap.createBitmap(400, 800, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(src);
+        Paint p = new Paint();
+        p.setColor(0xFF1A3A6A);
+        canvas.drawRect(0, 0, 400, 320, p);
+        p.setColor(0xFFF2E8DC);
+        canvas.drawRect(0, 320, 400, 800, p);
+        try {
+            for (NexusProfileConfig.BackdropCoverage coverage : NexusProfileConfig.BackdropCoverage.values()) {
+                NexusProfileBackdropRenderer.RenderOutput out = NexusProfileBackdropRenderer.renderCustomImage(
+                        src, 400, 800, 280, coverage,
+                        6, 20, 18, 35, 75, 76,
+                        NexusProfileConfig.CardGlassTone.AUTO,
+                        0xFF1A3A6A, 0xFFF2E8DC, 0xFF4EA8FF, true, false);
+                try {
+                    assertNotNull(out.backdropBitmap);
+                    assertNotNull(out.sectionsBitmap);
+                    assertNotNull(out.cardSectionsBitmap);
+                    assertNotNull(out.zoneLightness);
+                    assertNotSame(out.sectionsBitmap, out.cardSectionsBitmap);
+                    assertTrue(out.cardSectionsBitmap.getWidth() <= 360);
+                    assertTrue(out.cardSectionsBitmap.getHeight() <= 360);
+                } finally {
+                    if (!out.backdropBitmap.isRecycled()) {
+                        out.backdropBitmap.recycle();
+                    }
+                    if (!out.sectionsBitmap.isRecycled()) {
+                        out.sectionsBitmap.recycle();
+                    }
+                    if (out.cardSectionsBitmap != null && !out.cardSectionsBitmap.isRecycled()) {
+                        out.cardSectionsBitmap.recycle();
+                    }
+                }
+            }
+        } finally {
+            src.recycle();
+        }
+    }
+
+    @Test
+    public void savedPresetsCapEvictsOldestAndReorderedListsPreserveAllSlots() {
+        for (int i = 0; i < NexusProfileConfig.MAX_SAVED_PRESETS + 2; i++) {
+            assertNotNull(NexusProfileConfig.saveCurrentAsPreset("Preset " + i));
+        }
+        java.util.List<NexusProfileConfig.SavedProfilePreset> presets = NexusProfileConfig.getSavedPresets();
+        assertEquals(NexusProfileConfig.MAX_SAVED_PRESETS, presets.size());
+        assertEquals("Preset " + (NexusProfileConfig.MAX_SAVED_PRESETS + 1), presets.get(0).name);
+        assertEquals("Preset 2", presets.get(presets.size() - 1).name);
+
+        NexusProfileConfig.setActionOrder(Arrays.asList(
+                NexusProfileConfig.ACTION_SHARE,
+                NexusProfileConfig.ACTION_SHARE,
+                "invalid_action"));
+        assertEquals(7, NexusProfileConfig.getActionOrder().size());
+        assertEquals(NexusProfileConfig.ACTION_SHARE, NexusProfileConfig.getActionOrder().get(0));
+        assertEquals(7, new LinkedHashSet<>(NexusProfileConfig.getActionOrder()).size());
+
+        NexusProfileConfig.setBlockOrder(Arrays.asList(
+                NexusProfileConfig.BLOCK_LINKED_COMMUNITY,
+                NexusProfileConfig.BLOCK_LINKED_COMMUNITY,
+                "invalid_block"));
+        assertEquals(3, NexusProfileConfig.getBlockOrder().size());
+        assertEquals(NexusProfileConfig.BLOCK_LINKED_COMMUNITY, NexusProfileConfig.getBlockOrder().get(0));
+
+        NexusProfileConfig.setInfoRowOrder(Arrays.asList(
+                NexusProfileConfig.INFO_BUSINESS,
+                NexusProfileConfig.INFO_BUSINESS,
+                "invalid_row"));
+        assertEquals(5, NexusProfileConfig.getInfoRowOrder().size());
+        assertEquals(NexusProfileConfig.INFO_BUSINESS, NexusProfileConfig.getInfoRowOrder().get(0));
     }
 }

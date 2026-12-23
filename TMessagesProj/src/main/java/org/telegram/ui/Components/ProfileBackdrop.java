@@ -19,6 +19,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.utils.glass.source.GlassSource;
 import org.telegram.utils.glass.source.GlassSourceBitmap;
 
+import tw.nekomimi.nekogram.nexus.profile.NexusPaletteExtractor;
 import tw.nekomimi.nekogram.nexus.profile.NexusProfileBackdropRenderer;
 import tw.nekomimi.nekogram.nexus.profile.NexusProfileConfig;
 
@@ -36,14 +37,21 @@ public class ProfileBackdrop {
     private static final float CENTER_Y = 0.2f;
     private static final float MIDDLE_STOP = 0.5f;
 
-    private Bitmap bitmap, sectionsBitmap;
+    private Bitmap bitmap, sectionsBitmap, cardSectionsBitmap;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint sectionsPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Rect srcRect = new Rect();
     private final RectF dst = new RectF();
     private final Matrix texelsMatrix = new Matrix();
     private final Matrix sectionsMatrix = new Matrix();
+    private final Matrix cardTexelsMatrix = new Matrix();
+    private final Matrix cardSectionsMatrix = new Matrix();
+    private final Matrix coverMatrix = new Matrix();
+    private final RectF coverSrcRectF = new RectF();
+    private boolean hasCoverTransform;
+    private float lastCoverDstW, lastCoverDstH;
     private final GlassSourceBitmap sectionsSource = new GlassSourceBitmap();
+    private final GlassSourceBitmap cardSectionsSource = new GlassSourceBitmap();
     private final float[] geom = new float[7];
     private final int[] colors = new int[3];
 
@@ -52,18 +60,32 @@ public class ProfileBackdrop {
     private float cell;
 
     private boolean nexusCustomActive;
-    private boolean released;
+    private volatile boolean released;
     private boolean pendingNexusRender;
-    private int nexusRenderToken;
+    private volatile int nexusRenderToken;
     @Nullable
     private NexusProfileConfig.BackdropMode nexusMode;
+    @Nullable
+    private NexusProfileConfig.BackdropCoverage nexusCoverage;
+    private int nexusHeaderHeight;
     private int nexusBlurRadius;
     private int nexusDimAlpha;
+    private int nexusBodyBlur;
+    private int nexusBodyDim;
     private int nexusGlassStrength;
+    private int nexusCardOpacity;
+    @Nullable
+    private NexusProfileConfig.CardGlassTone nexusCardTone;
+    @ColorInt
+    private int nexusPrimaryColor;
+    @ColorInt
+    private int nexusSecondaryColor;
     @ColorInt
     private int nexusAccentColor;
     private boolean nexusAdaptiveButtons;
     private boolean nexusLightBackdrop;
+    @Nullable
+    private NexusPaletteExtractor.ZoneLightness nexusZoneLightness;
     private long nexusConfigVersion;
 
     public boolean isReady() {
@@ -72,6 +94,11 @@ public class ProfileBackdrop {
 
     public boolean isNexusCustomActive() {
         return nexusCustomActive;
+    }
+
+    @Nullable
+    public NexusPaletteExtractor.ZoneLightness getZoneLightness() {
+        return nexusZoneLightness;
     }
 
     public int getHeight() {
@@ -86,11 +113,19 @@ public class ProfileBackdrop {
         pendingNexusRender = false;
         nexusCustomActive = false;
         nexusMode = null;
+        nexusCoverage = null;
+        nexusCardTone = null;
+        nexusZoneLightness = null;
         width = 0;
         height = 0;
         bitmap = null;
         sectionsBitmap = null;
+        cardSectionsBitmap = null;
         sectionsSource.setBitmap(null);
+        cardSectionsSource.setBitmap(null);
+        hasCoverTransform = false;
+        lastCoverDstW = 0f;
+        lastCoverDstH = 0f;
         generation++;
     }
 
@@ -99,26 +134,26 @@ public class ProfileBackdrop {
         nexusRenderToken++;
         pendingNexusRender = false;
         nexusCustomActive = false;
+        nexusCoverage = null;
+        nexusCardTone = null;
+        nexusZoneLightness = null;
         bitmap = null;
         sectionsBitmap = null;
+        cardSectionsBitmap = null;
         sectionsSource.setBitmap(null);
+        cardSectionsSource.setBitmap(null);
+        hasCoverTransform = false;
+        lastCoverDstW = 0f;
+        lastCoverDstH = 0f;
     }
 
     /**
-     * Recycles a bitmap after any already-queued background renders on {@code globalQueue} complete,
-     * preventing crashes if a render task was mid-flight when the UI replaced or destroyed the source.
+     * Kept for call-site compatibility. Bitmaps are intentionally not recycled on background
+     * queues so UI and RenderThread draws cannot race with {@code recycle()}; GC reclaims them
+     * once strong references are cleared.
      */
     public static void recycleSafelyAfterQueue(@Nullable Bitmap bmp) {
-        if (bmp == null || bmp.isRecycled()) {
-            return;
-        }
-        if (Utilities.globalQueue != null) {
-            Utilities.globalQueue.postRunnable(() -> {
-                if (!bmp.isRecycled()) {
-                    bmp.recycle();
-                }
-            });
-        }
+        // No-op by design to avoid cross-thread Bitmap.recycle() races.
     }
 
     private final RectF sourceRect = new RectF();
@@ -134,14 +169,9 @@ public class ProfileBackdrop {
             if (sectionsBitmap == null || sectionsBitmap.isRecycled()) {
                 return;
             }
-            sectionsSource.setMatrix(texelsMatrix);
+            sectionsSource.setMatrix(hasCoverTransform ? coverMatrix : texelsMatrix);
             sourceRect.set(left, top, right, bottom);
             sectionsSource.drawRoundRect(canvas, sourceRect, 0f, 0f, 1f);
-            if (nexusCustomActive && nexusGlassStrength > 0) {
-                NexusProfileBackdropRenderer.drawLiquidGlassSheen(
-                        canvas, sourceRect, 0f, 0f, 0.72f,
-                        nexusGlassStrength, nexusAccentColor, nexusAdaptiveButtons, nexusLightBackdrop);
-            }
         }
 
         @Override
@@ -154,9 +184,31 @@ public class ProfileBackdrop {
         return sectionsGlassSource;
     }
 
-    /** The colour at the top of the screen, in its middle: what the header's blur fades into. */
+    /** The colour at the top of the screen, averaged across a horizontal strip: what the header's blur fades into. */
     public int getTopColor() {
-        return bitmap == null || bitmap.isRecycled() ? 0 : bitmap.getPixel(bitmap.getWidth() / 2, 0);
+        if (bitmap == null || bitmap.isRecycled()) {
+            return 0;
+        }
+        int bw = bitmap.getWidth();
+        int bh = bitmap.getHeight();
+        if (bw <= 0 || bh <= 0) {
+            return 0;
+        }
+        int y = Math.min(2, bh - 1);
+        int sumA = 0, sumR = 0, sumG = 0, sumB = 0;
+        final int samples = 5;
+        for (int i = 1; i <= samples; i++) {
+            int x = Math.min(bw - 1, (bw * i) / (samples + 1));
+            int p = bitmap.getPixel(x, y);
+            sumA += (p >>> 24) & 0xFF;
+            sumR += (p >>> 16) & 0xFF;
+            sumG += (p >>> 8) & 0xFF;
+            sumB += p & 0xFF;
+        }
+        return ((sumA / samples) << 24)
+                | ((sumR / samples) << 16)
+                | ((sumG / samples) << 8)
+                | (sumB / samples);
     }
 
     /**
@@ -175,6 +227,40 @@ public class ProfileBackdrop {
             boolean isLightBackdrop,
             long configVersion,
             @Nullable Runnable onReady) {
+        return setCustomImageV2(
+                source, width, height, height,
+                NexusProfileConfig.BackdropCoverage.HEADER_ONLY,
+                blurRadius, dimAlphaPercent,
+                NexusProfileConfig.DEFAULT_BODY_BLUR_RADIUS,
+                NexusProfileConfig.DEFAULT_BODY_DIM_ALPHA,
+                liquidGlassStrength,
+                NexusProfileConfig.DEFAULT_CARD_OPACITY,
+                NexusProfileConfig.CardGlassTone.AUTO,
+                NexusPaletteExtractor.DEFAULT_PRIMARY,
+                NexusPaletteExtractor.DEFAULT_SECONDARY,
+                accentColor, adaptiveButtons, isLightBackdrop, configVersion, onReady);
+    }
+
+    public boolean setCustomImageV2(
+            @Nullable Bitmap source,
+            int width,
+            int height,
+            int headerHeightPx,
+            @NonNull NexusProfileConfig.BackdropCoverage coverage,
+            int blurRadius,
+            int dimAlphaPercent,
+            int bodyBlurRadius,
+            int bodyDimAlphaPercent,
+            int liquidGlassStrength,
+            int cardOpacityPercent,
+            @NonNull NexusProfileConfig.CardGlassTone cardTone,
+            @ColorInt int primaryColor,
+            @ColorInt int secondaryColor,
+            @ColorInt int accentColor,
+            boolean adaptiveButtons,
+            boolean isLightBackdrop,
+            long configVersion,
+            @Nullable Runnable onReady) {
         if (width <= 0 || height <= 0 || source == null || source.isRecycled()) {
             return false;
         }
@@ -183,9 +269,17 @@ public class ProfileBackdrop {
                 source,
                 width,
                 height,
+                headerHeightPx,
+                coverage,
                 blurRadius,
                 dimAlphaPercent,
+                bodyBlurRadius,
+                bodyDimAlphaPercent,
                 liquidGlassStrength,
+                cardOpacityPercent,
+                cardTone,
+                primaryColor,
+                secondaryColor,
                 accentColor,
                 adaptiveButtons,
                 isLightBackdrop,
@@ -209,6 +303,40 @@ public class ProfileBackdrop {
             boolean isLightBackdrop,
             long configVersion,
             @Nullable Runnable onReady) {
+        return setNexusPresetV2(
+                preset, width, height, height,
+                NexusProfileConfig.BackdropCoverage.HEADER_ONLY,
+                blurRadius, dimAlphaPercent,
+                NexusProfileConfig.DEFAULT_BODY_BLUR_RADIUS,
+                NexusProfileConfig.DEFAULT_BODY_DIM_ALPHA,
+                liquidGlassStrength,
+                NexusProfileConfig.DEFAULT_CARD_OPACITY,
+                NexusProfileConfig.CardGlassTone.AUTO,
+                preset.defaultPrimary,
+                preset.defaultSecondary,
+                accentColor, adaptiveButtons, isLightBackdrop, configVersion, onReady);
+    }
+
+    public boolean setNexusPresetV2(
+            @NonNull NexusProfileConfig.BackdropMode preset,
+            int width,
+            int height,
+            int headerHeightPx,
+            @NonNull NexusProfileConfig.BackdropCoverage coverage,
+            int blurRadius,
+            int dimAlphaPercent,
+            int bodyBlurRadius,
+            int bodyDimAlphaPercent,
+            int liquidGlassStrength,
+            int cardOpacityPercent,
+            @NonNull NexusProfileConfig.CardGlassTone cardTone,
+            @ColorInt int primaryColor,
+            @ColorInt int secondaryColor,
+            @ColorInt int accentColor,
+            boolean adaptiveButtons,
+            boolean isLightBackdrop,
+            long configVersion,
+            @Nullable Runnable onReady) {
         if (width <= 0 || height <= 0) {
             return false;
         }
@@ -217,9 +345,17 @@ public class ProfileBackdrop {
                 null,
                 width,
                 height,
+                headerHeightPx,
+                coverage,
                 blurRadius,
                 dimAlphaPercent,
+                bodyBlurRadius,
+                bodyDimAlphaPercent,
                 liquidGlassStrength,
+                cardOpacityPercent,
+                cardTone,
+                primaryColor,
+                secondaryColor,
                 accentColor,
                 adaptiveButtons,
                 isLightBackdrop,
@@ -233,9 +369,17 @@ public class ProfileBackdrop {
             @Nullable Bitmap customSource,
             int width,
             int height,
+            int headerHeightPx,
+            @NonNull NexusProfileConfig.BackdropCoverage coverage,
             int blurRadius,
             int dimAlphaPercent,
+            int bodyBlurRadius,
+            int bodyDimAlphaPercent,
             int liquidGlassStrength,
+            int cardOpacityPercent,
+            @NonNull NexusProfileConfig.CardGlassTone cardTone,
+            @ColorInt int primaryColor,
+            @ColorInt int secondaryColor,
             @ColorInt int accentColor,
             boolean adaptiveButtons,
             boolean isLightBackdrop,
@@ -244,10 +388,18 @@ public class ProfileBackdrop {
         if (nexusCustomActive
                 && this.width == width
                 && this.height == height
+                && this.nexusHeaderHeight == headerHeightPx
                 && this.nexusMode == mode
+                && this.nexusCoverage == coverage
                 && this.nexusBlurRadius == blurRadius
                 && this.nexusDimAlpha == dimAlphaPercent
+                && this.nexusBodyBlur == bodyBlurRadius
+                && this.nexusBodyDim == bodyDimAlphaPercent
                 && this.nexusGlassStrength == liquidGlassStrength
+                && this.nexusCardOpacity == cardOpacityPercent
+                && this.nexusCardTone == cardTone
+                && this.nexusPrimaryColor == primaryColor
+                && this.nexusSecondaryColor == secondaryColor
                 && this.nexusAccentColor == accentColor
                 && this.nexusAdaptiveButtons == adaptiveButtons
                 && this.nexusLightBackdrop == isLightBackdrop
@@ -259,10 +411,18 @@ public class ProfileBackdrop {
         this.nexusCustomActive = true;
         this.width = width;
         this.height = height;
+        this.nexusHeaderHeight = headerHeightPx;
         this.nexusMode = mode;
+        this.nexusCoverage = coverage;
         this.nexusBlurRadius = blurRadius;
         this.nexusDimAlpha = dimAlphaPercent;
+        this.nexusBodyBlur = bodyBlurRadius;
+        this.nexusBodyDim = bodyDimAlphaPercent;
         this.nexusGlassStrength = liquidGlassStrength;
+        this.nexusCardOpacity = cardOpacityPercent;
+        this.nexusCardTone = cardTone;
+        this.nexusPrimaryColor = primaryColor;
+        this.nexusSecondaryColor = secondaryColor;
         this.nexusAccentColor = accentColor;
         this.nexusAdaptiveButtons = adaptiveButtons;
         this.nexusLightBackdrop = isLightBackdrop;
@@ -278,36 +438,50 @@ public class ProfileBackdrop {
             try {
                 if (mode == NexusProfileConfig.BackdropMode.CUSTOM_IMAGE && customSource != null && !customSource.isRecycled()) {
                     out = NexusProfileBackdropRenderer.renderCustomImage(
-                            customSource, width, height, blurRadius, dimAlphaPercent,
-                            liquidGlassStrength, accentColor, adaptiveButtons, isLightBackdrop);
+                            customSource, width, height, headerHeightPx, coverage,
+                            blurRadius, dimAlphaPercent, bodyBlurRadius, bodyDimAlphaPercent,
+                            liquidGlassStrength, cardOpacityPercent, cardTone,
+                            primaryColor, secondaryColor, accentColor, adaptiveButtons, isLightBackdrop);
                 } else {
                     NexusProfileConfig.BackdropMode safePreset = mode.isPreset()
                             ? mode
                             : NexusProfileConfig.BackdropMode.PRESET_AURORA;
                     out = NexusProfileBackdropRenderer.renderPreset(
-                            safePreset, width, height, blurRadius, dimAlphaPercent,
-                            liquidGlassStrength, accentColor, adaptiveButtons, isLightBackdrop);
+                            safePreset, width, height, headerHeightPx, coverage,
+                            blurRadius, dimAlphaPercent, bodyBlurRadius, bodyDimAlphaPercent,
+                            liquidGlassStrength, cardOpacityPercent, cardTone,
+                            primaryColor, secondaryColor, accentColor, adaptiveButtons, isLightBackdrop);
                 }
             } catch (Throwable ignored) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (token == nexusRenderToken) {
+                        pendingNexusRender = false;
+                    }
+                });
                 return;
             }
             AndroidUtilities.runOnUIThread(() -> {
                 if (released || token != nexusRenderToken) {
-                    if (!out.backdropBitmap.isRecycled()) {
-                        out.backdropBitmap.recycle();
-                    }
-                    if (!out.sectionsBitmap.isRecycled()) {
-                        out.sectionsBitmap.recycle();
-                    }
                     return;
                 }
                 pendingNexusRender = false;
                 bitmap = out.backdropBitmap;
                 sectionsBitmap = out.sectionsBitmap;
+                cardSectionsBitmap = out.cardSectionsBitmap;
+                nexusZoneLightness = out.zoneLightness;
                 sectionsSource.setBitmap(sectionsBitmap);
+                cardSectionsSource.setBitmap(cardSectionsBitmap);
+                hasCoverTransform = false;
+                lastCoverDstW = 0f;
+                lastCoverDstH = 0f;
                 texelsMatrix.setScale(
-                        (float) width / Math.max(1, bitmap.getWidth()),
-                        (float) height / Math.max(1, bitmap.getHeight()));
+                        (float) width / Math.max(1, sectionsBitmap.getWidth()),
+                        (float) height / Math.max(1, sectionsBitmap.getHeight()));
+                if (cardSectionsBitmap != null && !cardSectionsBitmap.isRecycled()) {
+                    cardTexelsMatrix.setScale(
+                            (float) width / Math.max(1, cardSectionsBitmap.getWidth()),
+                            (float) height / Math.max(1, cardSectionsBitmap.getHeight()));
+                }
                 generation++;
                 if (onReady != null) {
                     onReady.run();
@@ -364,6 +538,9 @@ public class ProfileBackdrop {
         sectionsBitmap.eraseColor(0);
         new Canvas(sectionsBitmap).drawBitmap(bitmap, 0, 0, sectionsPaint);
         sectionsSource.setBitmap(sectionsBitmap);
+        hasCoverTransform = false;
+        lastCoverDstW = 0f;
+        lastCoverDstH = 0f;
         generation++;
 
         // texel (i, j) lands on the point (i·cell, j·cell)
@@ -390,6 +567,12 @@ public class ProfileBackdrop {
     public void draw(@NonNull Canvas canvas, float alpha) {
         if (bitmap == null || bitmap.isRecycled() || alpha <= 0f) {
             return;
+        }
+        if (hasCoverTransform) {
+            hasCoverTransform = false;
+            lastCoverDstW = 0f;
+            lastCoverDstH = 0f;
+            generation++;
         }
         if (nexusCustomActive) {
             dst.set(0f, 0f, width, height);
@@ -429,6 +612,22 @@ public class ProfileBackdrop {
             srcRect.set(0, top, bw, top + cropH);
         }
         dst.set(0f, 0f, dstWidth, dstHeight);
+        if (sectionsBitmap != null && !sectionsBitmap.isRecycled()) {
+            int sw = sectionsBitmap.getWidth();
+            int sh = sectionsBitmap.getHeight();
+            if (sw > 0 && sh > 0) {
+                float sx = (float) sw / bw;
+                float sy = (float) sh / bh;
+                coverSrcRectF.set(srcRect.left * sx, srcRect.top * sy, srcRect.right * sx, srcRect.bottom * sy);
+                coverMatrix.setRectToRect(coverSrcRectF, dst, Matrix.ScaleToFit.FILL);
+                if (!hasCoverTransform || Math.abs(lastCoverDstW - dstWidth) > 0.5f || Math.abs(lastCoverDstH - dstHeight) > 0.5f) {
+                    hasCoverTransform = true;
+                    lastCoverDstW = dstWidth;
+                    lastCoverDstH = dstHeight;
+                    generation++;
+                }
+            }
+        }
         paint.setAlpha(Math.round(0xFF * Math.min(1f, alpha)));
         canvas.drawBitmap(bitmap, srcRect, dst, paint);
     }
@@ -438,6 +637,19 @@ public class ProfileBackdrop {
      * is.
      */
     public void drawSection(@NonNull Canvas canvas, @NonNull RectF rect, float topRadius, float bottomRadius, float alpha, float offsetX, float offsetY) {
+        if (nexusCustomActive && cardSectionsBitmap != null && !cardSectionsBitmap.isRecycled()) {
+            cardSectionsMatrix.set(cardTexelsMatrix);
+            cardSectionsMatrix.postTranslate(-offsetX, -offsetY);
+            cardSectionsSource.setMatrix(cardSectionsMatrix);
+            cardSectionsSource.drawRoundRect(canvas, rect, topRadius, bottomRadius, alpha);
+            if (nexusGlassStrength > 0) {
+                boolean cardLight = nexusZoneLightness != null ? nexusZoneLightness.cardSurfaceLight : nexusLightBackdrop;
+                NexusProfileBackdropRenderer.drawLiquidGlassSheen(
+                        canvas, rect, topRadius, bottomRadius, alpha,
+                        nexusGlassStrength, nexusAccentColor, nexusAdaptiveButtons, cardLight);
+            }
+            return;
+        }
         if (sectionsBitmap == null || sectionsBitmap.isRecycled()) {
             return;
         }
@@ -449,6 +661,25 @@ public class ProfileBackdrop {
             NexusProfileBackdropRenderer.drawLiquidGlassSheen(
                     canvas, rect, topRadius, bottomRadius, alpha,
                     nexusGlassStrength, nexusAccentColor, nexusAdaptiveButtons, nexusLightBackdrop);
+        }
+    }
+
+    /**
+     * Draws the airy button-glass surface (always backed by {@code sectionsBitmap}) with actions-zone sheen.
+     */
+    public void drawButtonSection(@NonNull Canvas canvas, @NonNull RectF rect, float topRadius, float bottomRadius, float alpha, float offsetX, float offsetY) {
+        if (sectionsBitmap == null || sectionsBitmap.isRecycled()) {
+            return;
+        }
+        sectionsMatrix.set(texelsMatrix);
+        sectionsMatrix.postTranslate(-offsetX, -offsetY);
+        sectionsSource.setMatrix(sectionsMatrix);
+        sectionsSource.drawRoundRect(canvas, rect, topRadius, bottomRadius, alpha);
+        if (nexusCustomActive && nexusGlassStrength > 0) {
+            boolean actionsLight = nexusZoneLightness != null ? nexusZoneLightness.actionsLight : nexusLightBackdrop;
+            NexusProfileBackdropRenderer.drawLiquidGlassSheen(
+                    canvas, rect, topRadius, bottomRadius, alpha,
+                    nexusGlassStrength, nexusAccentColor, nexusAdaptiveButtons, actionsLight);
         }
     }
 }

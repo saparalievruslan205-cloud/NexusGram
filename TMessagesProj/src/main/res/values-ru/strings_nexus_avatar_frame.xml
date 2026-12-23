@@ -28,6 +28,15 @@
     <string name="NexusAvatarFramePresetSakura">Сакура</string>
     <string name="NexusAvatarFramePresetCyber">Орбита</string>
     <string name="NexusAvatarFramePresetGlass">Стекло</string>
+    <string name="NexusAvatarFramePresetDevil">Рожки демона</string>
+    <string name="NexusAvatarFramePresetHalo">Нимб ангела</string>
+    <string name="NexusAvatarFramePresetPixel">Пиксель-крафт</string>
+    <string name="NexusAvatarFramePresetFox">Ушки кицунэ</string>
+    <string name="NexusAvatarFramePresetFlame">Пламя дракона</string>
+    <string name="NexusAvatarFramePresetMoon">Космическая луна</string>
+    <string name="NexusAvatarFramePresetThunder">Гром и молния</string>
+    <string name="NexusAvatarFramePresetRibbon">Милый бантик</string>
+    <string name="NexusAvatarFramePresetDiamond">Алмазный герб</string>
     <string name="NexusAvatarFramePresetCustom">Своя</string>
 
     <string name="NexusAvatarFramePrimaryColor">Основной цвет</string>
@@ -42,6 +51,8 @@
     <string name="NexusAvatarFrameImageScale">Масштаб картинки</string>
     <string name="NexusAvatarFrameImageRotation">Поворот картинки</string>
     <string name="NexusAvatarFrameImageAlpha">Прозрачность картинки</string>
+    <string name="NexusAvatarFrameImageOffsetX">Смещение по горизонтали</string>
+    <string name="NexusAvatarFrameImageOffsetY">Смещение по вертикали</string>
     <string name="NexusAvatarFrameImageLoaded">PNG/WebP рамка применена</string>
     <string name="NexusAvatarFrameImageLoadFailed">Не удалось загрузить изображение</string>
 
@@ -60,6 +71,7 @@
     <string name="NexusAvatarFrameSavePreset">Сохранить пресет</string>
     <string name="NexusAvatarFrameSavePresetHint">Название пресета</string>
     <string name="NexusAvatarFramePresetSaved">Пресет сохранён</string>
+    <string name="NexusAvatarFramePresetApplied">Пресет применён</string>
     <string name="NexusAvatarFrameDeletePresetTitle">Удалить пресет?</string>
     <string name="NexusAvatarFrameDeletePresetMsg">Удалить «%s» из сохранённых пресетов?</string>
     <string name="NexusAvatarFramePresetDeleted">Пресет удалён</string>

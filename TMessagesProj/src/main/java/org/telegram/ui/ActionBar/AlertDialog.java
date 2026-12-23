@@ -390,7 +390,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
         dismissed = false;
         super.show();
-        if (tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.isCustomFontActive() && getWindow() != null) {
+        if (tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.shouldApplyToViewTree() && getWindow() != null) {
             tw.nekomimi.nekogram.nexus.fonts.NexusFontManager.applyToViewTree(getWindow().getDecorView());
         }
         startEnterAnimation();

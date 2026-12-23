@@ -23,6 +23,7 @@ public class AnimatedFileDrawableStream implements FileLoadOperationStream {
     private boolean finishedLoadingFile;
     private String finishedFilePath;
     private int loadingPriority;
+    private final int cacheType;
 
     private int debugCanceledCount;
     private boolean debugReportSend;
@@ -34,6 +35,7 @@ public class AnimatedFileDrawableStream implements FileLoadOperationStream {
         currentAccount = a;
         preview = prev;
         this.loadingPriority = loadingPriority;
+        this.cacheType = cacheType;
         loadOperation = FileLoader.getInstance(currentAccount).loadStreamFile(this, document, location, parentObject, 0, preview, loadingPriority, cacheType);
     }
 
@@ -77,7 +79,7 @@ public class AnimatedFileDrawableStream implements FileLoadOperationStream {
                         }
                         countDownLatch = new CountDownLatch(1);
                         if (loadOperation.isPaused() || lastOffset != offset || preview) {
-                            FileLoadOperation loadOperation = FileLoader.getInstance(currentAccount).loadStreamFile(this, document, location, parentObject, offset, preview, loadingPriority);
+                            FileLoadOperation loadOperation = FileLoader.getInstance(currentAccount).loadStreamFile(this, document, location, parentObject, offset, preview, loadingPriority, cacheType);
                             if (this.loadOperation != loadOperation) {
                                 this.loadOperation.removeStreamListener(this);
                                 this.loadOperation = loadOperation;

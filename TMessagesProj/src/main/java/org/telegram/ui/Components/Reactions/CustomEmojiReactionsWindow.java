@@ -161,6 +161,7 @@ public class CustomEmojiReactionsWindow {
             protected void onDetachedFromWindow() {
                 super.onDetachedFromWindow();
                 Bulletin.removeDelegate(this);
+                HwEmojis.disableHw();
             }
 
             @Override
@@ -688,6 +689,15 @@ public class CustomEmojiReactionsWindow {
     }
 
     public void removeView() {
+        if (!animators.isEmpty()) {
+            ArrayList<ValueAnimator> copy = new ArrayList<>(animators);
+            animators.clear();
+            for (int i = 0; i < copy.size(); i++) {
+                copy.get(i).cancel();
+            }
+        }
+        switchLayerType(false);
+        HwEmojis.disableHw();
         if (type != TYPE_MESSAGE_EFFECTS) {
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.startAllHeavyOperations, 7);
         }
@@ -771,7 +781,15 @@ public class CustomEmojiReactionsWindow {
         windowView.animate().alpha(0).setDuration(150).setListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
+                if (!animators.isEmpty()) {
+                    ArrayList<ValueAnimator> copy = new ArrayList<>(animators);
+                    animators.clear();
+                    for (int i = 0; i < copy.size(); i++) {
+                        copy.get(i).cancel();
+                    }
+                }
                 checkAnimationEnd(false);
+                HwEmojis.disableHw();
                 enterTransitionProgress = 0f;
                 reactionsContainerLayout.setCustomEmojiEnterProgress(Utilities.clamp(enterTransitionProgress, 1f, 0f));
                 reactionsContainerLayout.setSkipDraw(false);

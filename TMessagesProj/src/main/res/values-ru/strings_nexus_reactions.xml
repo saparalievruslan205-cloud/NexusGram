@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexusQuickReactionsTitle">Быстрые реакции</string>
+    <string name="NexusQuickReactionsSubtitle">Закрепите свои эмодзи в первой строке реакций</string>
+    <string name="NexusQuickReactionsEnable">Закреплять свои быстрые реакции</string>
+    <string name="NexusQuickReactionsEnableDesc">Заменяет недавние и частые эмодзи в первой строке вашим списком. Автоматически подстраивается под ограничения каналов и групп.</string>
+    <string name="NexusQuickReactionsPreviewTitle">Предпросмотр первой строки</string>
+    <string name="NexusQuickReactionsAdaptHint">В каналах с ограниченным набором первыми идут подходящие закреплённые эмодзи, а остальные слоты заполняются разрешёнными. При выходе из канала ваш список полностью возвращается.</string>
+    <string name="NexusQuickReactionsPinnedHeader">Закреплённые (перетащите для порядка)</string>
+    <string name="NexusQuickReactionsPinnedEmpty">Список пуст. Нажмите на эмодзи ниже, чтобы добавить.</string>
+    <string name="NexusQuickReactionsPickerHeader">Добавить или убрать реакции</string>
+    <string name="NexusQuickReactionsTabStandard">Обычные</string>
+    <string name="NexusQuickReactionsTabCustom">Кастомные</string>
+    <string name="NexusQuickReactionsCustomPremiumHint">Кастомные эмодзи-реакции требуют Telegram Premium и автоматически скрываются в чатах, где они запрещены.</string>
+    <string name="NexusQuickReactionsCustomEmpty">Кастомные наборы эмодзи ещё не загружены.</string>
+    <string name="NexusQuickReactionsMaxReached">Максимум %1$d закреплённых реакций</string>
+    <string name="NexusQuickReactionsResetTitle">Сбросить быстрые реакции?</string>
+    <string name="NexusQuickReactionsResetMsg">Вернуть стандартный список и отключить закрепление?</string>
+    <string name="NexusQuickReactionsResetDone">Быстрые реакции сброшены</string>
+    <string name="NexusQuickReactionsCustomLabel">Кастомный эмодзи</string>
+    <string name="NexusQuickReactionsSectionStandard">Обычные реакции</string>
+    <string name="NexusQuickReactionsStandardLabel">Обычная реакция</string>
+</resources>

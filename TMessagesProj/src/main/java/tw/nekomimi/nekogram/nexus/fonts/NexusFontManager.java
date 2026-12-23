@@ -22,8 +22,12 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedTextView;
 
 import java.io.File;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import tw.nekomimi.nekogram.helpers.TypefaceHelper;
 
@@ -39,6 +43,9 @@ public final class NexusFontManager {
     private static int cachedVersion = -1;
     @Nullable
     private static FontBundle cachedBundle;
+    private static volatile boolean fontChangedInSession;
+    private static final Set<Typeface> PROTECTED_TYPEFACES =
+            Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     private static final Map<String, Typeface> PREVIEW_CACHE = new HashMap<>();
 
@@ -81,6 +88,29 @@ public final class NexusFontManager {
             return false;
         }
         return getBundle().active;
+    }
+
+    public static boolean shouldApplyToViewTree() {
+        return isCustomFontActive() || fontChangedInSession;
+    }
+
+    public static boolean isProtectedAssetPath(@Nullable String assetPath) {
+        if (TextUtils.isEmpty(assetPath)) {
+            return false;
+        }
+        return assetPath.contains("gram.ttf")
+                || assetPath.contains("num.otf")
+                || assetPath.toLowerCase(Locale.US).contains("emoji");
+    }
+
+    public static void registerProtectedTypeface(@Nullable Typeface tf) {
+        if (tf != null && PROTECTED_TYPEFACES.size() < 64) {
+            PROTECTED_TYPEFACES.add(tf);
+        }
+    }
+
+    public static boolean isProtectedTypeface(@Nullable Typeface tf) {
+        return tf != null && PROTECTED_TYPEFACES.contains(tf);
     }
 
     @NonNull
@@ -132,7 +162,7 @@ public final class NexusFontManager {
         if (!b.active) {
             return null;
         }
-        if (assetPath.contains("gram.ttf") || assetPath.contains("num.otf") || assetPath.toLowerCase().contains("emoji")) {
+        if (isProtectedAssetPath(assetPath)) {
             return null;
         }
         if (assetPath.contains("rmono")) {
@@ -194,6 +224,9 @@ public final class NexusFontManager {
         }
         if (requested == null) {
             return b.regular;
+        }
+        if (isProtectedTypeface(requested)) {
+            return requested;
         }
         if (requested == Typeface.MONOSPACE && !b.applyToMonospace) {
             return requested;
@@ -274,52 +307,59 @@ public final class NexusFontManager {
             Object tag = root.getTag(R.id.nexus_font_tag);
             if (!(tag instanceof Integer) || (Integer) tag != version) {
                 TextView tv = (TextView) root;
-                int originalStyle;
-                Object styleTag = tv.getTag(R.id.nexus_font_style_tag);
-                if (styleTag instanceof Integer) {
-                    originalStyle = (Integer) styleTag;
-                } else {
-                    originalStyle = extractStyle(tv.getTypeface());
-                    tv.setTag(R.id.nexus_font_style_tag, originalStyle);
+                Typeface cur = tv.getTypeface();
+                if (!isProtectedTypeface(cur) && (bundle.active || tag != null)) {
+                    int originalStyle;
+                    Object styleTag = tv.getTag(R.id.nexus_font_style_tag);
+                    if (styleTag instanceof Integer) {
+                        originalStyle = (Integer) styleTag;
+                    } else {
+                        originalStyle = extractStyle(cur);
+                        tv.setTag(R.id.nexus_font_style_tag, originalStyle);
+                    }
+                    tv.setTypeface(resolveStyleTypeface(bundle, originalStyle));
+                    tv.setTag(R.id.nexus_font_tag, version);
                 }
-                tv.setTypeface(resolveStyleTypeface(bundle, originalStyle));
-                tv.setTag(R.id.nexus_font_tag, version);
             }
         } else if (root instanceof SimpleTextView) {
             Object tag = root.getTag(R.id.nexus_font_tag);
             if (!(tag instanceof Integer) || (Integer) tag != version) {
                 SimpleTextView stv = (SimpleTextView) root;
-                int originalStyle;
-                Object styleTag = stv.getTag(R.id.nexus_font_style_tag);
-                if (styleTag instanceof Integer) {
-                    originalStyle = (Integer) styleTag;
-                } else {
-                    Typeface cur = stv.getTextPaint() != null ? stv.getTextPaint().getTypeface() : null;
-                    originalStyle = extractStyle(cur);
-                    stv.setTag(R.id.nexus_font_style_tag, originalStyle);
+                Typeface cur = stv.getTextPaint() != null ? stv.getTextPaint().getTypeface() : null;
+                if (!isProtectedTypeface(cur) && (bundle.active || tag != null)) {
+                    int originalStyle;
+                    Object styleTag = stv.getTag(R.id.nexus_font_style_tag);
+                    if (styleTag instanceof Integer) {
+                        originalStyle = (Integer) styleTag;
+                    } else {
+                        originalStyle = extractStyle(cur);
+                        stv.setTag(R.id.nexus_font_style_tag, originalStyle);
+                    }
+                    stv.setTypeface(resolveStyleTypeface(bundle, originalStyle));
+                    stv.setTag(R.id.nexus_font_tag, version);
+                    stv.requestLayout();
+                    stv.invalidate();
                 }
-                stv.setTypeface(resolveStyleTypeface(bundle, originalStyle));
-                stv.setTag(R.id.nexus_font_tag, version);
-                stv.requestLayout();
-                stv.invalidate();
             }
         } else if (root instanceof AnimatedTextView) {
             Object tag = root.getTag(R.id.nexus_font_tag);
             if (!(tag instanceof Integer) || (Integer) tag != version) {
                 AnimatedTextView atv = (AnimatedTextView) root;
-                int originalStyle;
-                Object styleTag = atv.getTag(R.id.nexus_font_style_tag);
-                if (styleTag instanceof Integer) {
-                    originalStyle = (Integer) styleTag;
-                } else {
-                    Typeface cur = atv.getPaint() != null ? atv.getPaint().getTypeface() : null;
-                    originalStyle = extractStyle(cur);
-                    atv.setTag(R.id.nexus_font_style_tag, originalStyle);
+                Typeface cur = atv.getPaint() != null ? atv.getPaint().getTypeface() : null;
+                if (!isProtectedTypeface(cur) && (bundle.active || tag != null)) {
+                    int originalStyle;
+                    Object styleTag = atv.getTag(R.id.nexus_font_style_tag);
+                    if (styleTag instanceof Integer) {
+                        originalStyle = (Integer) styleTag;
+                    } else {
+                        originalStyle = extractStyle(cur);
+                        atv.setTag(R.id.nexus_font_style_tag, originalStyle);
+                    }
+                    atv.setTypeface(resolveStyleTypeface(bundle, originalStyle));
+                    atv.setTag(R.id.nexus_font_tag, version);
+                    atv.requestLayout();
+                    atv.invalidate();
                 }
-                atv.setTypeface(resolveStyleTypeface(bundle, originalStyle));
-                atv.setTag(R.id.nexus_font_tag, version);
-                atv.requestLayout();
-                atv.invalidate();
             }
         }
         if (root instanceof ViewGroup) {
@@ -337,6 +377,7 @@ public final class NexusFontManager {
      * picks up the newly selected font cleanly.
      */
     public static void applyFontChangeGlobally(@Nullable Activity activity) {
+        fontChangedInSession = true;
         synchronized (LOCK) {
             cachedVersion = -1;
             cachedBundle = null;
@@ -365,6 +406,8 @@ public final class NexusFontManager {
         synchronized (LOCK) {
             cachedVersion = -1;
             cachedBundle = null;
+            fontChangedInSession = false;
+            PROTECTED_TYPEFACES.clear();
             PREVIEW_CACHE.clear();
         }
     }
@@ -399,14 +442,20 @@ public final class NexusFontManager {
                         Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
             }
             Typeface regular = createBuiltInRegularTypeface(builtIn);
-            Typeface medium = createSyntheticWeight(regular, 500, false, Typeface.BOLD);
-            Typeface bold = createSyntheticWeight(regular, 700, false, Typeface.BOLD);
+            int mediumWeight = builtIn.isAssetFont() ? 650 : 500;
+            Typeface bold = builtIn.assetBoldPath != null
+                    ? loadAssetTypeface(builtIn.assetBoldPath, createSyntheticWeight(regular, 700, false, Typeface.BOLD))
+                    : createSyntheticWeight(regular, 700, false, Typeface.BOLD);
+            Typeface medium = builtIn.assetBoldPath != null
+                    ? bold
+                    : createSyntheticWeight(regular, mediumWeight, false, Typeface.BOLD);
             Typeface italic = builtIn.assetItalicPath != null
                     ? loadAssetTypeface(builtIn.assetItalicPath, createSyntheticWeight(regular, 400, true, Typeface.ITALIC))
                     : createSyntheticWeight(regular, 400, true, Typeface.ITALIC);
             Typeface boldItalic = builtIn.assetItalicPath != null
-                    ? loadAssetTypeface(builtIn.assetItalicPath, createSyntheticWeight(regular, 700, true, Typeface.BOLD_ITALIC))
-                    : createSyntheticWeight(regular, 700, true, Typeface.BOLD_ITALIC);
+                    ? loadAssetTypeface(builtIn.assetItalicPath, createSyntheticWeight(bold, 700, true, Typeface.BOLD_ITALIC))
+                    : createSyntheticWeight(bold, 700, true, Typeface.BOLD_ITALIC);
+            fontChangedInSession = true;
             return new FontBundle(true, applyMono, regular, medium, bold, italic, boldItalic);
         }
 
@@ -419,7 +468,7 @@ public final class NexusFontManager {
                         : createSyntheticWeight(regular, 700, false, Typeface.BOLD);
                 Typeface medium = !TextUtils.isEmpty(custom.boldPath)
                         ? bold
-                        : createSyntheticWeight(regular, 500, false, Typeface.BOLD);
+                        : createSyntheticWeight(regular, 650, false, Typeface.BOLD);
                 Typeface italic = !TextUtils.isEmpty(custom.italicPath)
                         ? loadFileTypeface(custom.italicPath, createSyntheticWeight(regular, 400, true, Typeface.ITALIC))
                         : createSyntheticWeight(regular, 400, true, Typeface.ITALIC);
@@ -431,6 +480,7 @@ public final class NexusFontManager {
                 } else {
                     boldItalic = createSyntheticWeight(regular, 700, true, Typeface.BOLD_ITALIC);
                 }
+                fontChangedInSession = true;
                 return new FontBundle(true, applyMono, regular, medium, bold, italic, boldItalic);
             }
         }

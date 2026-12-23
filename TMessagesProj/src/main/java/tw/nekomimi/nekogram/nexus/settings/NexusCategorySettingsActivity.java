@@ -29,6 +29,7 @@ import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.RoundVideoSettingsActivity;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.downloads.DownloadQueuePolicy;
@@ -41,8 +42,12 @@ import tw.nekomimi.nekogram.nexus.bubbles.NexusBubbleEditorActivity;
 import tw.nekomimi.nekogram.nexus.bubbles.NexusBubbleStyle;
 import tw.nekomimi.nekogram.nexus.dictation.NexusDictationConfig;
 import tw.nekomimi.nekogram.nexus.fonts.NexusFontEditorActivity;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconConfig;
+import tw.nekomimi.nekogram.nexus.icons.NexusIconStudioActivity;
 import tw.nekomimi.nekogram.nexus.profile.NexusProfileConfig;
 import tw.nekomimi.nekogram.nexus.profile.NexusProfileEditorActivity;
+import tw.nekomimi.nekogram.nexus.reactions.NexusQuickReactionsActivity;
+import tw.nekomimi.nekogram.nexus.reactions.NexusQuickReactionsConfig;
 import tw.nekomimi.nekogram.nexus.push.NexusPushConfig;
 import tw.nekomimi.nekogram.nexus.push.NexusPushWatchdog;
 import tw.nekomimi.nekogram.nexus.push.NexusRomOptimizationHelper;
@@ -64,6 +69,8 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
     private final int avatarFrameStudioRow = rowId++;
     private final int profileStudioRow = rowId++;
     private final int fontStudioRow = rowId++;
+    private final int iconStudioRow = rowId++;
+    private final int quickReactionsRow = rowId++;
 
     // Media & Quality
     private final int sendMaxMediaQualityRow = rowId++;
@@ -114,7 +121,7 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
                 fillAppearanceItems(items);
                 break;
             case MEDIA_QUALITY:
-                fillMediaQualityItems(items, adapter != null);
+                fillMediaQualityItems(items, adapter != null, false);
                 break;
             case CAMERA_SAFETY:
                 fillCameraSafetyItems(items);
@@ -123,7 +130,27 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
                 fillPrivacyNotificationsItems(items);
                 break;
             case DICTATION_AI:
-                fillDictationAiItems(items);
+                fillDictationAiItems(items, false);
+                break;
+        }
+    }
+
+    void fillAllSearchableItems(ArrayList<UItem> items) {
+        switch (category) {
+            case APPEARANCE:
+                fillAppearanceItems(items);
+                break;
+            case MEDIA_QUALITY:
+                fillMediaQualityItems(items, false, true);
+                break;
+            case CAMERA_SAFETY:
+                fillCameraSafetyItems(items);
+                break;
+            case PRIVACY_NOTIFICATIONS:
+                fillPrivacyNotificationsItems(items);
+                break;
+            case DICTATION_AI:
+                fillDictationAiItems(items, true);
                 break;
         }
     }
@@ -150,6 +177,16 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
                 LocaleController.getString(R.string.NexusFontStudioTitle),
                 formatFontStudioSubtitle()
         ).slug("nexusFontStudio"));
+        items.add(TextDetailSettingsCellFactory.of(
+                iconStudioRow,
+                LocaleController.getString(R.string.NexusIconStudioTitle),
+                formatIconStudioSubtitle()
+        ).slug("nexusIconStudio"));
+        items.add(TextDetailSettingsCellFactory.of(
+                quickReactionsRow,
+                LocaleController.getString(R.string.NexusQuickReactionsTitle),
+                formatQuickReactionsSubtitle()
+        ).slug("nexusQuickReactions"));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NexusSubgroupChatEffects)));
@@ -161,14 +198,14 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asShadow(null));
     }
 
-    private void fillMediaQualityItems(ArrayList<UItem> items, boolean liveAdapter) {
+    private void fillMediaQualityItems(ArrayList<UItem> items, boolean liveAdapter, boolean includeConditional) {
         items.add(UItem.asHeader(LocaleController.getString(R.string.NexusSubgroupPhotoVideo)));
         items.add(UItem.asCheck(
                 sendMaxMediaQualityRow,
                 LocaleController.getString(R.string.ProSendMaxMediaQuality),
                 LocaleController.getString(R.string.ProSendMaxMediaQualityDesc)
         ).slug("sendMaxMediaQuality").setChecked(NekoConfig.sendMaxMediaQuality));
-        if (NekoConfig.sendMaxMediaQuality) {
+        if (NekoConfig.sendMaxMediaQuality || includeConditional) {
             items.add(UItem.asCheck(
                     sendMaxMediaQualityWifiOnlyRow,
                     LocaleController.getString(R.string.ProSendMaxMediaQualityWifiOnly),
@@ -303,7 +340,7 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
         }
     }
 
-    private void fillDictationAiItems(ArrayList<UItem> items) {
+    private void fillDictationAiItems(ArrayList<UItem> items, boolean includeConditional) {
         NexusDictationConfig.Provider provider = NexusDictationConfig.getProvider();
         items.add(UItem.asHeader(LocaleController.getString(R.string.NexusSubgroupAiProvider)));
         items.add(TextSettingsCellFactory.of(
@@ -311,7 +348,7 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
                 LocaleController.getString(R.string.NexusDictationProvider),
                 formatDictationProvider(provider)
         ).slug("nexusDictationProvider"));
-        if (provider != NexusDictationConfig.Provider.TELEGRAM_AI) {
+        if (includeConditional || provider != NexusDictationConfig.Provider.TELEGRAM_AI) {
             items.add(TextSettingsCellFactory.of(
                     dictationApiKeyRow,
                     LocaleController.getString(R.string.NexusDictationApiKey),
@@ -319,7 +356,7 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
                             ? R.string.NexusDictationApiKeySet
                             : R.string.NexusDictationApiKeyNotSet)
             ).slug("nexusDictationApiKey"));
-            if (provider == NexusDictationConfig.Provider.GEMINI) {
+            if (includeConditional || provider == NexusDictationConfig.Provider.GEMINI) {
                 items.add(TextDetailSettingsCellFactory.of(
                         dictationGetGeminiKeyRow,
                         LocaleController.getString(R.string.NexusDictationGetGeminiKey),
@@ -331,7 +368,7 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
                     LocaleController.getString(R.string.NexusDictationModel),
                     NexusDictationConfig.getEffectiveModel()
             ).slug("nexusDictationModel"));
-            if (provider == NexusDictationConfig.Provider.OPENAI_COMPATIBLE) {
+            if (includeConditional || provider == NexusDictationConfig.Provider.OPENAI_COMPATIBLE) {
                 items.add(TextDetailSettingsCellFactory.of(
                         dictationBaseUrlRow,
                         LocaleController.getString(R.string.NexusDictationBaseUrl),
@@ -342,7 +379,7 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.NexusSubgroupAiBehavior)));
-        if (provider != NexusDictationConfig.Provider.TELEGRAM_AI) {
+        if (includeConditional || provider != NexusDictationConfig.Provider.TELEGRAM_AI) {
             items.add(TextSettingsCellFactory.of(
                     dictationCleanupLevelRow,
                     LocaleController.getString(R.string.NexusDictationCleanupLevel),
@@ -433,6 +470,10 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
             presentFragment(new NexusProfileEditorActivity());
         } else if (id == fontStudioRow) {
             presentFragment(new NexusFontEditorActivity());
+        } else if (id == iconStudioRow) {
+            presentFragment(new NexusIconStudioActivity());
+        } else if (id == quickReactionsRow) {
+            presentFragment(new NexusQuickReactionsActivity());
         } else if (id == hideSponsoredRow) {
             NekoConfig.toggleHideSponsored();
             setItemChecked(item, view, NekoConfig.hideSponsored);
@@ -521,7 +562,14 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
                     false,
                     null,
                     value -> {
-                        NexusDictationConfig.setApiKey(provider, value.trim());
+                        String trimmed = value.trim();
+                        boolean ok = NexusDictationConfig.setApiKey(provider, trimmed);
+                        if (!trimmed.isEmpty() && !ok) {
+                            BulletinFactory.of(this).createSimpleBulletin(
+                                    R.raw.error,
+                                    LocaleController.getString(R.string.NexusDictationHttpsRequired)
+                            ).show();
+                        }
                         listView.adapter.update(true);
                     }
             );
@@ -587,7 +635,14 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
                     false,
                     null,
                     value -> {
-                        NexusDictationConfig.setBaseUrl(value.trim());
+                        String trimmed = value.trim();
+                        NexusDictationConfig.setBaseUrl(trimmed);
+                        if (!trimmed.isEmpty() && !NexusDictationConfig.isHttpsUrl(trimmed)) {
+                            BulletinFactory.of(this).createSimpleBulletin(
+                                    R.raw.error,
+                                    LocaleController.getString(R.string.NexusDictationHttpsRequired)
+                            ).show();
+                        }
                         listView.adapter.update(true);
                     }
             );
@@ -726,6 +781,8 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
             updateSubtextIfChanged(avatarFrameStudioRow, formatAvatarFrameStudioSubtitle());
             updateSubtextIfChanged(profileStudioRow, formatProfileStudioSubtitle());
             updateSubtextIfChanged(fontStudioRow, formatFontStudioSubtitle());
+            updateSubtextIfChanged(iconStudioRow, formatIconStudioSubtitle());
+            updateSubtextIfChanged(quickReactionsRow, formatQuickReactionsSubtitle());
         } else if (category == NexusSettingsCategory.MEDIA_QUALITY) {
             var roundItem = listView.findItemByItemId(roundVideoQualityRow);
             boolean roundEnabled = RoundVideoQualityConfig.isEnabled();
@@ -759,6 +816,40 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
 
     private CharSequence formatFontStudioSubtitle() {
         return NexusFontEditorActivity.getActiveFontDisplayName();
+    }
+
+    private CharSequence formatIconStudioSubtitle() {
+        int count = NexusIconConfig.getCustomizedCount();
+        if (count > 0) {
+            return LocaleController.formatString(R.string.NexusIconStudioSubtitleCount, count);
+        }
+        if (NexusIconConfig.hasCustomBottomTabOrder()) {
+            return LocaleController.getString(R.string.NexusIconStudioSubtitleOrderOnly);
+        }
+        return LocaleController.getString(R.string.NexusIconStudioSubtitle);
+    }
+
+    private CharSequence formatQuickReactionsSubtitle() {
+        if (!NexusQuickReactionsConfig.isEnabled()) {
+            return LocaleController.getString(R.string.NexusQuickReactionsSubtitle);
+        }
+        List<NexusQuickReactionsConfig.ReactionEntry> pinned = NexusQuickReactionsConfig.getPinnedReactions();
+        if (pinned.isEmpty()) {
+            return LocaleController.getString(R.string.NexusQuickReactionsSubtitle);
+        }
+        StringBuilder sb = new StringBuilder();
+        int limit = Math.min(6, pinned.size());
+        for (int i = 0; i < limit; i++) {
+            if (i > 0) {
+                sb.append(' ');
+            }
+            NexusQuickReactionsConfig.ReactionEntry e = pinned.get(i);
+            sb.append(e.isCustom() ? "★" : e.emoticon);
+        }
+        if (pinned.size() > limit) {
+            sb.append(" …");
+        }
+        return sb.toString();
     }
 
     private CharSequence formatAvatarFrameStudioSubtitle() {

@@ -245,6 +245,8 @@ import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ActionBar.ThemeDescription;
+
+import tw.nekomimi.nekogram.nexus.icons.NexusIconConfig;
 import org.telegram.ui.ActionBar.theme.ThemeKey;
 import org.telegram.ui.Adapters.FiltersView;
 import org.telegram.ui.Adapters.MentionsAdapter;
@@ -1790,6 +1792,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int delete_history = 91;
     private final static int recent_actions = 92;
     private final static int local_bookmarks = 10_004;
+    private final static int local_wallpaper = 10_005;
 
     private final static int bot_help = 30;
     private final static int bot_settings = 31;
@@ -4454,6 +4457,8 @@ public class ChatActivity extends BaseFragment implements
                     }
                 } else if (id == change_colors) {
                     showChatThemeBottomSheet();
+                } else if (id == local_wallpaper) {
+                    showLocalChatWallpaperSheet();
                 } else if (id == show_pinned) {
                     SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
                     preferences.edit().putInt("pin_" + dialog_id, 0).commit();
@@ -4894,6 +4899,9 @@ public class ChatActivity extends BaseFragment implements
             }
             if (themeDelegate.isThemeChangeAvailable(true)) {
                 headerItem.lazilyAddSubItem(change_colors, R.drawable.msg_background, LocaleController.getString(R.string.SetWallpapers));
+            }
+            if (currentEncryptedChat == null && (currentChat != null || (currentUser != null && currentUser.bot))) {
+                headerItem.lazilyAddSubItem(local_wallpaper, R.drawable.msg_background, LocaleController.getString(R.string.NexusLocalWallpaperMenu));
             }
             if (currentUser != null && currentUser.self && getDialogId() != UserObject.VERIFY) {
                 headerItem.lazilyAddSubItem(add_shortcut, R.drawable.msg_home, LocaleController.getString(R.string.AddShortcut));
@@ -32603,9 +32611,18 @@ public class ChatActivity extends BaseFragment implements
 
     Bulletin.Delegate bulletinDelegate;
 
+    private long lastNexusIconConfigVersion = -1L;
+
     @Override
     public void onResume() {
         super.onResume();
+        if (chatActivityEnterView != null) {
+            long iconVersion = NexusIconConfig.getConfigVersion();
+            if (lastNexusIconConfigVersion != iconVersion) {
+                lastNexusIconConfigVersion = iconVersion;
+                chatActivityEnterView.refreshNexusIcons();
+            }
+        }
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
@@ -46547,6 +46564,18 @@ public class ChatActivity extends BaseFragment implements
         });
     }
 
+    private void showLocalChatWallpaperSheet() {
+        chatThemeBottomSheet = new ChatThemeBottomSheet(ChatActivity.this, themeDelegate, true);
+        chatListView.setOnInterceptTouchListener(event -> true);
+        setChildrenEnabled(contentView, false);
+        showDialog(chatThemeBottomSheet, dialogInterface -> {
+            chatThemeBottomSheet = null;
+            chatListView.setOnInterceptTouchListener(null);
+            setChildrenEnabled(contentView, true);
+            ChatThemeController.getInstance(currentAccount).clearWallpaperThumbImages();
+        });
+    }
+
     private void setChildrenEnabled(View view, boolean isEnabled) {
         if (view instanceof ViewGroup) {
             ViewGroup viewGroup = (ViewGroup) view;
@@ -46570,6 +46599,11 @@ public class ChatActivity extends BaseFragment implements
 
     private void setChatThemeEmoticon(final TLRPC.ChatTheme theme) {
         if (themeDelegate == null || parentThemeDelegate != null) {
+            return;
+        }
+        if (tw.nekomimi.nekogram.nexus.wallpaper.NexusChatWallpaperConfig.hasOverride(currentAccount, dialog_id)) {
+            ChatThemeController ctc = ChatThemeController.getInstance(currentAccount);
+            themeDelegate.setCurrentTheme(ctc.getDialogTheme(dialog_id), ctc.getDialogWallpaper(dialog_id), openAnimationStartTime != 0, null);
             return;
         }
         ThemeKey key = ThemeKey.of(theme);
@@ -46827,7 +46861,7 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public boolean isWallpaperMotion() {
-            return chatTheme != null ? false : Theme.isWallpaperMotion();
+            return chatTheme != null ? false : (wallpaper != null && wallpaper.settings != null ? wallpaper.settings.motion : Theme.isWallpaperMotion());
         }
 
         public void setCurrentTheme(final EmojiThemes chatTheme, TLRPC.WallPaper newWallpaper, boolean animated, Boolean forceDark) {

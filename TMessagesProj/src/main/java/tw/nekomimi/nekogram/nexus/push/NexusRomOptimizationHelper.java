@@ -147,8 +147,11 @@ public final class NexusRomOptimizationHelper {
 
         // Meizu (Flyme)
         intents.add(component("com.meizu.safe", "com.meizu.safe.permission.SmartBGActivity"));
-        intents.add(component("com.meizu.safe", "com.meizu.safe.security.SHOW_APPSEC")
-                .putExtra("packageName", pkg));
+        Intent meizuAppSec = new Intent("com.meizu.safe.security.SHOW_APPSEC");
+        meizuAppSec.setPackage("com.meizu.safe");
+        meizuAppSec.addCategory(Intent.CATEGORY_DEFAULT);
+        meizuAppSec.putExtra("packageName", pkg);
+        intents.add(meizuAppSec);
 
         return intents;
     }
