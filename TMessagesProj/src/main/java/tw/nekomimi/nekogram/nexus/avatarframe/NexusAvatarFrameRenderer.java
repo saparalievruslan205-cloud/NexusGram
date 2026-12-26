@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.SweepGradient;
@@ -168,6 +169,18 @@ public final class NexusAvatarFrameRenderer {
                 break;
             case NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND:
                 drawRoyalDiamond(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style, baseRadiusDp);
+                break;
+            case NexusAvatarFrameStyle.PRESET_PHOENIX_WINGS:
+                drawPhoenixWings(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style, baseRadiusDp);
+                break;
+            case NexusAvatarFrameStyle.PRESET_BUTTERFLIES:
+                drawButterflies(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style, baseRadiusDp);
+                break;
+            case NexusAvatarFrameStyle.PRESET_AURORA_WAVES:
+                drawAuroraWaves(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style, baseRadiusDp);
+                break;
+            case NexusAvatarFrameStyle.PRESET_LAUREL_WREATH:
+                drawLaurelWreath(canvas, s, cx, cy, radius, strokePx, effectiveAlpha, style, baseRadiusDp);
                 break;
             case NexusAvatarFrameStyle.PRESET_CUSTOM:
                 if (style.glowIntensity > 0.01f) {
@@ -624,17 +637,18 @@ public final class NexusAvatarFrameRenderer {
     private static void drawSingleCatEar(Canvas canvas, DrawScratch s, float cx, float cy,
                                          float ringR, float centerDeg, int sideSign,
                                          float strokePx, float alpha, NexusAvatarFrameStyle style) {
-        double radLeft = Math.toRadians(centerDeg - 18f);
-        double radRight = Math.toRadians(centerDeg + 18f);
+        // (x1, y1) is the outer base point and (x2, y2) the inner one, so both ears mirror exactly.
+        double radOuter = Math.toRadians(centerDeg + sideSign * 18f);
+        double radInner = Math.toRadians(centerDeg - sideSign * 18f);
         double radTip = Math.toRadians(centerDeg + sideSign * 2f);
 
         float earStroke = Math.max(1.0f, strokePx * 0.34f);
 
         float baseR = ringR - strokePx * 0.15f;
-        float x1 = cx + (float) (Math.cos(radLeft) * baseR);
-        float y1 = cy + (float) (Math.sin(radLeft) * baseR);
-        float x2 = cx + (float) (Math.cos(radRight) * baseR);
-        float y2 = cy + (float) (Math.sin(radRight) * baseR);
+        float x1 = cx + (float) (Math.cos(radOuter) * baseR);
+        float y1 = cy + (float) (Math.sin(radOuter) * baseR);
+        float x2 = cx + (float) (Math.cos(radInner) * baseR);
+        float y2 = cy + (float) (Math.sin(radInner) * baseR);
 
         float tipDist = ringR + ringR * 0.36f;
         float tipX = cx + (float) (Math.cos(radTip) * tipDist);
@@ -969,14 +983,15 @@ public final class NexusAvatarFrameRenderer {
     private static void drawSingleDevilHorn(Canvas canvas, DrawScratch s, float cx, float cy,
                                             float ringR, float centerDeg, int sideSign,
                                             float strokePx, float alpha, NexusAvatarFrameStyle style) {
-        double radL = Math.toRadians(centerDeg - 13f);
-        double radR = Math.toRadians(centerDeg + 13f);
+        // (x1, y1) is the outer base point and (x2, y2) the inner one, so both horns mirror exactly.
+        double radOuter = Math.toRadians(centerDeg + sideSign * 13f);
+        double radInner = Math.toRadians(centerDeg - sideSign * 13f);
         double radTip = Math.toRadians(centerDeg + sideSign * 14f);
         float baseR = ringR - strokePx * 0.14f;
-        float x1 = cx + (float) (Math.cos(radL) * baseR);
-        float y1 = cy + (float) (Math.sin(radL) * baseR);
-        float x2 = cx + (float) (Math.cos(radR) * baseR);
-        float y2 = cy + (float) (Math.sin(radR) * baseR);
+        float x1 = cx + (float) (Math.cos(radOuter) * baseR);
+        float y1 = cy + (float) (Math.sin(radOuter) * baseR);
+        float x2 = cx + (float) (Math.cos(radInner) * baseR);
+        float y2 = cy + (float) (Math.sin(radInner) * baseR);
         float tipDist = ringR * 1.32f;
         float tipX = cx + (float) (Math.cos(radTip) * tipDist);
         float tipY = cy + (float) (Math.sin(radTip) * tipDist);
@@ -1153,14 +1168,15 @@ public final class NexusAvatarFrameRenderer {
     private static void drawSingleFoxEar(Canvas canvas, DrawScratch s, float cx, float cy,
                                          float ringR, float centerDeg, int sideSign,
                                          float strokePx, float alpha, NexusAvatarFrameStyle style) {
-        double radL = Math.toRadians(centerDeg - 16f);
-        double radR = Math.toRadians(centerDeg + 16f);
+        // (x1, y1) is the outer base point and (x2, y2) the inner one, so both ears mirror exactly.
+        double radOuter = Math.toRadians(centerDeg + sideSign * 16f);
+        double radInner = Math.toRadians(centerDeg - sideSign * 16f);
         double radTip = Math.toRadians(centerDeg + sideSign * 6f);
         float baseR = ringR - strokePx * 0.14f;
-        float x1 = cx + (float) (Math.cos(radL) * baseR);
-        float y1 = cy + (float) (Math.sin(radL) * baseR);
-        float x2 = cx + (float) (Math.cos(radR) * baseR);
-        float y2 = cy + (float) (Math.sin(radR) * baseR);
+        float x1 = cx + (float) (Math.cos(radOuter) * baseR);
+        float y1 = cy + (float) (Math.sin(radOuter) * baseR);
+        float x2 = cx + (float) (Math.cos(radInner) * baseR);
+        float y2 = cy + (float) (Math.sin(radInner) * baseR);
         float tipDist = ringR * 1.38f;
         float tipX = cx + (float) (Math.cos(radTip) * tipDist);
         float tipY = cy + (float) (Math.sin(radTip) * tipDist);
@@ -1467,6 +1483,475 @@ public final class NexusAvatarFrameRenderer {
         canvas.drawPath(s.path, s.fillPaint);
     }
 
+    private static void drawSweepRing(Canvas canvas, DrawScratch s, float cx, float cy, float ringR,
+                                      float strokePx, float alpha, NexusAvatarFrameStyle style) {
+        s.strokePaint.setShader(s.getSweepShader(style.primaryColor, style.secondaryColor, cx, cy, style.gradientAngle));
+        s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
+        s.strokePaint.setStrokeWidth(strokePx);
+        s.strokePaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawCircle(cx, cy, ringR, s.strokePaint);
+        s.strokePaint.setShader(null);
+    }
+
+    // 17. PHOENIX_WINGS (spread wings of three feather layers, a flame crest and a tail)
+    private static void drawPhoenixWings(Canvas canvas, DrawScratch s, float cx, float cy,
+                                         float radius, float strokePx, float alpha,
+                                         NexusAvatarFrameStyle style, float baseRadiusDp) {
+        drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx, alpha * 0.8f, style);
+        float ringR = radius + strokePx * 0.08f;
+        boolean detailed = baseRadiusDp >= 20f;
+        int deep = ColorUtils.blendARGB(style.primaryColor, Color.BLACK, 0.22f);
+        int light = ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.30f);
+
+        for (int side = -1; side <= 1; side += 2) {
+            int save = canvas.save();
+            canvas.scale(side, 1f, cx, cy);
+            // Drawn for the right side; the left one is its mirror image. The longest feathers point up.
+            int primaries = detailed ? 8 : 5;
+            for (int i = 0; i < primaries; i++) {
+                float t = i / (float) (primaries - 1);
+                float baseDeg = 44f - 66f * t;
+                float tiltDeg = 12f - 84f * t;
+                float len = radius * (0.24f + 0.40f * (float) Math.sin(Math.PI * (0.16f + 0.62f * t)));
+                int color = ColorUtils.blendARGB(deep, style.primaryColor, t);
+                drawVeinedLeaf(canvas, s, cx, cy, ringR * 0.98f, baseDeg, tiltDeg, len, radius * 0.085f,
+                        color, ColorUtils.blendARGB(color, style.secondaryColor, 0.45f), alpha);
+            }
+            int coverts = detailed ? 6 : 4;
+            for (int i = 0; i < coverts; i++) {
+                float t = i / (float) (coverts - 1);
+                float baseDeg = 38f - 60f * t;
+                drawLeaf(canvas, s, cx, cy, ringR, baseDeg, 4f - 78f * t,
+                        radius * (0.17f + 0.13f * t), radius * 0.066f,
+                        ColorUtils.blendARGB(style.primaryColor, style.secondaryColor, 0.65f), alpha);
+            }
+            if (detailed) {
+                for (int i = 0; i < 5; i++) {
+                    float t = i / 4f;
+                    float baseDeg = 32f - 52f * t;
+                    drawLeaf(canvas, s, cx, cy, ringR, baseDeg, -4f - 72f * t,
+                            radius * (0.10f + 0.07f * t), radius * 0.046f, light, alpha);
+                }
+                // Tail feathers with a bright eye at the end
+                for (int i = 0; i < 2; i++) {
+                    float baseDeg = 72f + i * 12f;
+                    float len = radius * (0.22f + 0.06f * i);
+                    drawVeinedLeaf(canvas, s, cx, cy, ringR, baseDeg, baseDeg - 6f + i * 4f, len, radius * 0.05f,
+                            style.primaryColor, style.secondaryColor, alpha);
+                }
+            }
+            canvas.restoreToCount(save);
+        }
+
+        drawSweepRing(canvas, s, cx, cy, ringR, strokePx * 0.85f, alpha, style);
+        // Flame crest
+        float flame = radius * (detailed ? 0.30f : 0.24f);
+        drawLeaf(canvas, s, cx, cy, ringR, -103f, -118f, flame * 0.72f, radius * 0.055f, style.primaryColor, alpha);
+        drawLeaf(canvas, s, cx, cy, ringR, -77f, -62f, flame * 0.72f, radius * 0.055f, style.primaryColor, alpha);
+        drawLeaf(canvas, s, cx, cy, ringR, -90f, -90f, flame, radius * 0.075f, style.primaryColor, alpha);
+        drawLeaf(canvas, s, cx, cy, ringR, -90f, -90f, flame * 0.62f, radius * 0.042f, light, alpha);
+        if (detailed) {
+            drawDiamondGem(canvas, s, cx, cy, ringR * 1.02f, 90f, Math.max(2.2f, radius * 0.10f), style.primaryColor, style.secondaryColor, alpha);
+        }
+    }
+
+    // 18. BUTTERFLIES (a blooming vine with three butterflies around it)
+    private static void drawButterflies(Canvas canvas, DrawScratch s, float cx, float cy,
+                                        float radius, float strokePx, float alpha,
+                                        NexusAvatarFrameStyle style, float baseRadiusDp) {
+        drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx * 0.8f, alpha * 0.7f, style);
+        boolean detailed = baseRadiusDp >= 20f;
+        float shift = (style.gradientAngle - 60f) * 0.1f;
+        float vineR = radius + strokePx * 0.35f;
+        int leaf = ColorUtils.blendARGB(style.primaryColor, style.secondaryColor, 0.35f);
+        int leafLight = ColorUtils.blendARGB(style.secondaryColor, Color.WHITE, 0.25f);
+
+        int leaves = detailed ? 18 : 10;
+        for (int i = 0; i < leaves; i++) {
+            float deg = i * 360f / leaves + shift;
+            float lean = (i & 1) == 0 ? 34f : 66f;
+            float len = radius * (0.15f + 0.05f * ((i * 7) % 3));
+            drawVeinedLeaf(canvas, s, cx, cy, vineR, deg, deg + lean, len, radius * 0.05f, leaf, leafLight, alpha);
+        }
+        // Two stems wound around each other
+        s.strokePaint.setShader(null);
+        s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
+        s.strokePaint.setStrokeWidth(Math.max(1f, strokePx * 0.45f));
+        for (int stem = 0; stem < 2; stem++) {
+            buildWavyRing(s, cx, cy, vineR, strokePx * 0.34f, detailed ? 11 : 7, stem * Math.PI);
+            s.strokePaint.setColor(stem == 0 ? style.primaryColor : style.secondaryColor);
+            s.strokePaint.setAlpha(toAlphaInt(alpha));
+            canvas.drawPath(s.path, s.strokePaint);
+        }
+
+        drawFlower(canvas, s, cx, cy, vineR * 1.04f, 128f + shift, radius * 0.20f, style.secondaryColor, style.primaryColor, alpha);
+        drawFlower(canvas, s, cx, cy, vineR * 1.03f, 101f + shift, radius * 0.14f, style.primaryColor, style.secondaryColor, alpha);
+        drawFlower(canvas, s, cx, cy, vineR * 1.03f, 156f + shift, radius * 0.12f, style.primaryColor, style.secondaryColor, alpha);
+        if (detailed) {
+            drawFlower(canvas, s, cx, cy, vineR * 1.02f, -8f + shift, radius * 0.11f, style.secondaryColor, style.primaryColor, alpha);
+        }
+
+        drawButterfly(canvas, s, cx, cy, vineR * 1.10f, -47f + shift, 24f, radius * 0.34f,
+                style.primaryColor, style.secondaryColor, alpha);
+        drawButterfly(canvas, s, cx, cy, vineR * 1.12f, -142f + shift, -32f, radius * 0.20f,
+                style.secondaryColor, style.primaryColor, alpha);
+        if (detailed) {
+            drawButterfly(canvas, s, cx, cy, vineR * 1.13f, 38f + shift, 58f, radius * 0.16f,
+                    ColorUtils.blendARGB(style.primaryColor, style.secondaryColor, 0.5f), style.secondaryColor, alpha);
+        }
+    }
+
+    /** Five-petal flower with a bright heart, turned to face away from the avatar. */
+    private static void drawFlower(Canvas canvas, DrawScratch s, float cx, float cy, float orbitR, float deg,
+                                   float size, int petal, int shade, float alpha) {
+        double rad = Math.toRadians(deg);
+        int save = canvas.save();
+        canvas.translate(cx + (float) (Math.cos(rad) * orbitR), cy + (float) (Math.sin(rad) * orbitR));
+        canvas.rotate(deg);
+        int outer = ColorUtils.blendARGB(petal, Color.WHITE, 0.30f);
+        int inner = ColorUtils.blendARGB(petal, shade, 0.60f);
+        for (int layer = 0; layer < 2; layer++) {
+            for (int i = 0; i < 5; i++) {
+                float len = size * (layer == 0 ? 1f : 0.55f);
+                drawLeaf(canvas, s, 0f, 0f, 0f, 0f, i * 72f, len, size * (layer == 0 ? 0.42f : 0.18f), layer == 0 ? outer : inner, alpha);
+            }
+        }
+        s.fillPaint.setColor(ColorUtils.blendARGB(shade, Color.WHITE, 0.75f));
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawCircle(0f, 0f, size * 0.20f, s.fillPaint);
+        canvas.restoreToCount(save);
+    }
+
+    private static void drawButterfly(Canvas canvas, DrawScratch s, float cx, float cy, float orbitR,
+                                      float deg, float leanDeg, float size, int wing, int inner, float alpha) {
+        double rad = Math.toRadians(deg);
+        float bx = cx + (float) (Math.cos(rad) * orbitR);
+        float by = cy + (float) (Math.sin(rad) * orbitR);
+        int light = ColorUtils.blendARGB(inner, Color.WHITE, 0.45f);
+        int dark = ColorUtils.blendARGB(wing, Color.BLACK, 0.55f);
+
+        int save = canvas.save();
+        canvas.translate(bx, by);
+        canvas.rotate(leanDeg);
+        s.fillPaint.setShader(null);
+        for (int side = -1; side <= 1; side += 2) {
+            // Lower wing first so that the upper one overlaps it
+            s.path.rewind();
+            s.path.moveTo(0f, 0f);
+            s.path.cubicTo(side * size * 0.55f, size * 0.02f, side * size * 0.78f, size * 0.52f, side * size * 0.40f, size * 0.72f);
+            s.path.cubicTo(side * size * 0.18f, size * 0.74f, side * size * 0.06f, size * 0.36f, 0f, size * 0.10f);
+            s.path.close();
+            s.fillPaint.setColor(ColorUtils.blendARGB(wing, inner, 0.45f));
+            s.fillPaint.setAlpha(toAlphaInt(alpha));
+            canvas.drawPath(s.path, s.fillPaint);
+
+            s.path.rewind();
+            s.path.moveTo(0f, -size * 0.06f);
+            s.path.cubicTo(side * size * 0.22f, -size * 0.72f, side * size * 0.95f, -size * 0.86f, side * size * 0.98f, -size * 0.40f);
+            s.path.cubicTo(side * size * 0.96f, -size * 0.02f, side * size * 0.42f, size * 0.18f, 0f, size * 0.08f);
+            s.path.close();
+            s.fillPaint.setColor(wing);
+            s.fillPaint.setAlpha(toAlphaInt(alpha));
+            canvas.drawPath(s.path, s.fillPaint);
+
+            s.path.rewind();
+            s.path.moveTo(side * size * 0.14f, -size * 0.06f);
+            s.path.cubicTo(side * size * 0.34f, -size * 0.52f, side * size * 0.78f, -size * 0.62f, side * size * 0.78f, -size * 0.36f);
+            s.path.cubicTo(side * size * 0.74f, -size * 0.10f, side * size * 0.40f, size * 0.04f, side * size * 0.14f, -size * 0.06f);
+            s.path.close();
+            s.fillPaint.setColor(light);
+            s.fillPaint.setAlpha(toAlphaInt(alpha * 0.85f));
+            canvas.drawPath(s.path, s.fillPaint);
+        }
+
+        s.strokePaint.setShader(null);
+        s.strokePaint.setColor(dark);
+        s.strokePaint.setAlpha(toAlphaInt(alpha));
+        s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
+        s.strokePaint.setStrokeWidth(Math.max(1f, size * 0.12f));
+        canvas.drawLine(0f, -size * 0.16f, 0f, size * 0.34f, s.strokePaint);
+        s.strokePaint.setStrokeWidth(Math.max(0.6f, size * 0.045f));
+        canvas.drawLine(0f, -size * 0.18f, -size * 0.18f, -size * 0.50f, s.strokePaint);
+        canvas.drawLine(0f, -size * 0.18f, size * 0.18f, -size * 0.50f, s.strokePaint);
+        canvas.restoreToCount(save);
+    }
+
+    // 19. AURORA_WAVES (curtains of light above, a winter forest along the bottom)
+    private static void drawAuroraWaves(Canvas canvas, DrawScratch s, float cx, float cy,
+                                        float radius, float strokePx, float alpha,
+                                        NexusAvatarFrameStyle style, float baseRadiusDp) {
+        drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx, alpha * 0.8f, style);
+        boolean detailed = baseRadiusDp >= 20f;
+        float ringR = radius + strokePx * 0.08f;
+        double phase = Math.toRadians(style.gradientAngle);
+
+        // Two folded curtains, brightest at the ring and melting away outwards
+        s.fillPaint.setColor(Color.WHITE);
+        for (int curtain = 0; curtain < 2; curtain++) {
+            int from = curtain == 0 ? style.secondaryColor : style.primaryColor;
+            int to = curtain == 0 ? style.primaryColor : style.secondaryColor;
+            float reach = radius * (curtain == 0 ? 0.50f : 0.36f);
+            buildCurtain(s, cx, cy, ringR, reach, phase + curtain * 2.4, detailed ? 60 : 30);
+            s.fillPaint.setShader(s.getCurtainShader(curtain, from, to, cx, cy, ringR, reach));
+            s.fillPaint.setAlpha(toAlphaInt(alpha * (curtain == 0 ? 0.75f : 0.90f)));
+            canvas.drawPath(s.path, s.fillPaint);
+        }
+        s.fillPaint.setShader(null);
+        if (detailed) {
+            // Folds of the light
+            s.strokePaint.setShader(null);
+            s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
+            s.strokePaint.setStrokeWidth(Math.max(0.8f, radius * 0.018f));
+            s.strokePaint.setColor(ColorUtils.blendARGB(style.primaryColor, Color.WHITE, 0.45f));
+            for (int i = 1; i < 26; i++) {
+                float t = i / 26f;
+                float deg = CURTAIN_START + CURTAIN_SWEEP * t;
+                float len = curtainHeight(t, phase + 2.4) * radius * 0.36f;
+                float cos = (float) Math.cos(Math.toRadians(deg));
+                float sin = (float) Math.sin(Math.toRadians(deg));
+                s.strokePaint.setAlpha(toAlphaInt(alpha * (0.14f + 0.22f * ((i * 5) % 4) / 3f)));
+                canvas.drawLine(cx + cos * ringR, cy + sin * ringR,
+                        cx + cos * (ringR + len * 0.85f), cy + sin * (ringR + len * 0.85f), s.strokePaint);
+            }
+        }
+
+        // Snowy hills and firs inside the lower rim
+        int save = canvas.save();
+        s.path.rewind();
+        s.path.addCircle(cx, cy, ringR, Path.Direction.CW);
+        canvas.clipPath(s.path);
+        int far = ColorUtils.blendARGB(style.secondaryColor, Color.BLACK, 0.30f);
+        int near = ColorUtils.blendARGB(style.primaryColor, Color.BLACK, 0.62f);
+        drawHill(canvas, s, cx, cy, radius, 0.72f, -0.30f, far, alpha * 0.85f);
+        if (detailed) {
+            float[] firs = {-0.62f, -0.47f, -0.29f, 0.24f, 0.41f, 0.57f};
+            float[] heights = {0.27f, 0.36f, 0.22f, 0.24f, 0.38f, 0.28f};
+            for (int i = 0; i < firs.length; i++) {
+                float x = cx + radius * firs[i];
+                float base = cy + radius * (0.95f - firs[i] * firs[i] * 0.42f);
+                drawFir(canvas, s, x, base, radius * heights[i], near, alpha);
+            }
+        }
+        drawHill(canvas, s, cx, cy, radius, 0.84f, 0.25f, near, alpha);
+        canvas.restoreToCount(save);
+
+        drawSweepRing(canvas, s, cx, cy, ringR, strokePx * 0.75f, alpha, style);
+        if (detailed) {
+            float starR = Math.max(2f, radius * 0.085f);
+            for (int i = 0; i < 3; i++) {
+                float deg = -128f + i * 41f;
+                float orbitR = ringR * (1.30f + 0.06f * (i & 1));
+                float x = cx + (float) (Math.cos(Math.toRadians(deg)) * orbitR);
+                float y = cy + (float) (Math.sin(Math.toRadians(deg)) * orbitR);
+                drawFourPointStar(canvas, s, x, y, starR * (1.25f - i * 0.2f), style.secondaryColor, alpha);
+                drawFourPointStar(canvas, s, x, y, starR * (0.80f - i * 0.12f), Color.WHITE, alpha);
+            }
+        }
+    }
+
+    private static final float CURTAIN_START = -204f;
+    private static final float CURTAIN_SWEEP = 228f;
+
+    /** Height of the light from 0 to 1 along the arc; both ends sink to the ring. */
+    private static float curtainHeight(float t, double phase) {
+        double wave = Math.sin(t * 11.0 + phase) * 0.55 + Math.sin(t * 25.0 + phase * 1.7) * 0.45;
+        return (float) ((0.56 + 0.44 * wave) * Math.pow(Math.sin(Math.PI * t), 0.6));
+    }
+
+    private static void buildCurtain(DrawScratch s, float cx, float cy, float ringR, float reach, double phase, int points) {
+        s.path.rewind();
+        s.rect.set(cx - ringR, cy - ringR, cx + ringR, cy + ringR);
+        s.path.arcTo(s.rect, CURTAIN_START + CURTAIN_SWEEP, -CURTAIN_SWEEP, true);
+        float prevX = 0f;
+        float prevY = 0f;
+        for (int i = 0; i <= points; i++) {
+            float t = i / (float) points;
+            double a = Math.toRadians(CURTAIN_START + CURTAIN_SWEEP * t);
+            float r = ringR + reach * curtainHeight(t, phase);
+            float px = cx + (float) Math.cos(a) * r;
+            float py = cy + (float) Math.sin(a) * r;
+            if (i == 0) {
+                s.path.lineTo(px, py);
+            } else {
+                s.path.quadTo(prevX, prevY, (prevX + px) * 0.5f, (prevY + py) * 0.5f);
+            }
+            prevX = px;
+            prevY = py;
+        }
+        s.path.close();
+    }
+
+    private static void drawHill(Canvas canvas, DrawScratch s, float cx, float cy, float radius,
+                                 float top, float lean, int color, float alpha) {
+        s.path.rewind();
+        s.path.moveTo(cx - radius, cy + radius * (top + 0.10f + lean * 0.2f));
+        s.path.cubicTo(cx - radius * 0.45f, cy + radius * (top - 0.10f + lean * 0.2f),
+                cx + radius * 0.30f, cy + radius * (top + 0.16f), cx + radius, cy + radius * (top - lean * 0.2f));
+        s.path.lineTo(cx + radius, cy + radius * 1.1f);
+        s.path.lineTo(cx - radius, cy + radius * 1.1f);
+        s.path.close();
+        s.fillPaint.setShader(null);
+        s.fillPaint.setColor(color);
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawPath(s.path, s.fillPaint);
+    }
+
+    private static void drawFir(Canvas canvas, DrawScratch s, float x, float base, float height, int color, float alpha) {
+        s.path.rewind();
+        for (int tier = 0; tier < 3; tier++) {
+            float top = base - height * (1f - tier * 0.24f);
+            float bottom = base - height * (0.52f - tier * 0.24f);
+            float half = height * (0.15f + tier * 0.07f);
+            s.path.moveTo(x, top);
+            s.path.lineTo(x + half, bottom);
+            s.path.lineTo(x - half, bottom);
+            s.path.close();
+        }
+        s.fillPaint.setShader(null);
+        s.fillPaint.setColor(color);
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawPath(s.path, s.fillPaint);
+    }
+
+    /** Smooth closed curve whose radius swings {@code waves} times around the circle. */
+    private static void buildWavyRing(DrawScratch s, float cx, float cy, float r, float amplitude, int waves, double phase) {
+        int points = waves * 8;
+        float prevX = 0f;
+        float prevY = 0f;
+        s.path.rewind();
+        for (int i = -1; i <= points; i++) {
+            double a = 2.0 * Math.PI * i / points;
+            double pr = r + amplitude * Math.sin(a * waves + phase);
+            float px = cx + (float) (Math.cos(a) * pr);
+            float py = cy + (float) (Math.sin(a) * pr);
+            if (i == 0) {
+                s.path.moveTo((prevX + px) * 0.5f, (prevY + py) * 0.5f);
+            } else if (i > 0) {
+                s.path.quadTo(prevX, prevY, (prevX + px) * 0.5f, (prevY + py) * 0.5f);
+            }
+            prevX = px;
+            prevY = py;
+        }
+        s.path.close();
+    }
+
+    // 20. LAUREL_WREATH (two branches with berries, open at the top and tied with a ribbon below)
+    private static void drawLaurelWreath(Canvas canvas, DrawScratch s, float cx, float cy,
+                                         float radius, float strokePx, float alpha,
+                                         NexusAvatarFrameStyle style, float baseRadiusDp) {
+        drawSoftGlowRings(canvas, s, cx, cy, radius, strokePx * 0.7f, alpha * 0.55f, style);
+        boolean detailed = baseRadiusDp >= 20f;
+        float branchR = radius * 1.10f;
+        int deep = ColorUtils.blendARGB(style.primaryColor, Color.BLACK, 0.28f);
+        int bright = ColorUtils.blendARGB(style.primaryColor, style.secondaryColor, 0.55f);
+
+        s.strokePaint.setShader(null);
+        s.strokePaint.setStrokeCap(Paint.Cap.ROUND);
+        s.strokePaint.setColor(style.primaryColor);
+        s.strokePaint.setAlpha(toAlphaInt(alpha));
+        s.strokePaint.setStrokeWidth(Math.max(0.9f, strokePx * 0.32f));
+        canvas.drawCircle(cx, cy, radius + strokePx * 0.12f, s.strokePaint);
+
+        int pairs = detailed ? 9 : 6;
+        for (int side = -1; side <= 1; side += 2) {
+            int save = canvas.save();
+            canvas.scale(side, 1f, cx, cy);
+            s.rect.set(cx - branchR, cy - branchR, cx + branchR, cy + branchR);
+            s.strokePaint.setColor(deep);
+            s.strokePaint.setAlpha(toAlphaInt(alpha));
+            s.strokePaint.setStrokeWidth(Math.max(1f, strokePx * 0.42f));
+            canvas.drawArc(s.rect, -56f, 138f, false, s.strokePaint);
+            for (int i = 0; i < pairs; i++) {
+                float t = i / (float) (pairs - 1);
+                float baseDeg = 76f - 124f * t;
+                float len = radius * (0.34f - 0.11f * t);
+                float half = radius * (0.078f - 0.020f * t);
+                drawVeinedLeaf(canvas, s, cx, cy, branchR, baseDeg, baseDeg - 122f, len * 0.70f, half * 0.9f, deep, style.primaryColor, alpha);
+                drawVeinedLeaf(canvas, s, cx, cy, branchR, baseDeg, baseDeg - 52f, len, half, style.primaryColor, bright, alpha);
+                if (detailed && (i % 3) == 1) {
+                    s.fillPaint.setShader(null);
+                    s.fillPaint.setColor(style.secondaryColor);
+                    s.fillPaint.setAlpha(toAlphaInt(alpha));
+                    drawPolarDot(canvas, s.fillPaint, cx, cy, branchR * 1.02f, baseDeg - 5f, radius * 0.045f);
+                }
+            }
+            drawVeinedLeaf(canvas, s, cx, cy, branchR, -52f, -128f, radius * 0.22f, radius * 0.055f, style.primaryColor, bright, alpha);
+
+            // Half of the ribbon: a loop and a loose end
+            float knotY = cy + branchR;
+            float loop = radius * (detailed ? 0.24f : 0.20f);
+            s.path.rewind();
+            s.path.moveTo(cx, knotY);
+            s.path.lineTo(cx + loop * 0.85f, knotY + loop * 0.95f);
+            s.path.lineTo(cx + loop * 0.50f, knotY + loop * 0.88f);
+            s.path.lineTo(cx + loop * 0.34f, knotY + loop * 1.22f);
+            s.path.close();
+            s.fillPaint.setShader(null);
+            s.fillPaint.setColor(deep);
+            s.fillPaint.setAlpha(toAlphaInt(alpha));
+            canvas.drawPath(s.path, s.fillPaint);
+            s.path.rewind();
+            s.path.moveTo(cx, knotY);
+            s.path.cubicTo(cx + loop * 0.4f, knotY - loop * 0.75f, cx + loop * 1.35f, knotY - loop * 0.55f, cx + loop * 1.15f, knotY + loop * 0.10f);
+            s.path.cubicTo(cx + loop * 0.95f, knotY + loop * 0.50f, cx + loop * 0.4f, knotY + loop * 0.35f, cx, knotY);
+            s.path.close();
+            s.fillPaint.setColor(bright);
+            s.fillPaint.setAlpha(toAlphaInt(alpha));
+            canvas.drawPath(s.path, s.fillPaint);
+            canvas.restoreToCount(save);
+        }
+        s.fillPaint.setShader(null);
+        s.fillPaint.setColor(style.secondaryColor);
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawCircle(cx, cy + branchR, radius * 0.075f, s.fillPaint);
+        // The star between the ends of the branches
+        float starR = Math.max(2.4f, radius * 0.17f);
+        drawFourPointStar(canvas, s, cx, cy - radius * 1.13f, starR, style.primaryColor, alpha);
+        drawFourPointStar(canvas, s, cx, cy - radius * 1.13f, starR * 0.60f, style.secondaryColor, alpha);
+    }
+
+    /** The same leaf with one lit half, which reads as a fold along the middle vein. */
+    private static void drawVeinedLeaf(Canvas canvas, DrawScratch s, float cx, float cy, float baseR,
+                                       float baseDeg, float tiltDeg, float len, float halfWidth,
+                                       int color, int litColor, float alpha) {
+        drawLeaf(canvas, s, cx, cy, baseR, baseDeg, tiltDeg, len, halfWidth, color, alpha);
+        double base = Math.toRadians(baseDeg);
+        double tilt = Math.toRadians(tiltDeg);
+        float dx = (float) Math.cos(tilt);
+        float dy = (float) Math.sin(tilt);
+        float x = cx + (float) (Math.cos(base) * baseR);
+        float y = cy + (float) (Math.sin(base) * baseR);
+        s.path.rewind();
+        s.path.moveTo(x, y);
+        s.path.quadTo(x + dx * len * 0.42f + dy * halfWidth * 2f, y + dy * len * 0.42f - dx * halfWidth * 2f, x + dx * len, y + dy * len);
+        s.path.close();
+        s.fillPaint.setColor(litColor);
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawPath(s.path, s.fillPaint);
+    }
+
+    /** Pointed leaf or feather that starts on the ring at {@code baseDeg} and points towards {@code tiltDeg}. */
+    private static void drawLeaf(Canvas canvas, DrawScratch s, float cx, float cy, float baseR,
+                                 float baseDeg, float tiltDeg, float len, float halfWidth, int color, float alpha) {
+        double base = Math.toRadians(baseDeg);
+        double tilt = Math.toRadians(tiltDeg);
+        float dx = (float) Math.cos(tilt);
+        float dy = (float) Math.sin(tilt);
+        float x = cx + (float) (Math.cos(base) * baseR);
+        float y = cy + (float) (Math.sin(base) * baseR);
+        float midX = x + dx * len * 0.42f;
+        float midY = y + dy * len * 0.42f;
+        s.path.rewind();
+        s.path.moveTo(x, y);
+        s.path.quadTo(midX - dy * halfWidth * 2f, midY + dx * halfWidth * 2f, x + dx * len, y + dy * len);
+        s.path.quadTo(midX + dy * halfWidth * 2f, midY - dx * halfWidth * 2f, x, y);
+        s.path.close();
+        s.fillPaint.setShader(null);
+        s.fillPaint.setColor(color);
+        s.fillPaint.setAlpha(toAlphaInt(alpha));
+        canvas.drawPath(s.path, s.fillPaint);
+    }
+
     private static void drawFourPointStar(Canvas canvas, DrawScratch s, float cx, float cy,
                                           float r, int color, float alpha) {
         float inner = r * 0.28f;
@@ -1524,6 +2009,28 @@ public final class NexusAvatarFrameRenderer {
         DrawScratch() {
             strokePaint.setStyle(Paint.Style.STROKE);
             fillPaint.setStyle(Paint.Style.FILL);
+        }
+
+        final RadialGradient[] cachedCurtains = new RadialGradient[2];
+        final int[] curtainColors = new int[4];
+        final float[] curtainReach = new float[2];
+
+        /** From {@code from} at the ring to transparent {@code to} at the top of the curtain. */
+        Shader getCurtainShader(int index, int from, int to, float cx, float cy, float ringR, float reach) {
+            float start = ringR / (ringR + reach);
+            if (cachedCurtains[index] == null || curtainColors[index * 2] != from || curtainColors[index * 2 + 1] != to
+                    || Math.abs(curtainReach[index] - start) > 0.001f) {
+                curtainColors[index * 2] = from;
+                curtainColors[index * 2 + 1] = to;
+                curtainReach[index] = start;
+                cachedCurtains[index] = new RadialGradient(0f, 0f, 1f,
+                        new int[]{from, from, ColorUtils.setAlphaComponent(to, 0x90), ColorUtils.setAlphaComponent(to, 0)},
+                        new float[]{0f, start, start + (1f - start) * 0.5f, 1f}, Shader.TileMode.CLAMP);
+            }
+            shaderMatrix.setScale(ringR + reach, ringR + reach);
+            shaderMatrix.postTranslate(cx, cy);
+            cachedCurtains[index].setLocalMatrix(shaderMatrix);
+            return cachedCurtains[index];
         }
 
         Shader getSweepShader(int primary, int secondary, float cx, float cy, float angleDeg) {

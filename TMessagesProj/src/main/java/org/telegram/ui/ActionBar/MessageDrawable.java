@@ -130,7 +130,7 @@ public class MessageDrawable extends Drawable {
                 || !NexusBubbleConfig.isEnabled()) {
             return null;
         }
-        return NexusBubbleConfig.getActiveStyle(isOut);
+        return NexusBubbleConfig.getActiveStyle(isOut, resourcesProvider);
     }
 
     private NexusBubbleStyle getActiveNexusMediaStyleIfAllowed() {
@@ -143,7 +143,7 @@ public class MessageDrawable extends Drawable {
                 || !NexusBubbleConfig.isEnabled()) {
             return null;
         }
-        return NexusBubbleConfig.getActiveStyle(isOut);
+        return NexusBubbleConfig.getActiveStyle(isOut, resourcesProvider);
     }
 
     public MessageDrawable(int type, boolean out, boolean selected) {

@@ -86,7 +86,11 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             NexusBubbleStyle.ORNAMENT_BOKEH,
             NexusBubbleStyle.ORNAMENT_CYBER_HUD,
             NexusBubbleStyle.ORNAMENT_MINECRAFT,
-            NexusBubbleStyle.ORNAMENT_NEON_SCAN
+            NexusBubbleStyle.ORNAMENT_NEON_SCAN,
+            NexusBubbleStyle.ORNAMENT_STARRY_SKY,
+            NexusBubbleStyle.ORNAMENT_WAVES,
+            NexusBubbleStyle.ORNAMENT_IRIDESCENT,
+            NexusBubbleStyle.ORNAMENT_EMBERS
     };
 
     private int currentTab = TAB_PRESETS;
@@ -118,6 +122,10 @@ public class NexusBubbleEditorActivity extends BaseFragment {
     private LinearLayout editorTargetRow;
     private TextView editorOutTabBtn;
     private TextView editorInTabBtn;
+    private ChipGroupHolder presetColorModeGroup;
+    private ChipGroupHolder editorColorModeGroup;
+    /** Color mode picked by hand, kept when another preset is chosen; -1 leaves every preset its own. */
+    private int chosenColorMode = -1;
     private ChipGroupHolder tailModeGroup;
     private SliderRowHolder cornerRadiusSlider;
     private ChipGroupHolder fillTypeGroup;
@@ -296,6 +304,10 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             editingOutgoing = true;
         }
         editingStyle = editingOutgoing ? outPreviewStyle.copy() : inPreviewStyle.copy();
+        if (chosenColorMode < 0 && outPreviewStyle.colorMode == NexusBubbleStyle.COLORS_THEME
+                && inPreviewStyle.colorMode == NexusBubbleStyle.COLORS_THEME) {
+            chosenColorMode = NexusBubbleStyle.COLORS_THEME;
+        }
     }
 
     private void notifyThemeUpdated() {
@@ -502,6 +514,15 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             presetTargetRow.addView(btn, LayoutHelper.createLinear(0, 34, 1f, i == 0 ? 0 : 4, 0, i == 2 ? 0 : 4, 0));
         }
         topCard.addView(presetTargetRow);
+
+        presetColorModeGroup = createChipGroup(context, LocaleController.getString(R.string.NexusBubbleColors),
+                new String[]{
+                        LocaleController.getString(R.string.NexusBubbleColorsFixed),
+                        LocaleController.getString(R.string.NexusBubbleColorsDayNight),
+                        LocaleController.getString(R.string.NexusBubbleColorsTheme)
+                }, this::applyColorMode);
+        presetColorModeGroup.root.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(4), AndroidUtilities.dp(14), AndroidUtilities.dp(8));
+        topCard.addView(presetColorModeGroup.root);
         container.addView(topCard);
 
         // 2-column preset gallery
@@ -561,10 +582,8 @@ public class NexusBubbleEditorActivity extends BaseFragment {
         card.addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
 
         // Paired sample bubbles (incoming top, outgoing bottom)
-        NexusBubbleStyle sampleIn = NexusBubbleStyle.createPreset(presetId, false);
-        NexusBubbleStyle sampleOut = NexusBubbleStyle.createPreset(presetId, true);
-        MiniBubblePreviewView miniIn = new MiniBubblePreviewView(context, sampleIn, false);
-        MiniBubblePreviewView miniOut = new MiniBubblePreviewView(context, sampleOut, true);
+        MiniBubblePreviewView miniIn = new MiniBubblePreviewView(context, presetId, false);
+        MiniBubblePreviewView miniOut = new MiniBubblePreviewView(context, presetId, true);
         card.addView(miniIn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 34, 0, 0, 0, 3));
         card.addView(miniOut, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 34));
 
@@ -579,8 +598,8 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             NexusBubbleConfig.setEnabled(true);
         }
         if (presetTargetMode == PRESET_TARGET_PAIR && !NexusBubbleConfig.isSameForBoth()) {
-            NexusBubbleStyle out = NexusBubbleStyle.createPreset(presetId, true);
-            NexusBubbleStyle in = NexusBubbleStyle.createPreset(presetId, false);
+            NexusBubbleStyle out = createPresetInChosenColors(presetId, true);
+            NexusBubbleStyle in = createPresetInChosenColors(presetId, false);
             outPreviewStyle = out.copy();
             inPreviewStyle = in.copy();
             editingStyle = editingOutgoing ? out.copy() : in.copy();
@@ -588,7 +607,7 @@ public class NexusBubbleEditorActivity extends BaseFragment {
         } else {
             boolean targetOut = NexusBubbleConfig.isSameForBoth() || (presetTargetMode == PRESET_TARGET_OUT) || (presetTargetMode == PRESET_TARGET_PAIR);
             editingOutgoing = targetOut;
-            NexusBubbleStyle chosen = NexusBubbleStyle.createPreset(presetId, targetOut);
+            NexusBubbleStyle chosen = createPresetInChosenColors(presetId, targetOut);
             editingStyle = chosen.copy();
             if (targetOut || NexusBubbleConfig.isSameForBoth()) {
                 outPreviewStyle = chosen.copy();
@@ -598,6 +617,33 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             NexusBubbleConfig.setStyle(targetOut, chosen);
         }
         notifyThemeUpdated();
+        syncUiFromState();
+    }
+
+    @NonNull
+    private NexusBubbleStyle createPresetInChosenColors(@NonNull String presetId, boolean isOut) {
+        NexusBubbleStyle style = NexusBubbleStyle.createPreset(presetId, isOut);
+        if (chosenColorMode >= 0) {
+            style.colorMode = chosenColorMode;
+        }
+        return style;
+    }
+
+    private void applyColorMode(int mode) {
+        if (updatingControls) {
+            return;
+        }
+        chosenColorMode = mode;
+        if (presetTargetMode == PRESET_TARGET_PAIR && !NexusBubbleConfig.isSameForBoth()) {
+            outPreviewStyle.colorMode = mode;
+            inPreviewStyle.colorMode = mode;
+            editingStyle = (editingOutgoing ? outPreviewStyle : inPreviewStyle).copy();
+            NexusBubbleConfig.setStylePair(outPreviewStyle, inPreviewStyle);
+            notifyThemeUpdated();
+        } else {
+            editingStyle.colorMode = mode;
+            persistEditingStyle(true);
+        }
         syncUiFromState();
     }
 
@@ -655,7 +701,11 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                         LocaleController.getString(R.string.NexusBubbleShapeCloud),
                         LocaleController.getString(R.string.NexusBubbleShapePixel),
                         LocaleController.getString(R.string.NexusBubbleShapeTicket),
-                        LocaleController.getString(R.string.NexusBubbleShapeDiamond)
+                        LocaleController.getString(R.string.NexusBubbleShapeDiamond),
+                        LocaleController.getString(R.string.NexusBubbleShapeWave),
+                        LocaleController.getString(R.string.NexusBubbleShapeDrips),
+                        LocaleController.getString(R.string.NexusBubbleShapeCrystal),
+                        LocaleController.getString(R.string.NexusBubbleShapeStarlit)
                 }, idx -> {
                     if (updatingControls) return;
                     editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
@@ -745,6 +795,14 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                     syncUiFromState();
                 });
         fillCard.addView(textColorModeGroup.root);
+
+        editorColorModeGroup = createChipGroup(context, LocaleController.getString(R.string.NexusBubbleColors),
+                new String[]{
+                        LocaleController.getString(R.string.NexusBubbleColorsFixed),
+                        LocaleController.getString(R.string.NexusBubbleColorsDayNight),
+                        LocaleController.getString(R.string.NexusBubbleColorsTheme)
+                }, this::applyColorMode);
+        fillCard.addView(editorColorModeGroup.root);
         container.addView(fillCard);
 
         // Border & Decor card
@@ -812,7 +870,11 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                         LocaleController.getString(R.string.NexusBubbleFinishBokeh),
                         LocaleController.getString(R.string.NexusBubbleFinishCyber),
                         LocaleController.getString(R.string.NexusBubbleFinishMinecraft),
-                        LocaleController.getString(R.string.NexusBubbleFinishNeonScan)
+                        LocaleController.getString(R.string.NexusBubbleFinishNeonScan),
+                        LocaleController.getString(R.string.NexusBubbleFinishStarrySky),
+                        LocaleController.getString(R.string.NexusBubbleFinishWaves),
+                        LocaleController.getString(R.string.NexusBubbleFinishIridescent),
+                        LocaleController.getString(R.string.NexusBubbleFinishEmbers)
                 }, idx -> {
                     if (updatingControls) return;
                     editingStyle.presetId = NexusBubbleStyle.PRESET_CUSTOM;
@@ -938,8 +1000,18 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                 refs.miniIn.invalidate();
             }
 
+            boolean pair = presetTargetMode == PRESET_TARGET_PAIR && !sameForBoth;
+            if (presetColorModeGroup != null) {
+                updateChipGroup(presetColorModeGroup, pair && outPreviewStyle.colorMode != inPreviewStyle.colorMode
+                        ? -1 : (pair ? outPreviewStyle : editingStyle).colorMode);
+            }
+
             // Editor controls
             if (tailModeGroup != null) {
+                // Colors taken from the theme can't be picked by hand.
+                boolean ownColors = editingStyle.colorMode != NexusBubbleStyle.COLORS_THEME;
+                updateChipGroup(editorColorModeGroup, editingStyle.colorMode);
+                textColorModeGroup.root.setVisibility(editingStyle.colorMode == NexusBubbleStyle.COLORS_FIXED ? View.VISIBLE : View.GONE);
                 updateChipGroup(tailModeGroup, editingStyle.tailMode);
                 boolean showCornerRadius = editingStyle.tailMode == NexusBubbleStyle.TAIL_CLASSIC
                         || editingStyle.tailMode == NexusBubbleStyle.TAIL_NONE
@@ -950,9 +1022,9 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                 cornerRadiusSlider.setValue(editingStyle.cornerRadiusDp);
                 updateChipGroup(fillTypeGroup, editingStyle.fillType);
 
-                boolean showColor1 = editingStyle.fillType != NexusBubbleStyle.FILL_THEME_DEFAULT;
-                boolean showColor2 = editingStyle.fillType == NexusBubbleStyle.FILL_GRADIENT
-                        || editingStyle.fillType == NexusBubbleStyle.FILL_TRANSPARENT_GLASS;
+                boolean showColor1 = ownColors && editingStyle.fillType != NexusBubbleStyle.FILL_THEME_DEFAULT;
+                boolean showColor2 = ownColors && (editingStyle.fillType == NexusBubbleStyle.FILL_GRADIENT
+                        || editingStyle.fillType == NexusBubbleStyle.FILL_TRANSPARENT_GLASS);
                 boolean showAngle = editingStyle.fillType == NexusBubbleStyle.FILL_GRADIENT;
                 primaryColorRow.root.setVisibility(showColor1 ? View.VISIBLE : View.GONE);
                 secondaryColorRow.root.setVisibility(showColor2 ? View.VISIBLE : View.GONE);
@@ -965,11 +1037,11 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                 updateChipGroup(textColorModeGroup, editingStyle.textColorMode);
 
                 strokeWidthSlider.setValue(Math.round(editingStyle.strokeWidthDp * 10f));
-                strokeColorRow.root.setVisibility(editingStyle.strokeWidthDp > 0.01f ? View.VISIBLE : View.GONE);
+                strokeColorRow.root.setVisibility(ownColors && editingStyle.strokeWidthDp > 0.01f ? View.VISIBLE : View.GONE);
                 updateColorRow(strokeColorRow, editingStyle.strokeColor);
 
                 glowCell.setChecked(editingStyle.glowEnabled);
-                glowColorRow.root.setVisibility(editingStyle.glowEnabled ? View.VISIBLE : View.GONE);
+                glowColorRow.root.setVisibility(ownColors && editingStyle.glowEnabled ? View.VISIBLE : View.GONE);
                 updateColorRow(glowColorRow, editingStyle.glowColor);
 
                 shadowCell.setChecked(editingStyle.shadowEnabled);
@@ -983,7 +1055,8 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                 updateChipGroup(ornamentGroup, ornamentIdx);
 
                 accentAutoCell.setChecked(editingStyle.accentColorAuto);
-                accentColorRow.root.setVisibility(editingStyle.accentColorAuto ? View.GONE : View.VISIBLE);
+                accentAutoCell.setVisibility(ownColors ? View.VISIBLE : View.GONE);
+                accentColorRow.root.setVisibility(ownColors && !editingStyle.accentColorAuto ? View.VISIBLE : View.GONE);
                 updateColorRow(accentColorRow, editingStyle.accentColor);
             }
 
@@ -1403,6 +1476,14 @@ public class NexusBubbleEditorActivity extends BaseFragment {
                 return LocaleController.getString(R.string.NexusBubblePresetMatrix);
             case NexusBubbleStyle.PRESET_TICKET_VIP:
                 return LocaleController.getString(R.string.NexusBubblePresetTicketVip);
+            case NexusBubbleStyle.PRESET_STARRY_NIGHT:
+                return LocaleController.getString(R.string.NexusBubblePresetStarryNight);
+            case NexusBubbleStyle.PRESET_OCEAN:
+                return LocaleController.getString(R.string.NexusBubblePresetOcean);
+            case NexusBubbleStyle.PRESET_HOLOGRAM:
+                return LocaleController.getString(R.string.NexusBubblePresetHologram);
+            case NexusBubbleStyle.PRESET_LAVA:
+                return LocaleController.getString(R.string.NexusBubblePresetLava);
             case NexusBubbleStyle.PRESET_CUSTOM:
                 return LocaleController.getString(R.string.NexusBubblePresetCustom);
             case NexusBubbleStyle.PRESET_DEFAULT:
@@ -1428,7 +1509,7 @@ public class NexusBubbleEditorActivity extends BaseFragment {
         private final NexusBubbleStyle defaultIn = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_DEFAULT, false);
         private final NexusBubbleStyle defaultOut = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_DEFAULT, true);
 
-        boolean darkBackdrop = true;
+        boolean darkBackdrop = Theme.isCurrentThemeDark();
         boolean showPhotoMode = false;
 
         private int lastW;
@@ -1481,8 +1562,14 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             NexusBubbleStyle activeOut = enabled ? outPreviewStyle : defaultOut;
             NexusBubbleStyle activeIn = enabled ? (sameForBoth ? outPreviewStyle : inPreviewStyle) : defaultIn;
 
-            int inFallback = darkBackdrop ? 0xFF222D3D : 0xFFFFFFFF;
-            int outFallback = darkBackdrop ? 0xFF2B5278 : 0xFFEEFFDE;
+            // The colors of the current theme, or typical ones for the opposite time of day
+            boolean ownTheme = darkBackdrop == Theme.isCurrentThemeDark();
+            int inFallback = ownTheme ? Theme.getColor(Theme.key_chat_inBubble) : darkBackdrop ? 0xFF222D3D : 0xFFFFFFFF;
+            int outFallback = ownTheme ? Theme.getColor(Theme.key_chat_outBubble) : darkBackdrop ? 0xFF2B5278 : 0xFFEEFFDE;
+            int outFallbackEnd = ownTheme ? Theme.getColor(Theme.key_chat_outBubbleGradient1) : 0;
+            int accent = Theme.getColor(Theme.key_chat_messagePanelSend);
+            activeOut = activeOut.resolveForTheme(true, darkBackdrop, outFallback, outFallbackEnd, accent);
+            activeIn = activeIn.resolveForTheme(false, darkBackdrop, inFallback, 0, accent);
 
             int padX = AndroidUtilities.dp(14);
             int bubbleW = Math.min(w - padX * 4, AndroidUtilities.dp(248));
@@ -1607,16 +1694,16 @@ public class NexusBubbleEditorActivity extends BaseFragment {
         }
     }
 
-    private static final class MiniBubblePreviewView extends View {
-        private final NexusBubbleStyle style;
+    private final class MiniBubblePreviewView extends View {
+        private final String presetId;
         private final boolean isOut;
         private final Rect rect = new Rect();
         private final RectF barRect = new RectF();
         private final Paint barPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        MiniBubblePreviewView(@NonNull Context context, @NonNull NexusBubbleStyle style, boolean isOut) {
+        MiniBubblePreviewView(@NonNull Context context, @NonNull String presetId, boolean isOut) {
             super(context);
-            this.style = style;
+            this.presetId = presetId;
             this.isOut = isOut;
         }
 
@@ -1634,6 +1721,8 @@ public class NexusBubbleEditorActivity extends BaseFragment {
             rect.set(insetL, insetY, Math.max(insetL + 16, w - insetR), Math.max(insetY + 12, h - insetY));
             boolean dark = Theme.isCurrentThemeDark();
             int fallback = Theme.getColor(isOut ? Theme.key_chat_outBubble : Theme.key_chat_inBubble);
+            NexusBubbleStyle style = createPresetInChosenColors(presetId, isOut).resolveForTheme(isOut, dark, fallback,
+                    isOut ? Theme.getColor(Theme.key_chat_outBubbleGradient1) : 0, Theme.getColor(Theme.key_chat_messagePanelSend));
             NexusBubbleRenderer.drawBubble(canvas, rect, isOut, false, false, false, false, false, 255, fallback, null, null, null, 0, style);
 
             NexusBubbleStyle.TextColors tc = style.resolveTextColors(fallback, dark);

@@ -13139,7 +13139,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     canvas.restore();
                 }
                 if (imageDrawn && allowDrawPhotoImage() && !pinchToZoomDrawing && photoImage.getVisible() && shouldDrawNexusMediaBorder()) {
-                    NexusBubbleStyle borderStyle = NexusBubbleConfig.getActiveStyle(currentMessageObject.isOutOwner());
+                    NexusBubbleStyle borderStyle = NexusBubbleConfig.getActiveStyle(currentMessageObject.isOutOwner(), resourcesProvider);
                     if (borderStyle != null) {
                         float sideClip = photoImage.getSideClip();
                         float bl = photoImage.getImageX() + sideClip;
@@ -17830,7 +17830,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (!shouldUseNexusBubble() && !shouldUseNexusMediaCaptionBubble()) {
             return null;
         }
-        NexusBubbleStyle style = NexusBubbleConfig.getActiveStyle(currentMessageObject.isOutOwner());
+        NexusBubbleStyle style = NexusBubbleConfig.getActiveStyle(currentMessageObject.isOutOwner(), resourcesProvider);
         if (style == null) {
             return null;
         }
@@ -17842,7 +17842,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (!shouldUseNexusBubble() && !shouldUseNexusMediaCaptionBubble()) {
             return candidateColor;
         }
-        NexusBubbleStyle style = NexusBubbleConfig.getActiveStyle(currentMessageObject.isOutOwner());
+        NexusBubbleStyle style = NexusBubbleConfig.getActiveStyle(currentMessageObject.isOutOwner(), resourcesProvider);
         if (style == null) {
             return candidateColor;
         }
@@ -21459,7 +21459,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         commentAvatarImages[a].setImageY(y - dp(4) + (pinnedBottom && !useNexusComment ? dp(2) : 0));
                         if (a != commentAvatarImages.length - 1) {
                             if (nexusCommentColors != null) {
-                                NexusBubbleStyle commentStyle = NexusBubbleConfig.getActiveStyle(currentMessageObject.isOutOwner());
+                                NexusBubbleStyle commentStyle = NexusBubbleConfig.getActiveStyle(currentMessageObject.isOutOwner(), resourcesProvider);
                                 if (commentStyle.fillType != NexusBubbleStyle.FILL_THEME_DEFAULT) {
                                     int haloColor = (commentStyle.fillType == NexusBubbleStyle.FILL_GRADIENT || commentStyle.fillType == NexusBubbleStyle.FILL_TRANSPARENT_GLASS)
                                             ? ColorUtils.blendARGB(commentStyle.fillColor1, commentStyle.fillColor2, 0.7f)

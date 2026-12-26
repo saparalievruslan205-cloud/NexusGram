@@ -51,6 +51,10 @@
     <string name="NexusBubblePresetLavender">Lavender</string>
     <string name="NexusBubblePresetMatrix">Matrix</string>
     <string name="NexusBubblePresetTicketVip">VIP Pass</string>
+    <string name="NexusBubblePresetStarryNight">Starry Night</string>
+    <string name="NexusBubblePresetOcean">Ocean</string>
+    <string name="NexusBubblePresetHologram">Hologram</string>
+    <string name="NexusBubblePresetLava">Lava</string>
     <string name="NexusBubblePresetCustom">Custom</string>
 
     <string name="NexusBubbleCornerRadius">Corner radius</string>
@@ -101,6 +105,10 @@
     <string name="NexusBubbleFinishCyber">Cyber</string>
     <string name="NexusBubbleFinishMinecraft">Block Bevel</string>
     <string name="NexusBubbleFinishNeonScan">Neon Edge</string>
+    <string name="NexusBubbleFinishStarrySky">Night Sky</string>
+    <string name="NexusBubbleFinishWaves">Waves</string>
+    <string name="NexusBubbleFinishIridescent">Iridescent</string>
+    <string name="NexusBubbleFinishEmbers">Embers</string>
     <string name="NexusBubbleAccentAuto">Auto detail color</string>
     <string name="NexusBubbleAccentColor">Detail accent color</string>
 
@@ -152,4 +160,12 @@
     <string name="NexusBubbleResetStyle">Reset current</string>
     <string name="NexusBubbleResetAll">Reset both</string>
     <string name="NexusBubbleResetDone">Reset to default</string>
+    <string name="NexusBubbleColors">Colors</string>
+    <string name="NexusBubbleColorsFixed">As designed</string>
+    <string name="NexusBubbleColorsDayNight">Day and night</string>
+    <string name="NexusBubbleColorsTheme">Theme colors</string>
+    <string name="NexusBubbleShapeWave">Wave</string>
+    <string name="NexusBubbleShapeDrips">Lava drips</string>
+    <string name="NexusBubbleShapeCrystal">Crystal</string>
+    <string name="NexusBubbleShapeStarlit">Starlight</string>
 </resources>

@@ -33,6 +33,10 @@ public final class NexusBubbleStyle {
     public static final String PRESET_LAVENDER_CLOUD = "lavender_cloud";
     public static final String PRESET_MATRIX = "matrix";
     public static final String PRESET_TICKET_VIP = "ticket_vip";
+    public static final String PRESET_STARRY_NIGHT = "starry_night";
+    public static final String PRESET_OCEAN = "ocean";
+    public static final String PRESET_HOLOGRAM = "hologram";
+    public static final String PRESET_LAVA = "lava";
     public static final String PRESET_CUSTOM = "custom";
 
     public static final String[] BUILT_IN_PRESETS = new String[]{
@@ -56,7 +60,11 @@ public final class NexusBubbleStyle {
             PRESET_MATCHA,
             PRESET_LAVENDER_CLOUD,
             PRESET_MATRIX,
-            PRESET_TICKET_VIP
+            PRESET_TICKET_VIP,
+            PRESET_STARRY_NIGHT,
+            PRESET_OCEAN,
+            PRESET_HOLOGRAM,
+            PRESET_LAVA
     };
 
     // Tail / unified silhouette modes
@@ -70,12 +78,24 @@ public final class NexusBubbleStyle {
     public static final int TAIL_PIXEL = 7;
     public static final int TAIL_TICKET = 8;
     public static final int TAIL_DIAMOND = 9;
+    public static final int TAIL_WAVE = 10;
+    public static final int TAIL_DRIPS = 11;
+    public static final int TAIL_CRYSTAL = 12;
+    public static final int TAIL_STARLIT = 13;
 
     // Fill modes
     public static final int FILL_THEME_DEFAULT = 0;
     public static final int FILL_SOLID = 1;
     public static final int FILL_GRADIENT = 2;
     public static final int FILL_TRANSPARENT_GLASS = 3;
+
+    // How the style follows the theme of the chat
+    /** Exactly the colors stored in the style. */
+    public static final int COLORS_FIXED = 0;
+    /** Same hues, light bubbles by day and dark ones by night. */
+    public static final int COLORS_DAY_NIGHT = 1;
+    /** Hues of the current theme: its bubbles and its accent. */
+    public static final int COLORS_THEME = 2;
 
     // Color-harmonized surface finishes (text-safe, clipped inside bubble contour)
     public static final int ORNAMENT_NONE = 0;
@@ -87,6 +107,10 @@ public final class NexusBubbleStyle {
     public static final int ORNAMENT_CYBER_HUD = 6;
     public static final int ORNAMENT_MINECRAFT = 7;
     public static final int ORNAMENT_NEON_SCAN = 8;
+    public static final int ORNAMENT_STARRY_SKY = 9;
+    public static final int ORNAMENT_WAVES = 10;
+    public static final int ORNAMENT_IRIDESCENT = 11;
+    public static final int ORNAMENT_EMBERS = 12;
 
     // Sticker anchor positions
     public static final int ANCHOR_TOP_LEFT = 0;
@@ -156,6 +180,7 @@ public final class NexusBubbleStyle {
     public int gradientAngle = 135;
     public int opacityPercent = DEFAULT_OPACITY_PERCENT;
     public int textColorMode = TEXT_COLOR_AUTO;
+    public int colorMode = COLORS_FIXED;
 
     // Stroke & effects
     public float strokeWidthDp = 0f;
@@ -199,6 +224,7 @@ public final class NexusBubbleStyle {
         c.gradientAngle = gradientAngle;
         c.opacityPercent = opacityPercent;
         c.textColorMode = textColorMode;
+        c.colorMode = colorMode;
         c.strokeWidthDp = strokeWidthDp;
         c.strokeColor = strokeColor;
         c.glowEnabled = glowEnabled;
@@ -226,16 +252,17 @@ public final class NexusBubbleStyle {
             presetId = PRESET_DEFAULT;
         }
         cornerRadiusDp = clampInt(cornerRadiusDp, MIN_CORNER_RADIUS_DP, MAX_CORNER_RADIUS_DP);
-        tailMode = clampInt(tailMode, TAIL_CLASSIC, TAIL_DIAMOND);
+        tailMode = clampInt(tailMode, TAIL_CLASSIC, TAIL_STARLIT);
         fillType = clampInt(fillType, FILL_THEME_DEFAULT, FILL_TRANSPARENT_GLASS);
         gradientAngle = ((gradientAngle % 360) + 360) % 360;
         opacityPercent = clampInt(opacityPercent, MIN_OPACITY_PERCENT, MAX_OPACITY_PERCENT);
         textColorMode = clampInt(textColorMode, TEXT_COLOR_AUTO, TEXT_COLOR_DARK);
+        colorMode = clampInt(colorMode, COLORS_FIXED, COLORS_THEME);
         if (Float.isNaN(strokeWidthDp) || Float.isInfinite(strokeWidthDp)) {
             strokeWidthDp = 0f;
         }
         strokeWidthDp = Math.max(MIN_STROKE_WIDTH_DP, Math.min(MAX_STROKE_WIDTH_DP, strokeWidthDp));
-        ornamentType = clampInt(ornamentType, ORNAMENT_NONE, ORNAMENT_NEON_SCAN);
+        ornamentType = clampInt(ornamentType, ORNAMENT_NONE, ORNAMENT_EMBERS);
         stickerAnchor = clampInt(stickerAnchor, ANCHOR_TOP_LEFT, ANCHOR_BOTTOM_RIGHT);
         stickerSizeDp = clampInt(stickerSizeDp, MIN_STICKER_SIZE_DP, MAX_STICKER_SIZE_DP);
         stickerOffsetXDp = clampInt(stickerOffsetXDp, MIN_STICKER_OFFSET_DP, MAX_STICKER_OFFSET_DP);
@@ -272,6 +299,123 @@ public final class NexusBubbleStyle {
 
     public boolean hasCustomMedia() {
         return customStickerPath != null || customFramePath != null || customDoodlePath != null;
+    }
+
+    /** Outlines with tips and curves of their own, where a border can't be drawn as a smaller copy of the shape. */
+    public boolean hasFreeformOutline() {
+        return tailMode >= TAIL_WAVE;
+    }
+
+    /**
+     * Returns the style with final colors for the given theme, or this very object when it doesn't follow themes.
+     *
+     * @param bubble    color of the theme's own bubble
+     * @param bubbleEnd second color of the theme's gradient bubble, or 0
+     * @param accent    accent color of the theme
+     */
+    @NonNull
+    public NexusBubbleStyle resolveForTheme(boolean isOut, boolean dark, int bubble, int bubbleEnd, int accent) {
+        if (colorMode == COLORS_FIXED) {
+            return this;
+        }
+        NexusBubbleStyle c = copy();
+        c.colorMode = COLORS_FIXED;
+        c.textColorMode = TEXT_COLOR_AUTO;
+        boolean ownFill = fillType == FILL_SOLID || fillType == FILL_GRADIENT;
+        if (colorMode == COLORS_THEME) {
+            bubble |= 0xFF000000;
+            bubbleEnd = bubbleEnd != 0 ? bubbleEnd | 0xFF000000 : bubble;
+            accent |= 0xFF000000;
+            if (fillType != FILL_THEME_DEFAULT) {
+                c.fillColor1 = ColorUtils.blendARGB(bubble, accent, 0.06f);
+                // An accent equal to the bubble would leave the gradient flat, so its hue also turns a little.
+                c.fillColor2 = turnHue(ColorUtils.blendARGB(bubbleEnd, accent, 0.20f), 14f);
+            }
+            c.keepTextReadable();
+            c.recolorDetails(accent, isLight(c.fillType == FILL_THEME_DEFAULT ? bubble
+                    : ColorUtils.blendARGB(c.fillColor1, c.fillColor2, 0.5f)));
+            return c;
+        }
+        if (!ownFill) {
+            return c;
+        }
+        int middle = fillType == FILL_SOLID ? fillColor1 | 0xFF000000
+                : ColorUtils.blendARGB(fillColor1 | 0xFF000000, fillColor2 | 0xFF000000, 0.5f);
+        boolean light = isLight(middle);
+        // Rich outgoing colors suit a light theme too, incoming ones have to match its light background.
+        if (light == !dark || (!light && isOut)) {
+            return c;
+        }
+        c.fillColor1 = invertLightness(fillColor1, isOut);
+        c.fillColor2 = invertLightness(fillColor2, isOut);
+        c.recolorDetails(accentColorAuto ? 0 : accentColor, !light);
+        return c;
+    }
+
+    /** Vivid theme colors are moved away from the text color until even the pattern on top leaves it readable. */
+    private void keepTextReadable() {
+        TextColors text = resolveTextColors(0, false);
+        if (text == null || fillType == FILL_TRANSPARENT_GLASS) {
+            return;
+        }
+        boolean lightText = ColorUtils.calculateLuminance(text.textColor) > 0.5;
+        fillColor1 = awayFromText(fillColor1, text.textColor, lightText);
+        fillColor2 = awayFromText(fillColor2, text.textColor, lightText);
+    }
+
+    private static int awayFromText(int color, int textColor, boolean lightText) {
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(color | 0xFF000000, hsl);
+        int result = color;
+        for (int i = 0; i < 40 && ColorUtils.calculateContrast(textColor, result | 0xFF000000) < 5.8; i++) {
+            hsl[2] = Math.max(0f, Math.min(1f, hsl[2] + (lightText ? -0.015f : 0.015f)));
+            result = ColorUtils.HSLToColor(hsl);
+        }
+        return result;
+    }
+
+    /** Moves the border, glow and pattern to colors visible on the new fill; {@code accent} 0 keeps their hues. */
+    private void recolorDetails(int accent, boolean onLight) {
+        float lightness = onLight ? 0.46f : 0.74f;
+        int strokeAlpha = Math.max(0x70, strokeColor >>> 24);
+        strokeColor = ColorUtils.setAlphaComponent(withLightness(accent != 0 ? accent : strokeColor, lightness), strokeAlpha);
+        glowColor = withLightness(accent != 0 ? accent : glowColor, 0.60f);
+        accentStripeColor = withLightness(accent != 0 ? accent : accentStripeColor, lightness);
+        if (accent != 0) {
+            accentColorAuto = false;
+            accentColor = withLightness(accent, lightness);
+        }
+    }
+
+    private static boolean isLight(int color) {
+        return ColorUtils.calculateLuminance(color | 0xFF000000) > 0.40;
+    }
+
+    private static int invertLightness(int color, boolean isOut) {
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(color | 0xFF000000, hsl);
+        if (hsl[2] > 0.5f) {
+            hsl[2] = (isOut ? 0.24f : 0.15f) + (1f - hsl[2]) * 0.40f;
+            hsl[1] = Math.min(0.55f, hsl[1]);
+        } else {
+            hsl[2] = 0.97f - hsl[2] * 0.36f;
+            hsl[1] = Math.max(0.55f, hsl[1]);
+        }
+        return ColorUtils.HSLToColor(hsl);
+    }
+
+    private static int withLightness(int color, float lightness) {
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(color | 0xFF000000, hsl);
+        hsl[2] = lightness;
+        return ColorUtils.HSLToColor(hsl);
+    }
+
+    private static int turnHue(int color, float degrees) {
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(color, hsl);
+        hsl[0] = (hsl[0] + degrees) % 360f;
+        return ColorUtils.HSLToColor(hsl);
     }
 
     /**
@@ -384,6 +528,7 @@ public final class NexusBubbleStyle {
         obj.put("gradientAngle", gradientAngle);
         obj.put("opacityPercent", opacityPercent);
         obj.put("textColorMode", textColorMode);
+        obj.put("colorMode", colorMode);
         obj.put("strokeWidthDp", (double) strokeWidthDp);
         obj.put("strokeColor", strokeColor);
         obj.put("glowEnabled", glowEnabled);
@@ -428,6 +573,7 @@ public final class NexusBubbleStyle {
         s.gradientAngle = obj.optInt("gradientAngle", 135);
         s.opacityPercent = obj.optInt("opacityPercent", DEFAULT_OPACITY_PERCENT);
         s.textColorMode = obj.optInt("textColorMode", TEXT_COLOR_AUTO);
+        s.colorMode = obj.optInt("colorMode", COLORS_FIXED);
         s.strokeWidthDp = (float) obj.optDouble("strokeWidthDp", 0.0);
         s.strokeColor = obj.optInt("strokeColor", s.strokeColor);
         s.glowEnabled = obj.optBoolean("glowEnabled", false);
@@ -818,6 +964,79 @@ public final class NexusBubbleStyle {
                 s.ornamentType = ORNAMENT_DOUBLE_FRAME;
                 s.accentColorAuto = false;
                 s.accentColor = isOut ? 0xFFFBBF24 : 0xFF6366F1;
+                break;
+
+            case PRESET_STARRY_NIGHT:
+                s.cornerRadiusDp = 18;
+                s.tailMode = TAIL_STARLIT;
+                s.colorMode = COLORS_DAY_NIGHT;
+                s.fillType = FILL_GRADIENT;
+                s.fillColor1 = isOut ? 0xFF3B2A8C : 0xFF111936;
+                s.fillColor2 = isOut ? 0xFF1B1650 : 0xFF1F2A55;
+                s.gradientAngle = 120;
+                s.opacityPercent = 100;
+                s.strokeWidthDp = 1.0f;
+                s.strokeColor = isOut ? 0x88FDE68A : 0x66A5B4FC;
+                s.glowEnabled = false;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_STARRY_SKY;
+                s.accentColorAuto = false;
+                s.accentColor = isOut ? 0xFFFDE68A : 0xFFE0E7FF;
+                break;
+
+            case PRESET_OCEAN:
+                s.cornerRadiusDp = 18;
+                s.tailMode = TAIL_WAVE;
+                s.colorMode = COLORS_DAY_NIGHT;
+                s.fillType = FILL_GRADIENT;
+                s.fillColor1 = isOut ? 0xFF0C6A86 : 0xFFEAFAFF;
+                s.fillColor2 = isOut ? 0xFF1E40AF : 0xFFCFEFFC;
+                s.gradientAngle = 110;
+                s.opacityPercent = 100;
+                s.strokeWidthDp = 0.9f;
+                s.strokeColor = isOut ? 0x55FFFFFF : 0x660EA5E9;
+                s.glowEnabled = false;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_WAVES;
+                s.accentColorAuto = false;
+                s.accentColor = isOut ? 0xFFFFFFFF : 0xFF0EA5E9;
+                break;
+
+            case PRESET_HOLOGRAM:
+                s.cornerRadiusDp = 18;
+                s.tailMode = TAIL_CRYSTAL;
+                s.colorMode = COLORS_DAY_NIGHT;
+                s.fillType = FILL_GRADIENT;
+                s.fillColor1 = isOut ? 0xFFBDF3FF : 0xFFF6F1FF;
+                s.fillColor2 = isOut ? 0xFFFFD0EE : 0xFFE9FBFF;
+                s.gradientAngle = 135;
+                s.opacityPercent = 100;
+                s.strokeWidthDp = 1.0f;
+                s.strokeColor = isOut ? 0xCCFFFFFF : 0x66C4B5FD;
+                s.glowEnabled = false;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_IRIDESCENT;
+                s.accentColorAuto = false;
+                s.accentColor = isOut ? 0xFF8B5CF6 : 0xFF22B8CF;
+                break;
+
+            case PRESET_LAVA:
+                s.cornerRadiusDp = 14;
+                s.tailMode = TAIL_DRIPS;
+                s.colorMode = COLORS_DAY_NIGHT;
+                s.fillType = FILL_GRADIENT;
+                s.fillColor1 = isOut ? 0xFF3A0F0A : 0xFF1A1210;
+                s.fillColor2 = isOut ? 0xFF8A2A10 : 0xFF2E1914;
+                s.gradientAngle = 90;
+                s.opacityPercent = 100;
+                s.strokeWidthDp = 1.1f;
+                s.strokeColor = isOut ? 0xCCFB923C : 0x99F97316;
+                s.glowEnabled = true;
+                s.glowColor = 0xFFF97316;
+                s.shadowEnabled = true;
+                s.ornamentType = ORNAMENT_EMBERS;
+                s.accentColorAuto = false;
+                s.accentColor = isOut ? 0xFFFFB454 : 0xFFFB923C;
                 break;
 
             case PRESET_DEFAULT:

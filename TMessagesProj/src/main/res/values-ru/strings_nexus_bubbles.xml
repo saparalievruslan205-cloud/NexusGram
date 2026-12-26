@@ -51,6 +51,10 @@
     <string name="NexusBubblePresetLavender">Лаванда</string>
     <string name="NexusBubblePresetMatrix">Матрица</string>
     <string name="NexusBubblePresetTicketVip">VIP-билет</string>
+    <string name="NexusBubblePresetStarryNight">Звёздная ночь</string>
+    <string name="NexusBubblePresetOcean">Океан</string>
+    <string name="NexusBubblePresetHologram">Голограмма</string>
+    <string name="NexusBubblePresetLava">Лава</string>
     <string name="NexusBubblePresetCustom">Свой стиль</string>
 
     <string name="NexusBubbleCornerRadius">Радиус углов</string>
@@ -101,6 +105,10 @@
     <string name="NexusBubbleFinishCyber">Кибер</string>
     <string name="NexusBubbleFinishMinecraft">Блочная грань</string>
     <string name="NexusBubbleFinishNeonScan">Неоновый край</string>
+    <string name="NexusBubbleFinishStarrySky">Ночное небо</string>
+    <string name="NexusBubbleFinishWaves">Волны</string>
+    <string name="NexusBubbleFinishIridescent">Переливы</string>
+    <string name="NexusBubbleFinishEmbers">Искры</string>
     <string name="NexusBubbleAccentAuto">Авто-цвет деталей</string>
     <string name="NexusBubbleAccentColor">Цвет акцента деталей</string>
 
@@ -152,4 +160,12 @@
     <string name="NexusBubbleResetStyle">Сбросить текущий</string>
     <string name="NexusBubbleResetAll">Сбросить оба</string>
     <string name="NexusBubbleResetDone">Сброшено на стандарт</string>
+    <string name="NexusBubbleColors">Цвета</string>
+    <string name="NexusBubbleColorsFixed">Свои</string>
+    <string name="NexusBubbleColorsDayNight">День и ночь</string>
+    <string name="NexusBubbleColorsTheme">Под тему</string>
+    <string name="NexusBubbleShapeWave">Волна</string>
+    <string name="NexusBubbleShapeDrips">Потёки лавы</string>
+    <string name="NexusBubbleShapeCrystal">Кристалл</string>
+    <string name="NexusBubbleShapeStarlit">Звёздный луч</string>
 </resources>

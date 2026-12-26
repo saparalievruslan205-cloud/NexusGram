@@ -52,7 +52,11 @@ public class NexusAvatarFrameRendererTest {
             NexusAvatarFrameStyle.PRESET_GALAXY_MOON,
             NexusAvatarFrameStyle.PRESET_THUNDER_AURA,
             NexusAvatarFrameStyle.PRESET_RIBBON_BOW,
-            NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND
+            NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND,
+            NexusAvatarFrameStyle.PRESET_PHOENIX_WINGS,
+            NexusAvatarFrameStyle.PRESET_BUTTERFLIES,
+            NexusAvatarFrameStyle.PRESET_AURORA_WAVES,
+            NexusAvatarFrameStyle.PRESET_LAUREL_WREATH
     };
 
     @Before
@@ -137,7 +141,11 @@ public class NexusAvatarFrameRendererTest {
                 NexusAvatarFrameStyle.PRESET_GALAXY_MOON,
                 NexusAvatarFrameStyle.PRESET_THUNDER_AURA,
                 NexusAvatarFrameStyle.PRESET_RIBBON_BOW,
-                NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND
+                NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND,
+                NexusAvatarFrameStyle.PRESET_PHOENIX_WINGS,
+                NexusAvatarFrameStyle.PRESET_BUTTERFLIES,
+                NexusAvatarFrameStyle.PRESET_AURORA_WAVES,
+                NexusAvatarFrameStyle.PRESET_LAUREL_WREATH
         };
 
         for (String presetId : VECTOR_PRESETS) {
@@ -193,6 +201,47 @@ public class NexusAvatarFrameRendererTest {
     }
 
     @Test
+    public void pairedOrnamentsAreMirrorImagesOfEachOther() {
+        String[] symmetricPresets = new String[]{
+                NexusAvatarFrameStyle.PRESET_CAT_EARS,
+                NexusAvatarFrameStyle.PRESET_FOX_EARS,
+                NexusAvatarFrameStyle.PRESET_DEVIL_HORNS,
+                NexusAvatarFrameStyle.PRESET_PHOENIX_WINGS,
+                NexusAvatarFrameStyle.PRESET_LAUREL_WREATH
+        };
+        int size = 128;
+        int pad = 40;
+        int total = size + pad * 2;
+        for (String presetId : symmetricPresets) {
+            Bitmap bmp = Bitmap.createBitmap(total, total, Bitmap.Config.ARGB_8888);
+            try {
+                // One color, so that the gradient of the ring doesn't count as asymmetry
+                NexusAvatarFrameStyle style = NexusAvatarFrameStyle.forPreset(presetId)
+                        .toBuilder().setPrimaryColor(0xFFFF2E9F).setSecondaryColor(0xFFFF2E9F).setGlowIntensity(0f).build();
+                NexusAvatarFrameRenderer.draw(new Canvas(bmp), pad, pad, size, size, 1f, style);
+                int visible = 0;
+                int different = 0;
+                for (int y = 0; y < pad + size; y++) {
+                    for (int x = 0; x < total / 2; x++) {
+                        int left = Color.alpha(bmp.getPixel(x, y));
+                        int right = Color.alpha(bmp.getPixel(total - 1 - x, y));
+                        if (left > 128 || right > 128) {
+                            visible++;
+                        }
+                        if (Math.abs(left - right) > 128) {
+                            different++;
+                        }
+                    }
+                }
+                assertTrue("Left and right sides differ for " + presetId + ": " + different + " of " + visible,
+                        visible > 100 && different * 100 < visible);
+            } finally {
+                bmp.recycle();
+            }
+        }
+    }
+
+    @Test
     public void decorativePresetsHarmonizeWithUserColorsAndContainNoHardcodedCartoonOrange() {
         String[] harmonizedPresets = new String[]{
                 NexusAvatarFrameStyle.PRESET_CAPYBARA_CROWN,
@@ -206,7 +255,11 @@ public class NexusAvatarFrameRendererTest {
                 NexusAvatarFrameStyle.PRESET_GALAXY_MOON,
                 NexusAvatarFrameStyle.PRESET_THUNDER_AURA,
                 NexusAvatarFrameStyle.PRESET_RIBBON_BOW,
-                NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND
+                NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND,
+                NexusAvatarFrameStyle.PRESET_PHOENIX_WINGS,
+                NexusAvatarFrameStyle.PRESET_BUTTERFLIES,
+                NexusAvatarFrameStyle.PRESET_AURORA_WAVES,
+                NexusAvatarFrameStyle.PRESET_LAUREL_WREATH
         };
         int size = 128;
         for (String presetId : harmonizedPresets) {

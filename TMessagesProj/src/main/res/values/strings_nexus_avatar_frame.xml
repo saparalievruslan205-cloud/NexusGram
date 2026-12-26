@@ -37,6 +37,10 @@
     <string name="NexusAvatarFramePresetThunder">Thunder Bolt</string>
     <string name="NexusAvatarFramePresetRibbon">Kawaii Bow</string>
     <string name="NexusAvatarFramePresetDiamond">Diamond Crest</string>
+    <string name="NexusAvatarFramePresetPhoenix">Phoenix Wings</string>
+    <string name="NexusAvatarFramePresetButterflies">Butterflies</string>
+    <string name="NexusAvatarFramePresetAurora">Northern Lights</string>
+    <string name="NexusAvatarFramePresetLaurel">Golden Laurel</string>
     <string name="NexusAvatarFramePresetCustom">Custom</string>
 
     <string name="NexusAvatarFramePrimaryColor">Primary color</string>

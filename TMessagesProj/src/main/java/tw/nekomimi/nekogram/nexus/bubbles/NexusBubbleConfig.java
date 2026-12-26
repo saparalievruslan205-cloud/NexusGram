@@ -9,12 +9,14 @@ import android.net.Uri;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.Utilities;
+import org.telegram.ui.ActionBar.Theme;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -132,6 +134,51 @@ public final class NexusBubbleConfig {
             return null;
         }
         return s;
+    }
+
+    /** The last style resolved for a theme: [incoming, outgoing]. */
+    private static final ResolvedStyle[] RESOLVED = new ResolvedStyle[2];
+
+    private static final class ResolvedStyle {
+        NexusBubbleStyle source;
+        NexusBubbleStyle style;
+        boolean dark;
+        int bubble;
+        int bubbleEnd;
+        int accent;
+    }
+
+    /**
+     * The same as {@link #getActiveStyle(boolean)}, with the colors already adapted to the theme of the chat
+     * when the style asks for it. Called for every bubble on every frame, so the result is kept.
+     */
+    @Nullable
+    public static NexusBubbleStyle getActiveStyle(boolean isOut, @Nullable Theme.ResourcesProvider theme) {
+        NexusBubbleStyle source = getActiveStyle(isOut);
+        if (source == null || source.colorMode == NexusBubbleStyle.COLORS_FIXED) {
+            return source;
+        }
+        int inBubble = Theme.getColor(Theme.key_chat_inBubble, theme);
+        // A chat can have a theme of its own, so its bubbles tell more than the app's theme does.
+        boolean dark = ColorUtils.calculateLuminance(inBubble | 0xFF000000) < 0.3;
+        int bubble = isOut ? Theme.getColor(Theme.key_chat_outBubble, theme) : inBubble;
+        int bubbleEnd = isOut ? Theme.getColor(Theme.key_chat_outBubbleGradient1, theme) : 0;
+        int accent = Theme.getColor(Theme.key_chat_messagePanelSend, theme);
+        synchronized (RESOLVED) {
+            ResolvedStyle last = RESOLVED[isOut ? 1 : 0];
+            if (last == null || last.source != source || last.dark != dark
+                    || last.bubble != bubble || last.bubbleEnd != bubbleEnd || last.accent != accent) {
+                last = new ResolvedStyle();
+                last.source = source;
+                last.dark = dark;
+                last.bubble = bubble;
+                last.bubbleEnd = bubbleEnd;
+                last.accent = accent;
+                last.style = source.resolveForTheme(isOut, dark, bubble, bubbleEnd, accent);
+                RESOLVED[isOut ? 1 : 0] = last;
+            }
+            return last.style;
+        }
     }
 
     /**

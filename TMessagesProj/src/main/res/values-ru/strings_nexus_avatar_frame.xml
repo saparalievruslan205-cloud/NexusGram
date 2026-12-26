@@ -37,6 +37,10 @@
     <string name="NexusAvatarFramePresetThunder">Гром и молния</string>
     <string name="NexusAvatarFramePresetRibbon">Милый бантик</string>
     <string name="NexusAvatarFramePresetDiamond">Алмазный герб</string>
+    <string name="NexusAvatarFramePresetPhoenix">Крылья феникса</string>
+    <string name="NexusAvatarFramePresetButterflies">Бабочки</string>
+    <string name="NexusAvatarFramePresetAurora">Северное сияние</string>
+    <string name="NexusAvatarFramePresetLaurel">Золотой лавр</string>
     <string name="NexusAvatarFramePresetCustom">Своя</string>
 
     <string name="NexusAvatarFramePrimaryColor">Основной цвет</string>

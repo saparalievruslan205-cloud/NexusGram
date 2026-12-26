@@ -114,7 +114,7 @@ public class NexusBubbleCodecTest {
         s.clamp();
 
         assertEquals(NexusBubbleStyle.MAX_CORNER_RADIUS_DP, s.cornerRadiusDp);
-        assertEquals(NexusBubbleStyle.TAIL_DIAMOND, s.tailMode);
+        assertEquals(NexusBubbleStyle.TAIL_STARLIT, s.tailMode);
         assertEquals(NexusBubbleStyle.MIN_OPACITY_PERCENT, s.opacityPercent);
         assertEquals(NexusBubbleStyle.TEXT_COLOR_DARK, s.textColorMode);
         assertEquals(NexusBubbleStyle.MAX_STROKE_WIDTH_DP, s.strokeWidthDp, 0.001f);
@@ -123,6 +123,59 @@ public class NexusBubbleCodecTest {
         assertEquals(NexusBubbleStyle.MAX_STICKER_OFFSET_DP, s.stickerOffsetYDp);
         assertEquals(NexusBubbleStyle.MAX_FRAME_INSET_PERCENT, s.frameInsetPercent);
         assertEquals(315, s.gradientAngle);
+    }
+
+    @Test
+    public void colorModeSurvivesExportAndRejectsGarbage() throws Exception {
+        NexusBubbleStyle style = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_OCEAN, true);
+        assertEquals(NexusBubbleStyle.TAIL_WAVE, style.tailMode);
+        assertEquals(NexusBubbleStyle.COLORS_DAY_NIGHT, style.colorMode);
+        style.colorMode = NexusBubbleStyle.COLORS_THEME;
+        NexusBubbleStyle back = NexusBubbleStyle.fromJson(style.toJson(false), false);
+        assertEquals(NexusBubbleStyle.COLORS_THEME, back.colorMode);
+        assertEquals(NexusBubbleStyle.TAIL_WAVE, back.tailMode);
+
+        // Styles saved by older versions know nothing about color modes and must look the same as before.
+        JSONObject old = style.toJson(false);
+        old.remove("colorMode");
+        assertEquals(NexusBubbleStyle.COLORS_FIXED, NexusBubbleStyle.fromJson(old, false).colorMode);
+
+        style.colorMode = 99;
+        assertEquals(NexusBubbleStyle.COLORS_THEME, style.clamp().colorMode);
+
+        JSONObject root = new JSONObject();
+        root.put("format", NexusBubbleCodec.FORMAT_ID);
+        root.put("version", NexusBubbleCodec.FORMAT_VERSION);
+        root.put("name", "Broken");
+        JSONObject broken = new NexusBubbleStyle().toJson(false);
+        broken.put("colorMode", "red");
+        root.put("style", broken);
+        try {
+            NexusBubbleCodec.decodePreset(root.toString());
+            fail("Expected CodecException for a colorMode that is not a number");
+        } catch (NexusBubbleCodec.CodecException expected) {
+            assertTrue(expected.getMessage().contains("colorMode"));
+        }
+    }
+
+    @Test
+    public void bubblesFollowDayNightAndThemeColors() {
+        NexusBubbleStyle ocean = NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_OCEAN, false);
+        NexusBubbleStyle day = ocean.resolveForTheme(false, false, 0xFFFFFFFF, 0, 0xFF3390EC);
+        NexusBubbleStyle night = ocean.resolveForTheme(false, true, 0xFF182533, 0, 0xFF5EB5F7);
+        assertNotEquals(day.fillColor1, night.fillColor1);
+        assertNotEquals(day.resolveTextColors(0xFFFFFFFF, false).textColor, night.resolveTextColors(0xFF182533, true).textColor);
+        // The stored style itself is never recolored
+        assertEquals(NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_OCEAN, false).fillColor1, ocean.fillColor1);
+
+        NexusBubbleStyle themed = ocean.copy();
+        themed.colorMode = NexusBubbleStyle.COLORS_THEME;
+        assertNotEquals(themed.resolveForTheme(false, false, 0xFFFFFFFF, 0, 0xFF3390EC).strokeColor,
+                themed.resolveForTheme(false, false, 0xFFFFFFFF, 0, 0xFFE8478B).strokeColor);
+
+        NexusBubbleStyle fixed = ocean.copy();
+        fixed.colorMode = NexusBubbleStyle.COLORS_FIXED;
+        assertTrue(fixed == fixed.resolveForTheme(false, true, 0xFF182533, 0, 0xFF5EB5F7));
     }
 
     @Test
@@ -296,7 +349,7 @@ public class NexusBubbleCodecTest {
         assertNull(NexusBubbleStyle.createPreset(NexusBubbleStyle.PRESET_DEFAULT, true).resolveTextColors(0xFF2B5278, true));
 
         // Verify all 21 built-in presets (default + 20 custom) exist and have readable contrast >= 3.0
-        assertEquals(21, NexusBubbleStyle.BUILT_IN_PRESETS.length);
+        assertEquals(25, NexusBubbleStyle.BUILT_IN_PRESETS.length);
         for (String presetId : NexusBubbleStyle.BUILT_IN_PRESETS) {
             if (NexusBubbleStyle.PRESET_DEFAULT.equals(presetId)) {
                 continue;

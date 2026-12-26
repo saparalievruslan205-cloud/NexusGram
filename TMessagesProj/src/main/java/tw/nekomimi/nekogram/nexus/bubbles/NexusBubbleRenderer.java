@@ -60,6 +60,13 @@ public final class NexusBubbleRenderer {
         }
     };
 
+    private static final ThreadLocal<Matrix> MIRROR = new ThreadLocal<Matrix>() {
+        @Override
+        protected Matrix initialValue() {
+            return new Matrix();
+        }
+    };
+
     private static final class RenderScratch {
         final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -94,6 +101,12 @@ public final class NexusBubbleRenderer {
         int lastSheenTopColor;
         LinearGradient cachedSheenGradient;
 
+        int lastEmberColor;
+        LinearGradient cachedEmberGradient;
+
+        int lastIridescentAccent;
+        LinearGradient cachedIridescentGradient;
+
         RenderScratch() {
             fillPaint.setStyle(Paint.Style.FILL);
             strokePaint.setStyle(Paint.Style.STROKE);
@@ -122,6 +135,33 @@ public final class NexusBubbleRenderer {
                 cachedGlassGradient = new LinearGradient(0f, 0f, 0f, 1f, c1, c2, Shader.TileMode.CLAMP);
             }
             return cachedGlassGradient;
+        }
+
+        LinearGradient getEmberGradient(int color) {
+            if (cachedEmberGradient == null || lastEmberColor != color) {
+                lastEmberColor = color;
+                cachedEmberGradient = new LinearGradient(0f, 0f, 0f, 1f,
+                        ColorUtils.setAlphaComponent(color, 0), color, Shader.TileMode.CLAMP);
+            }
+            return cachedEmberGradient;
+        }
+
+        LinearGradient getIridescentGradient(int accent) {
+            if (cachedIridescentGradient == null || lastIridescentAccent != accent) {
+                lastIridescentAccent = accent;
+                float[] hsl = new float[3];
+                ColorUtils.colorToHSL(accent, hsl);
+                hsl[1] = Math.max(0.75f, hsl[1]);
+                hsl[2] = 0.72f;
+                float hue = hsl[0];
+                int[] colors = new int[7];
+                for (int i = 0; i < colors.length; i++) {
+                    hsl[0] = (hue + i * 60f) % 360f;
+                    colors[i] = ColorUtils.HSLToColor(hsl);
+                }
+                cachedIridescentGradient = new LinearGradient(0f, 0f, 1f, 0f, colors, null, Shader.TileMode.REPEAT);
+            }
+            return cachedIridescentGradient;
         }
 
         LinearGradient getSheenGradient(int topColor) {
@@ -177,7 +217,13 @@ public final class NexusBubbleRenderer {
         if (!computeBodyRect(s.bodyRect, bounds, isOut, isMedia, density)) {
             return;
         }
-        buildBubblePath(outPath, s.bodyRect, s.cornerRadii, style, isOut, isBottomNear, botButtonsBottom, density, 0f);
+        buildBubblePath(outPath, s.bodyRect, s.cornerRadii, style, isOut, isBottomNear, botButtonsBottom, density, 0f,
+                tailRoom(isMedia, isBottomNear, botButtonsBottom, density));
+    }
+
+    /** Only the last bubble of a burst has a tail, the same as in stock Telegram. */
+    private static float tailRoom(boolean isMedia, boolean isBottomNear, boolean botButtonsBottom, float density) {
+        return isMedia || isBottomNear || botButtonsBottom ? 0f : 5.2f * density;
     }
 
     private static boolean computeBodyRect(
@@ -237,7 +283,8 @@ public final class NexusBubbleRenderer {
         float opacityFactor = (drawableAlpha / 255f) * (style.opacityPercent / 100f);
         int effectiveAlpha = Math.max(0, Math.min(255, Math.round(opacityFactor * 255f)));
 
-        buildBubblePath(s.bubblePath, s.bodyRect, s.cornerRadii, style, isOut, isBottomNear, botButtonsBottom, density, 0f);
+        buildBubblePath(s.bubblePath, s.bodyRect, s.cornerRadii, style, isOut, isBottomNear, botButtonsBottom, density, 0f,
+                tailRoom(isMedia, isBottomNear, botButtonsBottom, density));
 
         boolean suppressOuterEffects = isSelected && drawableAlpha < 255;
 
@@ -315,7 +362,16 @@ public final class NexusBubbleRenderer {
         }
 
         // 6. Strictly INSET border stroke (outer edge sits flush with bodyRect)
-        if (style.strokeWidthDp > 0.01f) {
+        if (style.strokeWidthDp > 0.01f && style.hasFreeformOutline()) {
+            // Clipping a stroke of double width follows every curve and tip exactly.
+            int save = canvas.save();
+            canvas.clipPath(s.bubblePath);
+            s.strokePaint.setShader(null);
+            s.strokePaint.setStrokeWidth(style.strokeWidthDp * density * 2f);
+            s.strokePaint.setColor(applyAlpha(style.strokeColor, drawableAlpha));
+            canvas.drawPath(s.bubblePath, s.strokePaint);
+            canvas.restoreToCount(save);
+        } else if (style.strokeWidthDp > 0.01f) {
             float strokePx = style.strokeWidthDp * density;
             float half = strokePx * 0.5f;
             s.strokeRect.set(
@@ -325,7 +381,7 @@ public final class NexusBubbleRenderer {
                     s.bodyRect.bottom - half
             );
             if (s.strokeRect.width() > 1f && s.strokeRect.height() > 1f) {
-                buildBubblePath(s.strokePath, s.strokeRect, s.cornerRadii, style, isOut, isBottomNear, botButtonsBottom, density, half);
+                buildBubblePath(s.strokePath, s.strokeRect, s.cornerRadii, style, isOut, isBottomNear, botButtonsBottom, density, half, 0f);
                 s.strokePaint.setShader(null);
                 s.strokePaint.setStrokeWidth(strokePx);
                 s.strokePaint.setColor(applyAlpha(style.strokeColor, drawableAlpha));
@@ -664,8 +720,9 @@ public final class NexusBubbleRenderer {
     private static final float BEZIER_CIRCLE = 0.55228475f;
 
     /**
-     * Builds one of the 8 unified sculpted silhouettes strictly inside {@code rect}.
+     * Builds one of the unified sculpted silhouettes strictly inside {@code rect}.
      * Passing {@code insetPx > 0} shrinks corner radii cleanly for strictly inset border strokes.
+     * Shapes with a tail of their own may extend by {@code tailRoomPx} past the side where the stock tail lives.
      */
     private static void buildBubblePath(
             @NonNull Path path,
@@ -676,7 +733,8 @@ public final class NexusBubbleRenderer {
             boolean isBottomNear,
             boolean botButtonsBottom,
             float density,
-            float insetPx
+            float insetPx,
+            float tailRoomPx
     ) {
         path.rewind();
         float w = rect.width();
@@ -730,6 +788,32 @@ public final class NexusBubbleRenderer {
             }
             case NexusBubbleStyle.TAIL_DIAMOND: {
                 buildDiamondPath(path, rect, density, insetPx);
+                return;
+            }
+            case NexusBubbleStyle.TAIL_WAVE:
+            case NexusBubbleStyle.TAIL_DRIPS:
+            case NexusBubbleStyle.TAIL_CRYSTAL:
+            case NexusBubbleStyle.TAIL_STARLIT: {
+                if (w < 40f * density || h < 22f * density) {
+                    float smallRad = Math.max(0f, Math.min(12f * density, Math.min(w, h) * 0.44f) - insetPx);
+                    path.addRoundRect(rect, smallRad, smallRad, Path.Direction.CW);
+                    return;
+                }
+                // Drawn with the tail on the left; outgoing bubbles are its mirror image.
+                if (style.tailMode == NexusBubbleStyle.TAIL_WAVE) {
+                    buildWavePath(path, rect, density, tailRoomPx);
+                } else if (style.tailMode == NexusBubbleStyle.TAIL_DRIPS) {
+                    buildDripsPath(path, rect, density, tailRoomPx);
+                } else if (style.tailMode == NexusBubbleStyle.TAIL_CRYSTAL) {
+                    buildCrystalPath(path, rect, density, tailRoomPx);
+                } else {
+                    buildStarlitPath(path, rect, density, tailRoomPx);
+                }
+                if (isOut) {
+                    Matrix mirror = MIRROR.get();
+                    mirror.setScale(-1f, 1f, rect.centerX(), 0f);
+                    path.transform(mirror);
+                }
                 return;
             }
             default:
@@ -1054,6 +1138,189 @@ public final class NexusBubbleRenderer {
         path.close();
     }
 
+    /**
+     * Rolling sea swell along the top and bottom edges; the last bubble of a burst ends in a breaking wave.
+     */
+    private static void buildWavePath(@NonNull Path path, @NonNull RectF rect, float d, float tailRoom) {
+        float h = rect.height();
+        float amp = Math.min(1.7f * d, h * 0.05f);
+        float l = rect.left;
+        float right = rect.right;
+        float t = rect.top + amp;
+        float b = rect.bottom - amp;
+        float r = Math.min(15f * d, (b - t) * 0.44f);
+        float k = BEZIER_CIRCLE;
+
+        // Every swell climbs slowly and falls steeply, always towards the free side.
+        float startX = l + r;
+        float span = right - r - startX;
+        int swells = Math.max(1, Math.round(span / (34f * d)));
+        float step = span / swells;
+        path.moveTo(startX, t + amp);
+        for (int i = 0; i < swells; i++) {
+            float x = startX + i * step;
+            path.cubicTo(x + step * 0.34f, t + amp, x + step * 0.46f, t - amp, x + step * 0.66f, t - amp);
+            path.cubicTo(x + step * 0.82f, t - amp, x + step * 0.84f, t + amp, x + step, t + amp);
+        }
+        path.cubicTo(right - r * (1f - k), t + amp, right, t + amp + r * (1f - k) * 0.8f, right, t + r);
+        path.lineTo(right, b - r);
+        path.cubicTo(right, b - r * (1f - k), right - r * (1f - k), b - amp, right - r, b - amp);
+
+        float bottomStart = l + (tailRoom > 0f ? 10f * d : r);
+        float bottomSpan = right - r - bottomStart;
+        int bottomSwells = Math.max(1, Math.round(bottomSpan / (34f * d)));
+        float bottomStep = bottomSpan / bottomSwells;
+        for (int i = 0; i < bottomSwells; i++) {
+            float x = right - r - i * bottomStep;
+            path.cubicTo(x - bottomStep * 0.34f, b - amp, x - bottomStep * 0.46f, b + amp, x - bottomStep * 0.66f, b + amp);
+            path.cubicTo(x - bottomStep * 0.82f, b + amp, x - bottomStep * 0.84f, b - amp, x - bottomStep, b - amp);
+        }
+        if (tailRoom > 0f) {
+            float tipY = b - Math.min(9.5f * d, h * 0.28f);
+            float rootY = b - Math.min(17f * d, h * 0.44f);
+            path.cubicTo(l + 5f * d, b + amp, l - tailRoom * 0.75f, b + amp * 0.6f, l - tailRoom, tipY);
+            path.cubicTo(l - tailRoom * 0.45f, tipY + 3.4f * d, l, tipY + 1.2f * d, l, rootY);
+        } else {
+            path.cubicTo(l + r * (1f - k), b - amp, l, b - r * (1f - k), l, b - r);
+        }
+        path.lineTo(l, t + r);
+        path.cubicTo(l, t + amp + r * (1f - k) * 0.8f, l + r * (1f - k), t + amp, startX, t + amp);
+        path.close();
+    }
+
+    private static final float[] DRIP_LENGTHS = {0.95f, 0.34f, 0.70f, 0.24f, 1f, 0.46f, 0.82f, 0.30f};
+
+    /**
+     * Molten bubble: soft swelling top, uneven drips along the bottom and a couple of flying drops.
+     */
+    private static void buildDripsPath(@NonNull Path path, @NonNull RectF rect, float d, float tailRoom) {
+        float h = rect.height();
+        float drip = Math.min(4.6f * d, h * 0.13f);
+        float bump = Math.min(1.3f * d, h * 0.04f);
+        float l = rect.left;
+        float right = rect.right;
+        float t = rect.top + bump;
+        float b = rect.bottom - drip;
+        float r = Math.min(14f * d, (b - t) * 0.44f);
+        float k = BEZIER_CIRCLE;
+
+        float span = right - l - 2f * r;
+        int humps = Math.max(1, Math.round(span / (42f * d)));
+        float hump = span / humps;
+        path.moveTo(l + r, t);
+        for (int i = 0; i < humps; i++) {
+            float x = l + r + i * hump;
+            float dir = (i & 1) == 0 ? -1f : 0.8f;
+            path.cubicTo(x + hump * 0.35f, t + dir * bump * 1.33f, x + hump * 0.65f, t + dir * bump * 1.33f, x + hump, t);
+        }
+        path.cubicTo(right - r * (1f - k), t, right, t + r * (1f - k), right, t + r);
+        path.lineTo(right, b - r);
+        path.cubicTo(right, b - r * (1f - k), right - r * (1f - k), b, right - r * 0.8f, b);
+
+        float from = right - r * 0.8f;
+        float dripSpan = from - (l + r * 0.8f);
+        int drips = Math.max(2, Math.round(dripSpan / (15f * d)));
+        float cell = dripSpan / drips;
+        for (int i = 0; i < drips; i++) {
+            float x = from - i * cell;
+            float len = drip * DRIP_LENGTHS[i % DRIP_LENGTHS.length];
+            // Long handles make straight sides and round ends, like something thick running down.
+            path.cubicTo(x - cell * 0.34f, b, x - cell * 0.18f, b + len, x - cell * 0.5f, b + len);
+            path.cubicTo(x - cell * 0.82f, b + len, x - cell * 0.66f, b, x - cell, b);
+        }
+        path.cubicTo(l + r * (1f - k), b, l, b - r * (1f - k), l, b - r);
+        path.lineTo(l, t + r);
+        path.cubicTo(l, t + r * (1f - k), l + r * (1f - k), t, l + r, t);
+        path.close();
+
+        if (tailRoom > 0f) {
+            path.addCircle(l - tailRoom * 0.42f, b - 3.4f * d, 1.9f * d, Path.Direction.CW);
+            path.addCircle(l - tailRoom * 0.74f, b + drip * 0.35f, 1.1f * d, Path.Direction.CW);
+        }
+    }
+
+    /**
+     * Cut gem: uneven facets on every side and a sharp splinter instead of a tail.
+     */
+    private static void buildCrystalPath(@NonNull Path path, @NonNull RectF rect, float d, float tailRoom) {
+        float w = rect.width();
+        float h = rect.height();
+        float u = d * Math.min(1f, h / (40f * d));
+        float l = rect.left;
+        float t = rect.top;
+        float right = rect.right;
+        float b = rect.bottom;
+
+        path.moveTo(l, t + 10f * u);
+        path.lineTo(l + 3.6f * u, t + 3.4f * u);
+        path.lineTo(l + 11f * u, t);
+        path.lineTo(l + w * 0.36f, t + 1.9f * u);
+        path.lineTo(l + w * 0.62f, t);
+        path.lineTo(right - 15f * u, t + 1.3f * u);
+        path.lineTo(right - 4.4f * u, t + 5f * u);
+        path.lineTo(right, t + 14f * u);
+        path.lineTo(right - 1.6f * u, b - 15f * u);
+        path.lineTo(right, b - 8f * u);
+        path.lineTo(right - 6.5f * u, b - 1.4f * u);
+        path.lineTo(right - 14f * u, b);
+        path.lineTo(l + w * 0.58f, b - 1.8f * u);
+        path.lineTo(l + w * 0.30f, b);
+        if (tailRoom > 0f) {
+            path.lineTo(l + 8f * u, b - 1.2f * u);
+            path.lineTo(l - tailRoom, b);
+            path.lineTo(l + 1.4f * u, b - 11f * u);
+        } else {
+            path.lineTo(l + 9f * u, b - 0.8f * u);
+            path.lineTo(l + 2.4f * u, b - 4.6f * u);
+            path.lineTo(l, b - 11f * u);
+        }
+        path.lineTo(l + 1.5f * u, t + h * 0.46f);
+        path.close();
+    }
+
+    /**
+     * Carved plaque: scooped corners and a ray of light in the middle of every side.
+     */
+    private static void buildStarlitPath(@NonNull Path path, @NonNull RectF rect, float d, float tailRoom) {
+        float w = rect.width();
+        float h = rect.height();
+        float ray = Math.min(2.4f * d, h * 0.065f);
+        float l = rect.left + (tailRoom > 0f ? 0f : ray * 0.9f);
+        float right = rect.right - ray * 0.9f;
+        float t = rect.top + ray;
+        float b = rect.bottom - ray;
+        float c = Math.min(6.4f * d, h * 0.17f);
+        float cx = rect.centerX();
+        float cy = rect.centerY();
+        float halfW = Math.min(17f * d, w * 0.18f);
+        float halfH = Math.min(8f * d, h * 0.19f);
+        float k = BEZIER_CIRCLE;
+
+        path.moveTo(l + c, t);
+        path.lineTo(cx - halfW, t);
+        path.quadTo(cx - halfW * 0.22f, t, cx, t - ray);
+        path.quadTo(cx + halfW * 0.22f, t, cx + halfW, t);
+        path.lineTo(right - c, t);
+        path.cubicTo(right - c, t + c * k, right - c * k, t + c, right, t + c);
+        path.lineTo(right, cy - halfH);
+        path.quadTo(right, cy - halfH * 0.2f, right + ray * 0.9f, cy);
+        path.quadTo(right, cy + halfH * 0.2f, right, cy + halfH);
+        path.lineTo(right, b - c);
+        path.cubicTo(right - c * k, b - c, right - c, b - c * k, right - c, b);
+        path.lineTo(cx + halfW, b);
+        path.quadTo(cx + halfW * 0.22f, b, cx, b + ray);
+        path.quadTo(cx - halfW * 0.22f, b, cx - halfW, b);
+        path.lineTo(l + c, b);
+        path.cubicTo(l + c, b - c * k, l + c * k, b - c, l, b - c);
+        path.lineTo(l, cy + halfH);
+        float tip = tailRoom > 0f ? tailRoom : ray * 0.9f;
+        path.quadTo(l, cy + halfH * 0.2f, l - tip, cy);
+        path.quadTo(l, cy - halfH * 0.2f, l, cy - halfH);
+        path.lineTo(l, t + c);
+        path.cubicTo(l + c * k, t + c, l + c, t + c * k, l + c, t);
+        path.close();
+    }
+
     private static void drawNineSlice(
             @NonNull Canvas canvas,
             @NonNull Bitmap bmp,
@@ -1317,6 +1584,19 @@ public final class NexusBubbleRenderer {
             case NexusBubbleStyle.ORNAMENT_NEON_SCAN:
                 drawNeonScanFinish(canvas, s, resolvedAccent, alpha, d);
                 break;
+            case NexusBubbleStyle.ORNAMENT_STARRY_SKY:
+                drawStarrySkyFinish(canvas, s, resolvedAccent, hasLightText(style, resolvedAccent), Math.round(alpha * patternStrength(style)), d);
+                break;
+            case NexusBubbleStyle.ORNAMENT_WAVES:
+                drawWavesFinish(canvas, s, resolvedAccent, hasLightText(style, resolvedAccent), alpha, d);
+                break;
+            case NexusBubbleStyle.ORNAMENT_IRIDESCENT:
+                drawIridescentFinish(canvas, s, resolvedAccent, hasLightText(style, resolvedAccent),
+                        Math.round(alpha * (0.5f + 0.5f * patternStrength(style))), d);
+                break;
+            case NexusBubbleStyle.ORNAMENT_EMBERS:
+                drawEmbersFinish(canvas, s, resolvedAccent, Math.round(alpha * patternStrength(style)), d);
+                break;
             default:
                 break;
         }
@@ -1386,7 +1666,7 @@ public final class NexusBubbleRenderer {
             float inset = 2.0f * d;
             s.tempRectF.set(s.bodyRect.left + inset, s.bodyRect.top + inset, s.bodyRect.right - inset, s.bodyRect.bottom - inset);
             if (s.tempRectF.width() > 2f && s.tempRectF.height() > 2f) {
-                buildBubblePath(s.decorPath, s.tempRectF, s.cornerRadii, style, isOut, isBottomNear, botButtonsBottom, d, inset);
+                buildBubblePath(s.decorPath, s.tempRectF, s.cornerRadii, style, isOut, isBottomNear, botButtonsBottom, d, inset, 0f);
                 canvas.drawPath(s.decorPath, s.decorStrokePaint);
             }
         }
@@ -1556,6 +1836,185 @@ public final class NexusBubbleRenderer {
     /**
      * Sleek top & bottom edge neon scanlines strictly outside the vertical text safe zone.
      */
+    /** Repeatable pseudo-random value in [0, 1), so the pattern stays still between redraws. */
+    private static float noise(int seed) {
+        int h = seed * 0x27D4EB2D;
+        h = (h ^ (h >>> 15)) * 0x85EBCA6B;
+        return ((h ^ (h >>> 13)) & 0xFFFF) / 65536f;
+    }
+
+    /** White text needs a much fainter pattern behind it than dark text does. */
+    private static boolean hasLightText(NexusBubbleStyle style, int resolvedAccent) {
+        NexusBubbleStyle.TextColors colors = style.resolveTextColors(0, false);
+        // Without a color of its own the bubble follows the theme; its accent is light on dark themes.
+        return ColorUtils.calculateLuminance(colors != null ? colors.textColor : resolvedAccent) > 0.45;
+    }
+
+    /** On vivid fills the text has little contrast to spare, so the pattern behind it gets fainter. */
+    private static float patternStrength(NexusBubbleStyle style) {
+        NexusBubbleStyle.TextColors colors = style.resolveTextColors(0, false);
+        if (colors == null || style.fillType == NexusBubbleStyle.FILL_TRANSPARENT_GLASS) {
+            return 1f;
+        }
+        int second = style.fillType == NexusBubbleStyle.FILL_GRADIENT ? style.fillColor2 : style.fillColor1;
+        double contrast = Math.min(ColorUtils.calculateContrast(colors.textColor, style.fillColor1 | 0xFF000000),
+                ColorUtils.calculateContrast(colors.textColor, second | 0xFF000000));
+        return (float) Math.max(0.28, Math.min(1.0, (contrast - 3.5) / 7.0));
+    }
+
+    /** Faint stars across the whole bubble with a dim crescent in the corner above the time. */
+    private static void drawStarrySkyFinish(Canvas canvas, RenderScratch s, int resolvedAccent, boolean lightText, int alpha, float d) {
+        int save = canvas.save();
+        canvas.clipPath(s.bubblePath);
+        float aFactor = alpha / 255f;
+
+        s.decorPaint.setShader(null);
+        float cell = 21f * d;
+        int cols = Math.min(24, (int) Math.ceil(s.bodyRect.width() / cell));
+        int rows = Math.min(40, (int) Math.ceil(s.bodyRect.height() / cell));
+        for (int row = 0; row < rows; row++) {
+            for (int col = 0; col < cols; col++) {
+                int seed = row * 131 + col * 17 + 7;
+                float x = s.bodyRect.left + (col + noise(seed)) * cell;
+                float y = s.bodyRect.top + (row + noise(seed + 1)) * cell;
+                float size = noise(seed + 2);
+                int starAlpha = Math.round((0x30 + 0x28 * noise(seed + 3)) * aFactor);
+                s.decorPaint.setColor(ColorUtils.setAlphaComponent(lightText ? 0xFFFFFFFF : resolvedAccent, starAlpha));
+                canvas.drawCircle(x, y, (0.45f + 0.55f * size * size) * d, s.decorPaint);
+            }
+        }
+
+        if (s.bodyRect.width() >= 44f * d && s.bodyRect.height() >= 26f * d) {
+            float moonR = Math.min(9f * d, s.bodyRect.height() * 0.24f);
+            float mx = s.bodyRect.right - moonR - 6f * d;
+            float my = s.bodyRect.top + moonR + 4f * d;
+            s.decorPath.rewind();
+            s.tempRectF.set(mx - moonR, my - moonR, mx + moonR, my + moonR);
+            s.decorPath.arcTo(s.tempRectF, 50f, 230f, true);
+            s.decorPath.quadTo(mx - moonR * 0.75f, my + moonR * 0.05f,
+                    mx + moonR * 0.6428f, my + moonR * 0.766f);
+            s.decorPath.close();
+            s.decorPaint.setColor(ColorUtils.setAlphaComponent(resolvedAccent, Math.round(0x3C * aFactor)));
+            canvas.drawPath(s.decorPath, s.decorPaint);
+            drawFourPointStar(canvas, s, s.bodyRect.left + 15f * d, s.bodyRect.top + 4.2f * d, 2.4f * d,
+                    ColorUtils.setAlphaComponent(resolvedAccent, Math.round(0xCC * aFactor)));
+        }
+        canvas.restoreToCount(save);
+    }
+
+    /** Two soft wave crests along the bottom edge and a few air bubbles on the right. */
+    private static void drawWavesFinish(Canvas canvas, RenderScratch s, int resolvedAccent, boolean lightText, int alpha, float d) {
+        int save = canvas.save();
+        canvas.clipPath(s.bubblePath);
+        float aFactor = alpha / 255f;
+        float waveH = Math.min(9f * d, s.bodyRect.height() * 0.26f);
+        float strength = lightText ? 0.55f : 1f;
+
+        s.decorPaint.setShader(null);
+        for (int layer = 0; layer < 2; layer++) {
+            float crest = s.bodyRect.bottom - waveH * (layer == 0 ? 1.15f : 0.68f);
+            float swing = waveH * 0.52f;
+            float half = (layer == 0 ? 17f : 13f) * d;
+            float x = s.bodyRect.left - (layer == 0 ? 6f : 15f) * d;
+            s.decorPath.rewind();
+            s.decorPath.moveTo(x, s.bodyRect.bottom + d);
+            s.decorPath.lineTo(x, crest);
+            boolean up = true;
+            while (x < s.bodyRect.right) {
+                s.decorPath.quadTo(x + half * 0.5f, crest + (up ? -swing : swing), x + half, crest);
+                x += half;
+                up = !up;
+            }
+            s.decorPath.lineTo(x, s.bodyRect.bottom + d);
+            s.decorPath.close();
+            s.decorPaint.setColor(ColorUtils.setAlphaComponent(resolvedAccent, Math.round((layer == 0 ? 0x1E : 0x2C) * strength * aFactor)));
+            canvas.drawPath(s.decorPath, s.decorPaint);
+        }
+
+        if (s.bodyRect.width() >= 40f * d && s.bodyRect.height() >= 26f * d) {
+            s.decorStrokePaint.setShader(null);
+            s.decorStrokePaint.setStrokeWidth(0.8f * d);
+            s.decorStrokePaint.setColor(ColorUtils.setAlphaComponent(resolvedAccent, Math.round(0x34 * strength * aFactor)));
+            canvas.drawCircle(s.bodyRect.right - 9f * d, s.bodyRect.top + 8f * d, 2.1f * d, s.decorStrokePaint);
+            canvas.drawCircle(s.bodyRect.right - 14f * d, s.bodyRect.top + 4.6f * d, 1.2f * d, s.decorStrokePaint);
+        }
+        canvas.restoreToCount(save);
+    }
+
+    /** Rainbow film: the hue travels diagonally, starting from the accent color. */
+    private static void drawIridescentFinish(Canvas canvas, RenderScratch s, int resolvedAccent, boolean lightText, int alpha, float d) {
+        int save = canvas.save();
+        canvas.clipPath(s.bubblePath);
+        float aFactor = alpha / 255f;
+
+        LinearGradient film = s.getIridescentGradient(resolvedAccent);
+        s.shaderMatrix.reset();
+        s.shaderMatrix.setScale(190f * d, 1f);
+        s.shaderMatrix.postRotate(28f);
+        s.shaderMatrix.postTranslate(s.bodyRect.left, s.bodyRect.top);
+        film.setLocalMatrix(s.shaderMatrix);
+        s.decorPaint.setShader(film);
+        s.decorPaint.setColor(0xFFFFFFFF);
+        s.decorPaint.setAlpha(Math.round((lightText ? 0x24 : 0x52) * aFactor));
+        s.tempRectF.set(s.bodyRect);
+        s.tempRectF.inset(-6f * d, 0f);
+        canvas.drawRect(s.tempRectF, s.decorPaint);
+        s.decorPaint.setShader(null);
+
+        // Slanted reflections, like on foil
+        float slant = s.bodyRect.height() * 0.55f;
+        s.decorPaint.setColor(ColorUtils.setAlphaComponent(0xFFFFFFFF, Math.round((lightText ? 0x12 : 0x3A) * aFactor)));
+        for (float x = s.bodyRect.left + 26f * d; x < s.bodyRect.right + slant; x += 92f * d) {
+            for (int band = 0; band < 2; band++) {
+                float left = x + band * 13f * d;
+                float width = (band == 0 ? 8f : 2.6f) * d;
+                s.decorPath.rewind();
+                s.decorPath.moveTo(left, s.bodyRect.top);
+                s.decorPath.lineTo(left + width, s.bodyRect.top);
+                s.decorPath.lineTo(left + width - slant, s.bodyRect.bottom);
+                s.decorPath.lineTo(left - slant, s.bodyRect.bottom);
+                s.decorPath.close();
+                canvas.drawPath(s.decorPath, s.decorPaint);
+            }
+        }
+        canvas.restoreToCount(save);
+    }
+
+    /** Heat rising from the bottom edge with sparks that fade towards the top. */
+    private static void drawEmbersFinish(Canvas canvas, RenderScratch s, int resolvedAccent, int alpha, float d) {
+        int save = canvas.save();
+        canvas.clipPath(s.bubblePath);
+        float aFactor = alpha / 255f;
+        float heatH = Math.min(20f * d, s.bodyRect.height() * 0.55f);
+
+        LinearGradient heat = s.getEmberGradient(resolvedAccent);
+        s.shaderMatrix.reset();
+        s.shaderMatrix.setScale(1f, Math.max(1f, heatH));
+        s.shaderMatrix.postTranslate(0f, s.bodyRect.bottom - heatH);
+        heat.setLocalMatrix(s.shaderMatrix);
+        s.decorPaint.setShader(heat);
+        s.decorPaint.setColor(0xFFFFFFFF);
+        s.decorPaint.setAlpha(Math.round(0x48 * aFactor));
+        s.tempRectF.set(s.bodyRect.left - 6f * d, s.bodyRect.bottom - heatH, s.bodyRect.right + 6f * d, s.bodyRect.bottom);
+        canvas.drawRect(s.tempRectF, s.decorPaint);
+        s.decorPaint.setShader(null);
+
+        float sparkH = Math.min(46f * d, s.bodyRect.height());
+        float step = 13f * d;
+        int count = Math.min(48, (int) (s.bodyRect.width() / step));
+        for (int i = 0; i < count; i++) {
+            float rise = noise(i * 23 + 5);
+            float x = s.bodyRect.left + (i + noise(i * 23 + 6)) * step;
+            float y = s.bodyRect.bottom - 2f * d - rise * sparkH;
+            // Bright only in the margin under the text
+            boolean behindText = y < s.bodyRect.bottom - 4.5f * d;
+            int sparkAlpha = Math.round((1f - rise) * (behindText ? 0x48 : 0xC0) * aFactor);
+            s.decorPaint.setColor(ColorUtils.setAlphaComponent(resolvedAccent, sparkAlpha));
+            canvas.drawCircle(x, y, (0.6f + 0.8f * (1f - rise)) * d, s.decorPaint);
+        }
+        canvas.restoreToCount(save);
+    }
+
     private static void drawNeonScanFinish(Canvas canvas, RenderScratch s, int resolvedAccent, int alpha, float d) {
         if (s.bodyRect.width() < 28f * d || s.bodyRect.height() < 20f * d) {
             return;

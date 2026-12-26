@@ -57,7 +57,11 @@ public class NexusBubbleRendererTest {
             NexusBubbleStyle.TAIL_CLOUD,
             NexusBubbleStyle.TAIL_PIXEL,
             NexusBubbleStyle.TAIL_TICKET,
-            NexusBubbleStyle.TAIL_DIAMOND
+            NexusBubbleStyle.TAIL_DIAMOND,
+            NexusBubbleStyle.TAIL_WAVE,
+            NexusBubbleStyle.TAIL_DRIPS,
+            NexusBubbleStyle.TAIL_CRYSTAL,
+            NexusBubbleStyle.TAIL_STARLIT
     };
 
     private static final int[] ALL_FINISHES = new int[]{
@@ -69,7 +73,11 @@ public class NexusBubbleRendererTest {
             NexusBubbleStyle.ORNAMENT_BOKEH,
             NexusBubbleStyle.ORNAMENT_CYBER_HUD,
             NexusBubbleStyle.ORNAMENT_MINECRAFT,
-            NexusBubbleStyle.ORNAMENT_NEON_SCAN
+            NexusBubbleStyle.ORNAMENT_NEON_SCAN,
+            NexusBubbleStyle.ORNAMENT_STARRY_SKY,
+            NexusBubbleStyle.ORNAMENT_WAVES,
+            NexusBubbleStyle.ORNAMENT_IRIDESCENT,
+            NexusBubbleStyle.ORNAMENT_EMBERS
     };
 
     @Test
@@ -182,11 +190,113 @@ public class NexusBubbleRendererTest {
                 Color.red(goldEarPixel) > Color.blue(goldEarPixel));
     }
 
+    /** Finishes painted faintly behind the text; readability is checked by contrast instead. */
+    private static boolean isBackgroundTexture(int finish) {
+        return finish >= NexusBubbleStyle.ORNAMENT_STARRY_SKY && finish <= NexusBubbleStyle.ORNAMENT_EMBERS;
+    }
+
+    @Test
+    public void backgroundTexturesKeepTextReadable() {
+        StringBuilder unreadable = new StringBuilder();
+        for (String presetId : new String[]{NexusBubbleStyle.PRESET_STARRY_NIGHT, NexusBubbleStyle.PRESET_OCEAN,
+                NexusBubbleStyle.PRESET_HOLOGRAM, NexusBubbleStyle.PRESET_LAVA}) {
+            for (boolean isOut : new boolean[]{false, true}) {
+                checkTextContrast(NexusBubbleStyle.createPreset(presetId, isOut), isOut, 4.5, presetId, unreadable);
+            }
+        }
+        // The same textures on colors picked by the user: the limit of NexusBubbleStyle.ensureReadableColor
+        for (int fill : new int[]{0xFF111827, 0xFF1D4ED8, 0xFF7C2D12, 0xFFF8FAFC, 0xFFFFE4EF}) {
+            for (int finish : ALL_FINISHES) {
+                if (isBackgroundTexture(finish)) {
+                    NexusBubbleStyle style = testStyle(finish);
+                    style.tailMode = NexusBubbleStyle.TAIL_NONE;
+                    style.fillType = NexusBubbleStyle.FILL_SOLID;
+                    style.fillColor1 = fill;
+                    checkTextContrast(style, true, 3.0, "finish " + finish + " on " + Integer.toHexString(fill), unreadable);
+                }
+            }
+        }
+        assertEquals("", unreadable.toString());
+    }
+
+    /** dark, incoming bubble, outgoing bubble, its second gradient color, accent */
+    private static final int[][] THEMES = new int[][]{
+            {0, 0xFFFFFFFF, 0xFFEFFFDE, 0, 0xFF3390EC},
+            {0, 0xFFFFFFFF, 0xFFFFD6E8, 0, 0xFFE8478B},
+            {0, 0xFFFFFFFF, 0xFF3D95E6, 0xFF2F7FD0, 0xFF3390EC},
+            {1, 0xFF182533, 0xFF2B5278, 0, 0xFF5EB5F7},
+            {1, 0xFF212121, 0xFF8774E1, 0xFF6B4FD8, 0xFF8774E1},
+            {1, 0xFF1B2A22, 0xFF2F6B4F, 0, 0xFF4FCB8D},
+            {1, 0xFF000000, 0xFF1C1C1E, 0, 0xFFFFFFFF},
+    };
+
+    @Test
+    public void shapedPresetsStayReadableInEveryColorModeAndTheme() {
+        StringBuilder unreadable = new StringBuilder();
+        for (String presetId : new String[]{NexusBubbleStyle.PRESET_STARRY_NIGHT, NexusBubbleStyle.PRESET_OCEAN,
+                NexusBubbleStyle.PRESET_HOLOGRAM, NexusBubbleStyle.PRESET_LAVA}) {
+            for (int mode = NexusBubbleStyle.COLORS_FIXED; mode <= NexusBubbleStyle.COLORS_THEME; mode++) {
+                for (int i = 0; i < THEMES.length; i++) {
+                    int[] theme = THEMES[i];
+                    for (boolean isOut : new boolean[]{false, true}) {
+                        NexusBubbleStyle style = NexusBubbleStyle.createPreset(presetId, isOut);
+                        style.colorMode = mode;
+                        NexusBubbleStyle resolved = style.resolveForTheme(isOut, theme[0] == 1, isOut ? theme[2] : theme[1],
+                                isOut ? theme[3] : 0, theme[4]);
+                        checkTextContrast(resolved, isOut, 4.5, presetId + " mode " + mode + " theme " + i, unreadable);
+                    }
+                }
+            }
+        }
+        assertEquals("", unreadable.toString());
+    }
+
+    @Test
+    public void freeformOutlinesKeepTheirShapeAndMirrorForOutgoing() {
+        for (int tailMode : new int[]{NexusBubbleStyle.TAIL_WAVE, NexusBubbleStyle.TAIL_DRIPS,
+                NexusBubbleStyle.TAIL_CRYSTAL, NexusBubbleStyle.TAIL_STARLIT}) {
+            NexusBubbleStyle style = testStyle(NexusBubbleStyle.ORNAMENT_NONE);
+            style.tailMode = tailMode;
+            style.fillType = NexusBubbleStyle.FILL_SOLID;
+            style.fillColor1 = 0xFF1D6FF2;
+            NexusBubbleStyle plain = style.copy();
+            plain.tailMode = NexusBubbleStyle.TAIL_NONE;
+            Bitmap shaped = render(style, false, false, false);
+            assertTrue("no visible shape for " + tailMode, differentPixels(shaped, render(plain, false, false, false), 0, CANVAS_H) > 40);
+
+            Path in = new Path();
+            Path out = new Path();
+            Rect rect = new Rect(LEFT, TOP, RIGHT, BOTTOM);
+            NexusBubbleRenderer.buildBubblePathForBounds(in, rect, false, false, false, false, false, style);
+            NexusBubbleRenderer.buildBubblePathForBounds(out, rect, true, false, false, false, false, style);
+            RectF inBounds = new RectF();
+            RectF outBounds = new RectF();
+            in.computeBounds(inBounds, true);
+            out.computeBounds(outBounds, true);
+            assertEquals("tail " + tailMode, inBounds.left - LEFT, RIGHT - outBounds.right, 0.6f);
+            assertEquals("tail " + tailMode, RIGHT - inBounds.right, outBounds.left - LEFT, 0.6f);
+        }
+    }
+
+    private static void checkTextContrast(NexusBubbleStyle style, boolean isOut, double minimum, String what, StringBuilder unreadable) {
+        int text = style.resolveTextColors(0xFF4488AA, false).textColor;
+        Bitmap bmp = render(style, isOut, false, false);
+        double worst = 21;
+        for (int y = BODY_TOP + 6; y < BOTTOM - 8; y++) {
+            for (int x = LEFT + 18; x < RIGHT - 18; x++) {
+                worst = Math.min(worst, androidx.core.graphics.ColorUtils.calculateContrast(text, bmp.getPixel(x, y) | 0xFF000000));
+            }
+        }
+        if (worst < minimum) {
+            unreadable.append(what).append(" out=").append(isOut).append(" contrast ").append(worst).append("; ");
+        }
+    }
+
     @Test
     public void allSurfaceFinishesStayClearOfTextSafeZone() {
         for (int tailMode : new int[]{NexusBubbleStyle.TAIL_NONE, NexusBubbleStyle.TAIL_CAT_EARS, NexusBubbleStyle.TAIL_CLOUD, NexusBubbleStyle.TAIL_PIXEL, NexusBubbleStyle.TAIL_TICKET, NexusBubbleStyle.TAIL_DIAMOND}) {
             for (int finish : ALL_FINISHES) {
-                if (finish == NexusBubbleStyle.ORNAMENT_NONE) {
+                if (finish == NexusBubbleStyle.ORNAMENT_NONE || isBackgroundTexture(finish)) {
                     continue;
                 }
                 for (boolean isOut : new boolean[]{false, true}) {

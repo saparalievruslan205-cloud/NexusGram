@@ -35,6 +35,10 @@ public final class NexusAvatarFrameStyle {
     public static final String PRESET_THUNDER_AURA = "THUNDER_AURA";
     public static final String PRESET_RIBBON_BOW = "RIBBON_BOW";
     public static final String PRESET_ROYAL_DIAMOND = "ROYAL_DIAMOND";
+    public static final String PRESET_PHOENIX_WINGS = "PHOENIX_WINGS";
+    public static final String PRESET_BUTTERFLIES = "BUTTERFLIES";
+    public static final String PRESET_AURORA_WAVES = "AURORA_WAVES";
+    public static final String PRESET_LAUREL_WREATH = "LAUREL_WREATH";
     public static final String PRESET_CUSTOM = "CUSTOM";
 
     public static final List<String> ALL_PRESETS = Collections.unmodifiableList(Arrays.asList(
@@ -55,6 +59,10 @@ public final class NexusAvatarFrameStyle {
             PRESET_THUNDER_AURA,
             PRESET_RIBBON_BOW,
             PRESET_ROYAL_DIAMOND,
+            PRESET_PHOENIX_WINGS,
+            PRESET_BUTTERFLIES,
+            PRESET_AURORA_WAVES,
+            PRESET_LAUREL_WREATH,
             PRESET_CUSTOM
     ));
 
@@ -255,6 +263,34 @@ public final class NexusAvatarFrameStyle {
                 return b.setPrimaryColor(0xFFFF6B9D)
                         .setSecondaryColor(0xFFFFE0EB)
                         .setStrokeWidthDp(2.5f)
+                        .setGlowIntensity(0.50f)
+                        .setGradientAngle(90f)
+                        .build();
+            case PRESET_PHOENIX_WINGS:
+                return b.setPrimaryColor(0xFFFF7A3D)
+                        .setSecondaryColor(0xFFFFD98A)
+                        .setStrokeWidthDp(2.5f)
+                        .setGlowIntensity(0.70f)
+                        .setGradientAngle(90f)
+                        .build();
+            case PRESET_BUTTERFLIES:
+                return b.setPrimaryColor(0xFF8B7CFF)
+                        .setSecondaryColor(0xFF8BE9FF)
+                        .setStrokeWidthDp(2.3f)
+                        .setGlowIntensity(0.60f)
+                        .setGradientAngle(60f)
+                        .build();
+            case PRESET_AURORA_WAVES:
+                return b.setPrimaryColor(0xFF2FF0C0)
+                        .setSecondaryColor(0xFF8A5CFF)
+                        .setStrokeWidthDp(2.4f)
+                        .setGlowIntensity(0.75f)
+                        .setGradientAngle(120f)
+                        .build();
+            case PRESET_LAUREL_WREATH:
+                return b.setPrimaryColor(0xFFE3AE3A)
+                        .setSecondaryColor(0xFFFFF0B8)
+                        .setStrokeWidthDp(2.3f)
                         .setGlowIntensity(0.50f)
                         .setGradientAngle(90f)
                         .build();

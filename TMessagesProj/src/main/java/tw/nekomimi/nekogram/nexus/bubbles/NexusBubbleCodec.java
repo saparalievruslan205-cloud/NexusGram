@@ -182,10 +182,9 @@ public final class NexusBubbleCodec {
         if (styleObj == null) {
             throw new CodecException("Missing style definition");
         }
-        if (styleObj.has("textColorMode") && !styleObj.isNull("textColorMode")) {
-            Object val = styleObj.opt("textColorMode");
-            if (!(val instanceof Number)) {
-                throw new CodecException("Invalid value for textColorMode");
+        for (String mode : new String[]{"textColorMode", "colorMode"}) {
+            if (styleObj.has(mode) && !styleObj.isNull(mode) && !(styleObj.opt(mode) instanceof Number)) {
+                throw new CodecException("Invalid value for " + mode);
             }
         }
         if (styleObj.has("accentColorAuto") && !styleObj.isNull("accentColorAuto")) {

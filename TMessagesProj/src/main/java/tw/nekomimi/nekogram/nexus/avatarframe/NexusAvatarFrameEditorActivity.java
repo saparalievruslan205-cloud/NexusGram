@@ -96,7 +96,11 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
             NexusAvatarFrameStyle.PRESET_GALAXY_MOON,
             NexusAvatarFrameStyle.PRESET_THUNDER_AURA,
             NexusAvatarFrameStyle.PRESET_RIBBON_BOW,
-            NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND
+            NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND,
+            NexusAvatarFrameStyle.PRESET_PHOENIX_WINGS,
+            NexusAvatarFrameStyle.PRESET_BUTTERFLIES,
+            NexusAvatarFrameStyle.PRESET_AURORA_WAVES,
+            NexusAvatarFrameStyle.PRESET_LAUREL_WREATH
     };
 
     private static final int[] COLOR_PALETTE = new int[]{
@@ -1338,6 +1342,14 @@ public class NexusAvatarFrameEditorActivity extends BaseFragment implements Noti
                 return LocaleController.getString(R.string.NexusAvatarFramePresetRibbon);
             case NexusAvatarFrameStyle.PRESET_ROYAL_DIAMOND:
                 return LocaleController.getString(R.string.NexusAvatarFramePresetDiamond);
+            case NexusAvatarFrameStyle.PRESET_PHOENIX_WINGS:
+                return LocaleController.getString(R.string.NexusAvatarFramePresetPhoenix);
+            case NexusAvatarFrameStyle.PRESET_BUTTERFLIES:
+                return LocaleController.getString(R.string.NexusAvatarFramePresetButterflies);
+            case NexusAvatarFrameStyle.PRESET_AURORA_WAVES:
+                return LocaleController.getString(R.string.NexusAvatarFramePresetAurora);
+            case NexusAvatarFrameStyle.PRESET_LAUREL_WREATH:
+                return LocaleController.getString(R.string.NexusAvatarFramePresetLaurel);
             case NexusAvatarFrameStyle.PRESET_CUSTOM:
                 return LocaleController.getString(R.string.NexusAvatarFramePresetCustom);
             case NexusAvatarFrameStyle.PRESET_NONE:
