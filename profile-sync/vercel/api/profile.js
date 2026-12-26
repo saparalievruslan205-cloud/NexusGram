@@ -1,8 +1,8 @@
 import { parseHash, parseUid, readRawBody } from "../lib/auth.js";
 import { withErrorBoundary } from "../lib/http.js";
-import { buildVisibleProfileResponse, isTrustedRecord, sharesFrame } from "../lib/privacy.js";
+import { buildVisibleProfileResponse, isTrustedRecord } from "../lib/privacy.js";
 import { authenticate, hasSessionHeader, readSessionConfig, sendAuthError } from "../lib/session.js";
-import { createVercelBlobStore, isBlobConfigured, profilePathname } from "../lib/store.js";
+import { createStoreFromEnv } from "../lib/store.js";
 import {
   MAX_BACKDROP_BYTES,
   MAX_FRAME_ASSET_BYTES,
@@ -15,6 +15,7 @@ import {
 const MAX_PUT_BODY_BYTES = 1024 * 1024; // 1 MB JSON envelope cap
 const WRITE_WINDOW_MS = 60 * 60 * 1000;
 const MAX_WRITES_PER_WINDOW = 60;
+const SAVE_ATTEMPTS = 3;
 
 export const config = {
   api: {
@@ -23,16 +24,10 @@ export const config = {
 };
 
 const ASSET_SLOTS = [
-  { key: "backdrop", blobType: "backdrop", data: "backdropAsset", clear: "clearBackdropAsset", maxBytes: MAX_BACKDROP_BYTES },
-  { key: "frameImage", blobType: "frame", data: "frameImageAsset", clear: "clearFrameImageAsset", maxBytes: MAX_FRAME_ASSET_BYTES },
-  { key: "doodleImage", blobType: "doodle", data: "doodleImageAsset", clear: "clearDoodleImageAsset", maxBytes: MAX_FRAME_ASSET_BYTES },
+  { key: "backdrop", type: "backdrop", data: "backdropAsset", clear: "clearBackdropAsset", maxBytes: MAX_BACKDROP_BYTES },
+  { key: "frameImage", type: "frame", data: "frameImageAsset", clear: "clearFrameImageAsset", maxBytes: MAX_FRAME_ASSET_BYTES },
+  { key: "doodleImage", type: "doodle", data: "doodleImageAsset", clear: "clearDoodleImageAsset", maxBytes: MAX_FRAME_ASSET_BYTES },
 ];
-
-function collectAssetPaths(record) {
-  const paths = ASSET_SLOTS.map(({ key }) => record?.assets?.[key]?.pathname);
-  if (Array.isArray(record?.pendingDeletes)) paths.push(...record.pendingDeletes);
-  return paths.filter((p) => typeof p === "string" && p.length > 0);
-}
 
 function nextWriteWindow(existing, nowMs) {
   const w = existing?.writeWindow;
@@ -44,27 +39,73 @@ function nextWriteWindow(existing, nowMs) {
 
 /** Decides what happens to every image before anything is written, so a bad request changes nothing. */
 function planAssets(payload, active, current) {
-  const plan = { keep: {}, upload: [], missing: [], error: null };
+  const plan = { assets: {}, images: {}, missing: [], error: null };
   for (const slot of ASSET_SLOTS) {
     const stored = current?.[slot.key] || null;
-    plan.keep[slot.key] = null;
-    if (!active[slot.key]) continue;
-    if (payload[slot.data]) {
+    plan.assets[slot.key] = null;
+    if (active[slot.key] && payload[slot.data]) {
       const image = validateImageAsset(payload[slot.data], slot.maxBytes);
       if (!image.ok) {
         plan.error = image.error;
         return plan;
       }
-      if (stored?.hash === image.hash) plan.keep[slot.key] = stored;
-      else plan.upload.push({ slot, image });
-    } else if (!payload[slot.clear]) {
+      plan.assets[slot.key] = { hash: image.hash };
+      if (stored?.hash !== image.hash) plan.images[slot.type] = image;
+      continue;
+    }
+    if (active[slot.key] && !payload[slot.clear]) {
       // The app skips images it believes are already here. Another phone may have replaced them.
       const expected = parseHash(payload.expectedHashes?.[slot.key]);
       if (expected && stored?.hash !== expected) plan.missing.push(slot.key);
-      else plan.keep[slot.key] = stored;
+      plan.assets[slot.key] = stored;
     }
+    if (!plan.assets[slot.key]) plan.images[slot.type] = null;
   }
   return plan;
+}
+
+/** Works out what to save, or why not to. Changes nothing itself, so it can be repeated. */
+function planUpdate(uid, payload, stored, nowMs) {
+  const existing = isTrustedRecord(stored) ? stored : null;
+  const writeWindow = nextWriteWindow(existing, nowMs);
+  if (writeWindow.count > MAX_WRITES_PER_WINDOW) {
+    const retryAfter = Math.ceil((writeWindow.start + WRITE_WINDOW_MS - nowMs) / 1000);
+    return { refusal: { status: 429, retryAfter, body: { error: "Too many updates", code: "rate_limited" } } };
+  }
+
+  const privacy = sanitizePrivacy(payload.privacy);
+  const profileStyle = sanitizeProfileStyle(payload.profileStyle);
+  const avatarFrame = sanitizeAvatarFrame(payload.avatarFrame);
+  const visible = privacy.mode !== "NOBODY";
+  const backdropActive = Boolean(
+    visible && privacy.shareBackdrop && profileStyle?.enabled && profileStyle.mode === "CUSTOM_IMAGE"
+  );
+  const frameActive = Boolean(visible && privacy.shareAvatarFrame && avatarFrame.enabled);
+
+  const plan = planAssets(
+    payload,
+    { backdrop: backdropActive, frameImage: frameActive, doodleImage: frameActive },
+    existing?.assets
+  );
+  if (plan.error) {
+    return { refusal: { status: 400, body: { error: plan.error } } };
+  }
+  if (plan.missing.length > 0) {
+    const body = { error: "Images must be uploaded again", code: "assets_required", missing: plan.missing };
+    return { refusal: { status: 409, body } };
+  }
+
+  const record = {
+    uid,
+    ownerVerified: true,
+    updatedAt: nowMs,
+    writeWindow,
+    privacy,
+    profileStyle,
+    avatarFrame,
+    assets: plan.assets,
+  };
+  return { record, images: plan.images };
 }
 
 export function createProfileHandler(store, session) {
@@ -87,7 +128,7 @@ export function createProfileHandler(store, session) {
       sendAuthError(res, auth);
       return;
     }
-    res.status(200).json(buildVisibleProfileResponse(await store.getProfileRecord(targetUid), auth.uid));
+    res.status(200).json(buildVisibleProfileResponse((await store.getProfile(targetUid)).record, auth.uid));
   }
 
   async function handlePut(req, res) {
@@ -114,81 +155,27 @@ export function createProfileHandler(store, session) {
       return;
     }
 
-    const stored = await store.getProfileRecord(auth.uid);
-    // Images left by whoever occupied this uid before confirmation existed are dropped, not inherited.
-    const existing = isTrustedRecord(stored) ? stored : null;
-
-    const nowMs = Date.now();
-    const writeWindow = nextWriteWindow(existing, nowMs);
-    if (writeWindow.count > MAX_WRITES_PER_WINDOW) {
-      res.setHeader("Retry-After", String(Math.ceil((writeWindow.start + WRITE_WINDOW_MS - nowMs) / 1000)));
-      res.status(429).json({ error: "Too many updates", code: "rate_limited" });
-      return;
-    }
-
-    const privacy = sanitizePrivacy(payload.privacy);
-    const profileStyle = sanitizeProfileStyle(payload.profileStyle);
-    const avatarFrame = sanitizeAvatarFrame(payload.avatarFrame);
-    const visible = privacy.mode !== "NOBODY";
-    const backdropActive = Boolean(
-      visible && privacy.shareBackdrop && profileStyle?.enabled && profileStyle.mode === "CUSTOM_IMAGE"
-    );
-    const frameActive = Boolean(visible && privacy.shareAvatarFrame && avatarFrame.enabled);
-
-    const plan = planAssets(
-      payload,
-      { backdrop: backdropActive, frameImage: frameActive, doodleImage: frameActive },
-      existing?.assets
-    );
-    if (plan.error) {
-      res.status(400).json({ error: plan.error });
-      return;
-    }
-    if (plan.missing.length > 0) {
-      res.status(409).json({ error: "Images must be uploaded again", code: "assets_required", missing: plan.missing });
-      return;
-    }
-
-    const assets = { ...plan.keep };
-    for (const { slot, image } of plan.upload) {
-      assets[slot.key] = await store.putAssetBlob(auth.uid, slot.blobType, image.hash, image.mime, image.ext, image.buffer);
-    }
-
-    const record = {
-      uid: auth.uid,
-      ownerVerified: true,
-      updatedAt: nowMs,
-      writeWindow,
-      privacy,
-      profileStyle,
-      avatarFrame,
-      assets,
-    };
-    const inUse = new Set(collectAssetPaths(record));
-    const obsolete = collectAssetPaths(stored).filter((p) => !inUse.has(p));
-
-    // The record goes first: once it is saved, old images are unreachable even before they are erased.
-    await store.putProfileRecord(auth.uid, record);
-    await store.setFrameOwner(auth.uid, sharesFrame(record));
-
-    let cleanupPending = false;
-    if (obsolete.length > 0) {
-      try {
-        await store.deletePaths(obsolete);
-      } catch {
-        cleanupPending = true;
-        await store.putProfileRecord(auth.uid, { ...record, pendingDeletes: obsolete });
+    for (let attempt = 1; attempt <= SAVE_ATTEMPTS; attempt++) {
+      const { record: stored, version } = await store.getProfile(auth.uid);
+      const { refusal, record, images } = planUpdate(auth.uid, payload, stored, Date.now());
+      if (refusal) {
+        if (refusal.retryAfter) res.setHeader("Retry-After", String(refusal.retryAfter));
+        res.status(refusal.status).json(refusal.body);
+        return;
+      }
+      if (await store.saveProfile(auth.uid, version, record, images)) {
+        res.status(200).json({
+          ok: true,
+          updatedAt: record.updatedAt,
+          backdropHash: record.assets.backdrop?.hash || null,
+          frameImageHash: record.assets.frameImage?.hash || null,
+          doodleImageHash: record.assets.doodleImage?.hash || null,
+        });
+        return;
       }
     }
-
-    res.status(200).json({
-      ok: true,
-      updatedAt: record.updatedAt,
-      cleanupPending,
-      backdropHash: assets.backdrop?.hash || null,
-      frameImageHash: assets.frameImage?.hash || null,
-      doodleImageHash: assets.doodleImage?.hash || null,
-    });
+    // Another phone of the same person kept winning; the app will simply try again later.
+    res.status(503).json({ error: "Profile is being changed elsewhere", code: "busy" });
   }
 
   async function handleDelete(req, res) {
@@ -197,12 +184,7 @@ export function createProfileHandler(store, session) {
       sendAuthError(res, auth);
       return;
     }
-    const stored = await store.getProfileRecord(auth.uid);
-    if (stored) {
-      await store.deletePaths([profilePathname(auth.uid), ...collectAssetPaths(stored)]);
-    }
-    await store.setFrameOwner(auth.uid, false);
-    res.status(200).json({ ok: true, deleted: Boolean(stored) });
+    res.status(200).json({ ok: true, deleted: await store.deleteProfile(auth.uid) });
   }
 
   return withErrorBoundary(async function handler(req, res) {
@@ -221,4 +203,4 @@ export function createProfileHandler(store, session) {
   });
 }
 
-export default createProfileHandler(isBlobConfigured() ? createVercelBlobStore() : null, readSessionConfig());
+export default createProfileHandler(createStoreFromEnv(), readSessionConfig());

@@ -18,17 +18,6 @@ export function canViewerSeeProfile(record, viewerUid) {
   return false;
 }
 
-export function sharesFrame(record) {
-  const privacy = record?.privacy;
-  return Boolean(
-    isTrustedRecord(record) &&
-      privacy &&
-      privacy.mode !== "NOBODY" &&
-      privacy.shareAvatarFrame &&
-      record.avatarFrame?.enabled
-  );
-}
-
 export function buildVisibleProfileResponse(record, viewerUid) {
   if (!canViewerSeeProfile(record, viewerUid)) {
     return { found: false };
@@ -72,7 +61,7 @@ export function buildBatchFrameSummary(record, viewerUid) {
 
 export function canViewerAccessAsset(record, viewerUid, assetType, hash) {
   if (!canViewerSeeProfile(record, viewerUid)) {
-    return null;
+    return false;
   }
   const privacy = record.privacy || {};
   let meta = null;
@@ -83,5 +72,5 @@ export function canViewerAccessAsset(record, viewerUid, assetType, hash) {
   } else if (assetType === "doodle" && privacy.shareAvatarFrame && record.avatarFrame?.enabled) {
     meta = record.assets?.doodleImage;
   }
-  return meta && meta.hash === hash && meta.pathname ? meta : null;
+  return Boolean(meta && meta.hash === hash);
 }

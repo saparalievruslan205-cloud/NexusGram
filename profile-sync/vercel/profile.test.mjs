@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHealthHandler } from "./api/health.js";
+import { readStorageConfig } from "./lib/redis.js";
 import { issueSession, readSessionConfig } from "./lib/session.js";
 import { keyBinding } from "./lib/telegram.js";
 import {
@@ -8,7 +10,7 @@ import {
   SESSION,
   confirmedDevice,
   createApp,
-  createMemoryStore,
+  createFakeRedis,
   makeDevice,
   makeInitData,
   samplePayload,
@@ -19,13 +21,13 @@ const FRIEND = "2002";
 const BLOCKED = "3003";
 
 async function setup(options) {
-  const store = createMemoryStore();
-  const app = createApp(store, options);
-  return { store, app, owner: await confirmedDevice(app, OWNER) };
+  const db = createFakeRedis();
+  const app = createApp(db.store, options);
+  return { db, app, owner: await confirmedDevice(app, OWNER) };
 }
 
 test("only an account confirmed by Telegram gets a session", async (t) => {
-  const app = createApp(createMemoryStore());
+  const app = createApp(createFakeRedis().store);
   const device = makeDevice(OWNER);
   const refused = {
     "signed by someone else": { forged: true },
@@ -60,7 +62,7 @@ test("only an account confirmed by Telegram gets a session", async (t) => {
 });
 
 test("claiming someone's uid opens nothing", async () => {
-  const { store, app, owner } = await setup();
+  const { db, app, owner } = await setup();
   const hash = (await app.put(owner, samplePayload({ mode: "NOBODY" }))).body.backdropHash;
   assert.equal(hash, null, "hidden profiles keep no image on the server");
   const friend = await confirmedDevice(app, FRIEND);
@@ -69,7 +71,7 @@ test("claiming someone's uid opens nothing", async () => {
   assert.equal((await app.view(friend, OWNER)).body.found, true);
 
   const stranger = await confirmedDevice(app, "6006");
-  const before = structuredClone(store.records.get(OWNER));
+  const before = db.record(OWNER);
   for (const claimed of [OWNER, FRIEND]) {
     // Own valid session, no session, and a session signed with a guessed secret.
     for (const token of [stranger.token, null, issueSession(claimed, stranger.pub, "guess".padEnd(40, "x")).token]) {
@@ -81,7 +83,7 @@ test("claiming someone's uid opens nothing", async () => {
       assert.equal((await app.remove(stranger, as)).status, 401);
     }
   }
-  assert.deepEqual(store.records.get(OWNER), before);
+  assert.deepEqual(db.record(OWNER), before);
 
   const stolen = { ...stranger, token: friend.token, uid: FRIEND };
   assert.notEqual((await app.view(stolen, OWNER)).body.found, true, "a session is useless without its device key");
@@ -107,19 +109,17 @@ test("a blocked person stays blocked and can't look anonymously", async () => {
   }
 });
 
-test("a uid occupied before confirmation existed goes back to its owner", async () => {
-  const store = createMemoryStore();
-  const app = createApp(store);
-  store.blobs.set("assets/1001/old.webp", { buffer: FAKE_WEBP, contentType: "image/webp" });
-  store.records.set(OWNER, {
+test("a record without confirmation is shown to nobody and replaced by its owner", async () => {
+  const db = createFakeRedis();
+  const app = createApp(db.store);
+  db.setRecord(OWNER, {
     uid: OWNER,
     ownerPubKey: "squatter",
     privacy: samplePayload().privacy,
     profileStyle: samplePayload().profileStyle,
     avatarFrame: samplePayload().avatarFrame,
-    assets: { backdrop: { pathname: "assets/1001/old.webp", hash: "a".repeat(24), mime: "image/webp" } },
+    assets: { backdrop: { hash: "a".repeat(24) } },
   });
-  store.owners.add(OWNER);
 
   const friend = await confirmedDevice(app, FRIEND);
   assert.equal((await app.view(friend, OWNER)).body.found, false);
@@ -130,105 +130,187 @@ test("a uid occupied before confirmation existed goes back to its owner", async 
   const res = await app.put(owner, samplePayload({ image: null }));
   assert.equal(res.status, 200);
   assert.equal(res.body.backdropHash, null, "the squatter's image is not inherited");
-  assert.equal(store.blobs.size, 0);
-  assert.equal(store.records.get(OWNER).ownerPubKey, undefined);
+  assert.equal(db.record(OWNER).ownerPubKey, undefined);
 });
 
 test("reinstalled app and second phone keep control of the profile", async () => {
-  const { store, app, owner } = await setup();
+  const { db, app, owner } = await setup();
   const first = (await app.put(owner, samplePayload())).body.backdropHash;
   const secondPhone = await confirmedDevice(app, OWNER);
   const otherImage = Buffer.concat([FAKE_WEBP, Buffer.from([1])]);
   const second = await app.put(secondPhone, samplePayload({ image: otherImage }));
   assert.equal(second.status, 200);
-  assert.equal(store.blobs.size, 1, "the replaced image is erased");
+  assert.equal(db.images(OWNER).backdrop.hash, second.body.backdropHash, "the old image is replaced");
 
   // The first phone believes its image is still stored: it must be told to send it again.
   const stale = await app.put(owner, samplePayload({ image: null, expectedHashes: { backdrop: first } }));
   assert.equal(stale.status, 409);
   assert.deepEqual(stale.body.missing, ["backdrop"]);
-  assert.equal(store.records.get(OWNER).assets.backdrop.hash, second.body.backdropHash, "nothing changed yet");
+  assert.equal(db.record(OWNER).assets.backdrop.hash, second.body.backdropHash, "nothing changed yet");
 
   assert.equal((await app.remove(secondPhone)).body.deleted, true);
-  assert.equal(store.records.size + store.blobs.size + store.owners.size, 0);
+  assert.equal(db.size, 0);
+  assert.equal((await app.remove(owner)).body.deleted, false);
 });
 
-test("turning sharing off erases the images, and failures are never reported as success", async () => {
-  const { store, app, owner } = await setup();
+test("two phones saving at once can't mix up their images", async () => {
+  const { db, app, owner } = await setup();
   await app.put(owner, samplePayload());
-  store.failDeletes = true;
-  const hidden = samplePayload({ mode: "NOBODY", image: null });
-  const res = await app.put(owner, hidden);
-  assert.equal(res.body.cleanupPending, true);
-  const friend = await confirmedDevice(app, FRIEND);
-  assert.equal((await app.view(friend, OWNER)).body.found, false, "hidden at once even if erasing failed");
-  assert.equal((await app.remove(owner)).status, 500);
+  const secondPhone = await confirmedDevice(app, OWNER);
+  const otherImage = Buffer.concat([FAKE_WEBP, Buffer.from([1])]);
 
-  store.failDeletes = false;
-  assert.equal((await app.put(owner, hidden)).body.cleanupPending, false);
-  assert.equal(store.blobs.size, 0, "the next sync finishes the clean-up");
-  assert.equal(store.owners.size, 0);
+  // The second phone replaces the image exactly between the first one's reading and saving.
+  db.before = async ([name]) => {
+    if (name !== "EVAL") return;
+    db.before = null;
+    assert.equal((await app.put(secondPhone, samplePayload({ image: otherImage }))).status, 200);
+  };
+  const res = await app.put(owner, samplePayload({ image: null }));
+  assert.equal(res.status, 200);
+  const image = db.images(OWNER).backdrop.hash;
+  assert.equal(db.record(OWNER).assets.backdrop.hash, image);
+  assert.equal(res.body.backdropHash, image, "the first phone decided again from the new state");
+  assert.equal((await app.art(owner, OWNER, "backdrop", image)).status, 200);
+
+  // Somebody always gets in first: give up instead of looping or overwriting.
+  let changes = 0;
+  db.before = async ([name]) => {
+    if (name === "EVAL") db.setRecord(OWNER, { ...db.record(OWNER), updatedAt: ++changes });
+  };
+  assert.equal((await app.put(owner, samplePayload({ image: null }))).body.code, "busy");
+  assert.equal(db.record(OWNER).updatedAt, 3);
+});
+
+test("an image replaced after the access check isn't handed out", async () => {
+  const { db, app, owner } = await setup();
+  const image = (await app.put(owner, samplePayload())).body.backdropHash;
+  const friend = await confirmedDevice(app, FRIEND);
+  db.before = async ([name]) => {
+    if (name !== "HGET") return;
+    db.before = null;
+    await app.put(owner, samplePayload({ blockIds: [FRIEND], image: Buffer.concat([FAKE_WEBP, Buffer.from([1])]) }));
+  };
+  assert.equal((await app.art(friend, OWNER, "backdrop", image)).status, 404);
+});
+
+test("turning sharing off erases the images, and failures are never reported as success", async (t) => {
+  const { db, app, owner } = await setup();
+  const frame = { frameImageAsset: { dataBase64: FAKE_WEBP.toString("base64") } };
+  await app.put(owner, samplePayload(frame));
+  assert.deepEqual(Object.keys(db.images(OWNER)).sort(), ["backdrop", "frame"]);
+  const before = db.record(OWNER);
+
+  const log = t.mock.method(console, "error", () => {});
+  db.failWith = `ERR max requests limit exceeded. Limit: 500000, Usage: 500001, command was: GET profile:${OWNER}`;
+  const hidden = samplePayload({ mode: "NOBODY", image: null });
+  for (const res of [await app.put(owner, hidden), await app.remove(owner), await app.frames(owner, [FRIEND])]) {
+    assert.equal(res.status, 500);
+    assert.equal(res.body.code, "storage_error");
+  }
+  const logged = log.mock.calls.map((call) => call.arguments.join(" "));
+  assert.match(logged[0], /max requests limit exceeded$/);
+  assert.ok(!logged.join().includes(OWNER), "user ids stay out of the logs");
+  db.failWith = null;
+  assert.deepEqual(db.record(OWNER), before);
+
+  assert.equal((await app.put(owner, hidden)).status, 200);
+  assert.deepEqual(db.images(OWNER), {});
+  const friend = await confirmedDevice(app, FRIEND);
+  assert.equal((await app.view(friend, OWNER)).body.found, false);
 });
 
 test("only the list used by the chosen mode is stored", async () => {
-  const { store, app, owner } = await setup();
+  const { db, app, owner } = await setup();
   const lists = { allowIds: [FRIEND], blockIds: [BLOCKED] };
   const stored = async (mode) => {
     await app.put(owner, samplePayload({ mode, ...lists }));
-    const { allowIds, blockIds } = store.records.get(OWNER).privacy;
+    const { allowIds, blockIds } = db.record(OWNER).privacy;
     return [allowIds, blockIds];
   };
   assert.deepEqual(await stored("EVERYBODY"), [[], [BLOCKED]]);
   assert.deepEqual(await stored("ONLY_ALLOWED"), [[FRIEND], []]);
   assert.deepEqual(await stored("NOBODY"), [[], []]);
   await stored("SOMETHING_NEW");
-  assert.equal(store.records.get(OWNER).privacy.mode, "NOBODY", "an unknown mode hides instead of exposing");
+  assert.equal(db.record(OWNER).privacy.mode, "NOBODY", "an unknown mode hides instead of exposing");
 });
 
-test("a screen of 30 avatars costs one storage read, then none for a minute", async () => {
+test("a screen of 30 avatars costs one command, then none for a minute", async () => {
   let now = 1_000_000;
-  const { store, app, owner } = await setup({ now: () => now });
+  const { db, app, owner } = await setup({ now: () => now });
   await app.put(owner, samplePayload());
   const friend = await confirmedDevice(app, FRIEND);
-  const strangers = Array.from({ length: 30 }, (_, i) => String(5000 + i));
-  store.reads.records = 0;
+  const strangers = Array.from({ length: 29 }, (_, i) => String(5000 + i));
+  db.commands = [];
 
-  await app.frames(friend, strangers);
-  assert.deepEqual(store.reads, { records: 0, index: 1 });
-  await app.frames(friend, [OWNER, ...strangers]);
-  await app.frames(friend, [OWNER, ...strangers]);
-  assert.deepEqual(store.reads, { records: 1, index: 1 });
+  for (let i = 0; i < 3; i++) {
+    const { frames } = (await app.frames(friend, [OWNER, ...strangers])).body;
+    assert.deepEqual(Object.keys(frames), [OWNER]);
+  }
+  assert.deepEqual(db.commands, ["MGET"]);
+  await app.frames(friend, [OWNER, "7777"]);
+  assert.deepEqual(db.commands, ["MGET", "MGET"], "only the new person is looked up");
+  await app.frames(friend, []);
+  assert.equal(db.commands.length, 2);
 
   await app.put(owner, samplePayload({ mode: "NOBODY" }));
   now += 61_000;
   assert.deepEqual((await app.frames(friend, [OWNER])).body.frames, {}, "hiding a frame takes effect within a minute");
 });
 
-test("app versions without confirmation get empty answers and cost no reads", async () => {
-  const { store, app, owner } = await setup();
+test("app versions without confirmation get empty answers and cost no commands", async () => {
+  const { db, app, owner } = await setup();
   await app.put(owner, samplePayload());
   const old = makeDevice(FRIEND);
-  store.reads.records = 0;
+  db.commands = [];
   assert.deepEqual((await app.call("batch", old, "GET", "/v1/profiles")).body, { frames: {} });
   assert.deepEqual((await app.view(old, OWNER)).body, { found: false });
-  assert.deepEqual(store.reads, { records: 0, index: 0 });
+  assert.deepEqual(db.commands, []);
+});
+
+test("the health page tells when the storage stopped answering", async (t) => {
+  t.mock.method(console, "error", () => {});
+  let now = 0;
+  const db = createFakeRedis();
+  const ask = async (handler) => {
+    let body;
+    await handler({}, { setHeader() {}, status() { return this; }, json: (value) => (body = value) });
+    return body;
+  };
+  const health = createHealthHandler(db.store, SESSION, { now: () => now });
+  assert.deepEqual(await ask(health), { ok: true, service: "nexusgram-profiles", storage: "ok", ownershipCheck: true });
+  await ask(health);
+  assert.equal(db.commands.length, 1, "visitors can't use up the limit through this page");
+  db.failWith = "ERR max requests limit exceeded";
+  now += 61_000;
+  const broken = await ask(health);
+  assert.equal(broken.storage, "unavailable");
+  assert.equal(broken.ok, false);
+  assert.equal((await ask(createHealthHandler(null, null))).storage, "not_configured");
+});
+
+test("storage settings are found under both names", () => {
+  const url = "https://x.upstash.io";
+  assert.deepEqual(readStorageConfig({ KV_REST_API_URL: url, KV_REST_API_TOKEN: "t" }), { url, token: "t" });
+  assert.deepEqual(readStorageConfig({ UPSTASH_REDIS_REST_URL: url, UPSTASH_REDIS_REST_TOKEN: "t" }), { url, token: "t" });
+  assert.equal(readStorageConfig({ KV_REST_API_URL: url }), null);
+  assert.equal(readStorageConfig({ KV_REST_API_URL: "http://x.upstash.io", KV_REST_API_TOKEN: "t" }), null);
 });
 
 test("without bot settings nothing is trusted", async () => {
-  const store = createMemoryStore();
-  const app = createApp(store, { session: null });
+  const db = createFakeRedis();
+  const app = createApp(db.store, { session: null });
   const device = makeDevice(OWNER);
   assert.equal((await app.confirm(device)).status, 503);
   const token = issueSession(OWNER, device.pub, SESSION.secret).token;
   assert.equal((await app.put(device, samplePayload(), { token })).status, 503);
-  assert.equal(store.records.size, 0);
+  assert.equal(db.size, 0);
   assert.equal(readSessionConfig({}), null);
   assert.equal(readSessionConfig({ NEXUS_TELEGRAM_BOT_ID: BOT_ID, NEXUS_SESSION_SECRET: "short" }), null);
   assert.ok(readSessionConfig({ NEXUS_TELEGRAM_BOT_ID: BOT_ID, NEXUS_SESSION_SECRET: SESSION.secret }));
 });
 
 test("expired sessions, stale requests, altered bodies and bad images are refused", async () => {
-  const { store, app, owner } = await setup();
+  const { db, app, owner } = await setup();
   const nowMs = Date.now();
   const expired = issueSession(OWNER, owner.pub, SESSION.secret, nowMs - 8 * 24 * 3600 * 1000).token;
   assert.equal((await app.put(owner, samplePayload(), { token: expired })).body.code, "session_required");
@@ -236,7 +318,7 @@ test("expired sessions, stale requests, altered bodies and bad images are refuse
   const tampered = Buffer.from(JSON.stringify({ ids: [FRIEND] }));
   assert.equal((await app.frames(owner, [OWNER], { tamper: tampered })).status, 401);
   assert.equal((await app.put(owner, samplePayload({ image: Buffer.from("MZ not an image at all") }))).status, 400);
-  assert.equal(store.records.size, 0);
+  assert.equal(db.size, 0);
 });
 
 test("one account can't flood the storage with writes", async () => {

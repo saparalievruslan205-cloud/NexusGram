@@ -1,138 +1,76 @@
-import crypto from "node:crypto";
+import { createRedis, readStorageConfig } from "./redis.js";
 
-const FRAME_INDEX_PATH = "index/frame-owners.json";
-const FRAME_INDEX_ATTEMPTS = 5;
+export const IMAGE_TYPES = ["backdrop", "frame", "doodle"];
 
-let blobSdkPromise = null;
-async function getBlobSdk() {
-  if (!blobSdkPromise) {
-    blobSdkPromise = import("@vercel/blob");
-  }
-  return blobSdkPromise;
-}
+const profileKey = (uid) => `profile:${uid}`;
+const imagesKey = (uid) => `images:${uid}`;
 
-export function isBlobConfigured() {
-  return Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
-}
+/**
+ * Saves a profile and its images in one step, but only if the profile is still the one the
+ * decision was based on. Otherwise two phones saving at once could mix up each other's images.
+ * ARGV: previous record, new record, then pairs of image type and value ("" erases the image).
+ */
+export const SAVE_SCRIPT = `
+if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2])
+for i = 3, #ARGV, 2 do
+  if ARGV[i + 1] == '' then
+    redis.call('HDEL', KEYS[2], ARGV[i])
+  else
+    redis.call('HSET', KEYS[2], ARGV[i], ARGV[i + 1])
+  end
+end
+return 1`;
 
-export function profilePathname(uid) {
-  return `profiles/${uid}.json`;
-}
-
-// The SDK never sets err.name, so its errors have to be recognised by class.
-async function isNotFound(err) {
-  const { BlobNotFoundError } = await getBlobSdk();
-  return err instanceof BlobNotFoundError;
-}
-
-async function isWriteConflict(err) {
-  const { BlobPreconditionFailedError } = await getBlobSdk();
-  return err instanceof BlobPreconditionFailedError;
-}
-
-async function readJson(pathname) {
-  const { get } = await getBlobSdk();
-  try {
-    const result = await get(pathname, { access: "private", useCache: false });
-    if (!result || result.statusCode !== 200 || !result.stream) {
-      return null;
-    }
-    const text = await new Response(result.stream).text();
-    return text ? { value: JSON.parse(text), etag: result.blob?.etag } : null;
-  } catch (err) {
-    if (await isNotFound(err)) return null;
-    throw err;
-  }
-}
-
-export function createVercelBlobStore() {
+export function createStore(redis) {
   return {
-    async getProfileRecord(uid) {
-      return (await readJson(profilePathname(uid)))?.value ?? null;
+    /** `version` goes back to `saveProfile` to prove that nothing changed in between. */
+    async getProfile(uid) {
+      const version = (await redis("GET", profileKey(uid))) ?? "";
+      return { record: version ? JSON.parse(version) : null, version };
     },
 
-    async putProfileRecord(uid, record) {
-      const { put } = await getBlobSdk();
-      await put(profilePathname(uid), JSON.stringify(record), {
-        access: "private",
-        contentType: "application/json",
-        addRandomSuffix: false,
-        allowOverwrite: true,
-        cacheControlMaxAge: 0,
-      });
+    /** One command however many people are asked about; null for those without a profile. */
+    async getProfiles(uids) {
+      const values = await redis("MGET", ...uids.map(profileKey));
+      return values.map((value) => (value ? JSON.parse(value) : null));
     },
 
-    /** Uids that currently share an avatar frame, so a batch never reads records of non-users. */
-    async getFrameOwners() {
-      const uids = (await readJson(FRAME_INDEX_PATH))?.value?.uids;
-      return new Set(Array.isArray(uids) ? uids : []);
+    /**
+     * `images` maps an image type to `{ hash, mime, buffer }`, or to null to erase it. Types left
+     * out stay as they are. Returns false if somebody else saved this profile first.
+     */
+    async saveProfile(uid, version, record, images) {
+      const args = Object.entries(images).flatMap(([type, image]) => [
+        type,
+        image ? JSON.stringify({ hash: image.hash, mime: image.mime, data: image.buffer.toString("base64") }) : "",
+      ]);
+      const saved = await redis(
+        "EVAL", SAVE_SCRIPT, "2", profileKey(uid), imagesKey(uid), version, JSON.stringify(record), ...args
+      );
+      return saved === 1;
     },
 
-    /** Conditional writes keep two people publishing at once from erasing each other. */
-    async setFrameOwner(uid, sharesFrame) {
-      const { put } = await getBlobSdk();
-      for (let attempt = 1; ; attempt++) {
-        const current = await readJson(FRAME_INDEX_PATH);
-        const uids = new Set(Array.isArray(current?.value?.uids) ? current.value.uids : []);
-        if (uids.has(uid) === sharesFrame) return;
-        if (sharesFrame) uids.add(uid);
-        else uids.delete(uid);
-        try {
-          await put(FRAME_INDEX_PATH, JSON.stringify({ uids: [...uids] }), {
-            access: "private",
-            contentType: "application/json",
-            addRandomSuffix: false,
-            cacheControlMaxAge: 0,
-            ...(current?.etag ? { allowOverwrite: true, ifMatch: current.etag } : { allowOverwrite: Boolean(current) }),
-          });
-          return;
-        } catch (err) {
-          // Losing the race to create the very first index has no error class of its own.
-          const conflict = !current || (await isWriteConflict(err));
-          if (!conflict || attempt >= FRAME_INDEX_ATTEMPTS) throw err;
-          await new Promise((resolve) => setTimeout(resolve, 40 * attempt + Math.random() * 60));
-        }
-      }
+    async getImage(uid, type) {
+      const value = await redis("HGET", imagesKey(uid), type);
+      if (!value) return null;
+      const { hash, mime, data } = JSON.parse(value);
+      return { hash, mime, buffer: Buffer.from(data, "base64") };
     },
 
-    async putAssetBlob(uid, assetType, hash, mime, ext, buffer) {
-      const { put } = await getBlobSdk();
-      const rand = crypto.randomBytes(6).toString("hex");
-      const pathname = `assets/${uid}/${assetType}_${hash}_${rand}.${ext}`;
-      await put(pathname, buffer, {
-        access: "private",
-        contentType: mime,
-        addRandomSuffix: false,
-        allowOverwrite: true,
-        cacheControlMaxAge: 31536000,
-      });
-      return { pathname, hash, mime };
+    /** Everything about a person lives under these two keys, so nothing can be left behind. */
+    async deleteProfile(uid) {
+      return (await redis("DEL", profileKey(uid), imagesKey(uid))) > 0;
     },
 
-    async getAssetBytes(pathname) {
-      const { get } = await getBlobSdk();
-      try {
-        const result = await get(pathname, { access: "private" });
-        if (!result || result.statusCode !== 200 || !result.stream) {
-          return null;
-        }
-        const buf = Buffer.from(await new Response(result.stream).arrayBuffer());
-        return {
-          buffer: buf,
-          contentType: result.blob?.contentType || "application/octet-stream",
-        };
-      } catch (err) {
-        if (await isNotFound(err)) return null;
-        throw err;
-      }
-    },
-
-    /** Throws on failure: callers must never report data as deleted when it isn't. */
-    async deletePaths(pathnames) {
-      const valid = (pathnames || []).filter((p) => typeof p === "string" && p.length > 0);
-      if (valid.length === 0) return;
-      const { del } = await getBlobSdk();
-      await del(valid);
+    /** A real read: unlike PING it also fails when the plan's limit is used up. */
+    async check() {
+      await redis("GET", "health");
     },
   };
+}
+
+export function createStoreFromEnv(env = process.env) {
+  const config = readStorageConfig(env);
+  return config ? createStore(createRedis(config)) : null;
 }

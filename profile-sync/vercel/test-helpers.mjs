@@ -4,9 +4,12 @@ import { createProfileHandler } from "./api/profile.js";
 import { createProfilesBatchHandler } from "./api/profiles.js";
 import { createSessionHandler } from "./api/session.js";
 import { canonicalMessage } from "./lib/auth.js";
+import { createRedis } from "./lib/redis.js";
+import { SAVE_SCRIPT, createStore } from "./lib/store.js";
 import { keyBinding } from "./lib/telegram.js";
 
 export const BOT_ID = "7000000001";
+export const STORAGE = { url: "https://fake.upstash.io", token: "test-only-token" };
 export const SESSION = { botId: BOT_ID, secret: "test-only-secret-".padEnd(40, "x") };
 
 // Stands in for Telegram's own signing key; the real one is never available to tests.
@@ -21,50 +24,60 @@ export const FAKE_WEBP = Buffer.concat([
   Buffer.alloc(16, 0x42),
 ]);
 
-export function createMemoryStore() {
-  const records = new Map();
-  const blobs = new Map();
-  const owners = new Set();
-  const reads = { records: 0, index: 0 };
-  const store = {
-    records,
-    blobs,
-    owners,
-    reads,
-    failDeletes: false,
-    async getProfileRecord(uid) {
-      reads.records++;
-      return records.has(uid) ? structuredClone(records.get(uid)) : null;
-    },
-    async putProfileRecord(uid, record) {
-      records.set(uid, structuredClone(record));
-    },
-    async getFrameOwners() {
-      reads.index++;
-      return new Set(owners);
-    },
-    async setFrameOwner(uid, sharesFrame) {
-      if (sharesFrame) owners.add(uid);
-      else owners.delete(uid);
-    },
-    async putAssetBlob(uid, assetType, hash, mime, ext, buffer) {
-      const pathname = `assets/${uid}/${assetType}_${hash}.${ext}`;
-      blobs.set(pathname, { buffer: Buffer.from(buffer), contentType: mime });
-      return { pathname, hash, mime };
-    },
-    async getAssetBytes(pathname) {
-      return blobs.get(pathname) || null;
-    },
-    async deletePaths(pathnames) {
-      if (store.failDeletes) throw new Error("storage is down");
-      for (const p of pathnames) {
-        blobs.delete(p);
-        const m = /^profiles\/([0-9]+)\.json$/.exec(p);
-        if (m) records.delete(m[1]);
+/**
+ * Stands in for Upstash behind its REST API, so the real storage code runs in tests. `commands`
+ * lists what a real database would have been billed for.
+ */
+export function createFakeRedis() {
+  const strings = new Map();
+  const hashes = new Map();
+  const run = {
+    GET: (key) => strings.get(key) ?? null,
+    MGET: (...keys) => keys.map((key) => strings.get(key) ?? null),
+    HGET: (key, field) => hashes.get(key)?.get(field) ?? null,
+    DEL: (...keys) => keys.filter((key) => [strings.delete(key), hashes.delete(key)].includes(true)).length,
+    EVAL(script, keyCount, profile, images, previous, next, ...pairs) {
+      if (script !== SAVE_SCRIPT || keyCount !== "2") throw new Error("ERR unknown script");
+      if ((strings.get(profile) ?? "") !== previous) return 0;
+      strings.set(profile, next);
+      const fields = hashes.get(images) ?? new Map();
+      for (let i = 0; i < pairs.length; i += 2) {
+        if (pairs[i + 1] === "") fields.delete(pairs[i]);
+        else fields.set(pairs[i], pairs[i + 1]);
       }
+      // Redis keeps no empty hashes.
+      if (fields.size > 0) hashes.set(images, fields);
+      else hashes.delete(images);
+      return 1;
     },
   };
-  return store;
+  const db = {
+    commands: [],
+    /** An error text that makes every command fail. */
+    failWith: null,
+    /** Runs before each command, to let something happen in between. */
+    before: null,
+    async fetch(url, { method, headers, body }) {
+      const reply = (status, value) => new Response(JSON.stringify(value), { status });
+      if (url !== STORAGE.url || method !== "POST" || headers.Authorization !== `Bearer ${STORAGE.token}`) {
+        return reply(401, { error: "WRONGPASS invalid or missing auth token" });
+      }
+      const command = JSON.parse(body);
+      if (!command.every((part) => typeof part === "string")) return reply(400, { error: "ERR not a string" });
+      if (db.failWith) return reply(400, { error: db.failWith });
+      await db.before?.(command);
+      db.commands.push(command[0]);
+      return reply(200, { result: run[command[0]](...command.slice(1)) });
+    },
+    get size() {
+      return strings.size + hashes.size;
+    },
+    record: (uid) => (strings.has(`profile:${uid}`) ? JSON.parse(strings.get(`profile:${uid}`)) : undefined),
+    setRecord: (uid, record) => strings.set(`profile:${uid}`, JSON.stringify(record)),
+    images: (uid) => Object.fromEntries([...(hashes.get(`images:${uid}`) ?? [])].map(([k, v]) => [k, JSON.parse(v)])),
+  };
+  db.store = createStore(createRedis(STORAGE, { fetch: db.fetch }));
+  return db;
 }
 
 export function makeDevice(uid) {

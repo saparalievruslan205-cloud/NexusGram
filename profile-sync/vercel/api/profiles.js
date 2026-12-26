@@ -3,7 +3,7 @@ import { createFrameCache } from "../lib/frame-cache.js";
 import { withErrorBoundary } from "../lib/http.js";
 import { buildBatchFrameSummary } from "../lib/privacy.js";
 import { authenticate, readSessionConfig, sendAuthError } from "../lib/session.js";
-import { createVercelBlobStore, isBlobConfigured } from "../lib/store.js";
+import { createStoreFromEnv } from "../lib/store.js";
 
 const MAX_BATCH_IDS = 32;
 const MAX_BODY_BYTES = 4 * 1024;
@@ -57,16 +57,14 @@ export function createProfilesBatchHandler(store, session, cacheOptions) {
     const ids = [...new Set(rawIds.map(parseUid).filter(Boolean))].slice(0, MAX_BATCH_IDS);
 
     const frames = {};
-    await Promise.all(
-      ids.map(async (targetUid) => {
-        const summary = buildBatchFrameSummary(await cache.getRecord(targetUid), auth.uid);
-        if (summary) {
-          frames[targetUid] = summary;
-        }
-      })
-    );
+    for (const [targetUid, record] of await cache.getRecords(ids)) {
+      const summary = buildBatchFrameSummary(record, auth.uid);
+      if (summary) {
+        frames[targetUid] = summary;
+      }
+    }
     res.status(200).json({ frames });
   });
 }
 
-export default createProfilesBatchHandler(isBlobConfigured() ? createVercelBlobStore() : null, readSessionConfig());
+export default createProfilesBatchHandler(createStoreFromEnv(), readSessionConfig());

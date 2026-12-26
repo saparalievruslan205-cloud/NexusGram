@@ -2,9 +2,7 @@ import { parseHash, parseUid } from "../lib/auth.js";
 import { withErrorBoundary } from "../lib/http.js";
 import { canViewerAccessAsset } from "../lib/privacy.js";
 import { authenticate, readSessionConfig, sendAuthError } from "../lib/session.js";
-import { createVercelBlobStore, isBlobConfigured } from "../lib/store.js";
-
-const VALID_ASSET_TYPES = new Set(["backdrop", "frame", "doodle"]);
+import { IMAGE_TYPES, createStoreFromEnv } from "../lib/store.js";
 
 export function createArtHandler(store, session) {
   return withErrorBoundary(async function handler(req, res) {
@@ -22,7 +20,7 @@ export function createArtHandler(store, session) {
     let assetType = String(req.query?.assetType || parsedUrl.searchParams.get("assetType") || "").trim();
     let hash = parseHash(req.query?.hash || parsedUrl.searchParams.get("hash"));
 
-    if (!targetUid || !VALID_ASSET_TYPES.has(assetType) || !hash) {
+    if (!targetUid || !IMAGE_TYPES.includes(assetType) || !hash) {
       const m = /^\/(?:api\/)?v1\/art\/([1-9][0-9]{0,18})\/(backdrop|frame|doodle)\/([a-f0-9]{16,64})$/.exec(
         parsedUrl.pathname
       );
@@ -42,23 +40,23 @@ export function createArtHandler(store, session) {
       return;
     }
 
-    const targetRecord = await store.getProfileRecord(targetUid);
-    const meta = canViewerAccessAsset(targetRecord, auth.uid, assetType, hash);
-    if (!meta) {
+    const { record } = await store.getProfile(targetUid);
+    if (!canViewerAccessAsset(record, auth.uid, assetType, hash)) {
       res.status(403).json({ error: "Forbidden" });
       return;
     }
 
-    const asset = await store.getAssetBytes(meta.pathname);
-    if (!asset) {
+    // The owner may have replaced the image since the check above: access was given to this one only.
+    const image = await store.getImage(targetUid, assetType);
+    if (image?.hash !== hash) {
       res.status(404).json({ error: "Asset not found" });
       return;
     }
 
-    res.setHeader("Content-Type", meta.mime || asset.contentType || "application/octet-stream");
+    res.setHeader("Content-Type", image.mime);
     res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
-    res.status(200).send(asset.buffer);
+    res.status(200).send(image.buffer);
   });
 }
 
-export default createArtHandler(isBlobConfigured() ? createVercelBlobStore() : null, readSessionConfig());
+export default createArtHandler(createStoreFromEnv(), readSessionConfig());
