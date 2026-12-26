@@ -12,4 +12,21 @@
     <string name="NexusPushOpenAutoStart">Открыть настройки автозапуска</string>
     <string name="NexusPushOpenBatteryOptimization">Отключить оптимизацию батареи</string>
     <string name="NexusPushOpenBackgroundActivity">Настройки фоновой активности</string>
+    <string name="NexusPushWebPushStatusTitle">Статус FCM WebPush</string>
+    <string name="NexusPushWebPushStatusActiveE2ee">Активен (E2EE через FCM)</string>
+    <string name="NexusPushWebPushStatusActiveWake">Активен (только пробуждение FCM)</string>
+    <string name="NexusPushWebPushStatusNoFirebase">Firebase не настроен (только MTProto)</string>
+    <string name="NexusPushWebPushStatusNoRelay">URL релея не задан (только MTProto)</string>
+    <string name="NexusPushWebPushStatusDisabled">Отключён (только MTProto)</string>
+    <string name="NexusPushWebPushStatusPending">Настроен (ожидание FCM-токена)</string>
+    <string name="NexusPushWebPushEnableTitle">Мгновенный FCM WebPush (E2EE)</string>
+    <string name="NexusPushWebPushEnableSummary">Будит клиент через Google FCM, даже когда ColorOS/HyperOS рвёт сокеты в фоне. Сквозное шифрование ключами P-256 только на устройстве.</string>
+    <string name="NexusPushWebPushWakeOnlyTitle">Только пробуждение (без шифртекста)</string>
+    <string name="NexusPushWebPushWakeOnlySummary">Релей отбрасывает шифртекст и шлёт в FCM лишь сигнал пробуждения. Сообщения загружаются напрямую по MTProto.</string>
+    <string name="NexusPushWebPushRelayTitle">Сервер WebPush-релея</string>
+    <string name="NexusPushWebPushRelayDefault">По умолчанию</string>
+    <string name="NexusPushWebPushRelayNotSet">Не задан</string>
+    <string name="NexusPushWebPushRelayHttpsError">Адрес релея должен начинаться с https://</string>
+    <string name="NexusPushWebPushPrivacyDialogTitle">Безопасность FCM WebPush</string>
+    <string name="NexusPushWebPushPrivacyDialogBody">Telegram шифрует каждое WebPush-уведомление на своих серверах парой ключей P-256, созданной локально на твоём телефоне. Приватный ключ никогда не покидает устройство — ни релей, ни Google Firebase не могут прочитать текст, отправителя или ID чата.\n\nВ режиме «Только пробуждение» в Firebase не попадает даже шифртекст: отправляется пустой сигнал, после чего клиент сам забирает сообщения напрямую по MTProto.\n\nФункцию можно в любой момент отключить или указать адрес своего open-source релея.</string>
 </resources>

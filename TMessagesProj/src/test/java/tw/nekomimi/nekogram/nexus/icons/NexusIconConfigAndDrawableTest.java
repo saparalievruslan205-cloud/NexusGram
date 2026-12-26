@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.util.SparseIntArray;
+import android.widget.ImageView;
 
 import org.json.JSONObject;
 import org.junit.After;
@@ -255,6 +256,16 @@ public class NexusIconConfigAndDrawableTest {
             NexusIconDrawable tinted = new NexusIconDrawable(tintedEntry, 24);
             tinted.setColorFilter(filter);
             assertEquals("Tinted drawable must apply external ColorFilter", filter, tinted.getEffectiveColorFilter());
+
+            ImageView iv = new ImageView(RuntimeEnvironment.getApplication());
+            assertFalse(NexusIconManager.hasUntintedCustomIcon(iv));
+            iv.setImageDrawable(untinted);
+            assertTrue("Untinted NexusIconDrawable must be detected to skip monochrome hardware layer",
+                    NexusIconManager.hasUntintedCustomIcon(iv));
+            iv.setImageDrawable(tinted);
+            assertFalse("Explicitly tinted NexusIconDrawable allows monochrome tint/layer",
+                    NexusIconManager.hasUntintedCustomIcon(iv));
+            assertFalse(NexusIconManager.hasUntintedCustomIcon(null));
         } finally {
             bmp.recycle();
         }

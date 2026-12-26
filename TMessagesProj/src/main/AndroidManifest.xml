@@ -710,6 +710,7 @@
             <intent-filter>
                 <action android:name="org.telegram.start" />
                 <action android:name="tw.nekomimi.nekogram.nexus.push.WATCHDOG_TICK" />
+                <action android:name="tw.nekomimi.nekogram.nexus.push.HEARTBEAT" />
             </intent-filter>
         </receiver>
 

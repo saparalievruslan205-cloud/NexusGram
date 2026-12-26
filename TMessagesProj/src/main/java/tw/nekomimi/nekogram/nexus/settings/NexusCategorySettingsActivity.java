@@ -13,6 +13,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.DownloadController;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsService;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
@@ -26,6 +27,7 @@ import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
+import org.telegram.ui.PrivacyUsersActivity;
 import org.telegram.ui.RoundVideoSettingsActivity;
 
 import java.util.ArrayList;
@@ -51,6 +53,9 @@ import tw.nekomimi.nekogram.nexus.reactions.NexusQuickReactionsConfig;
 import tw.nekomimi.nekogram.nexus.push.NexusPushConfig;
 import tw.nekomimi.nekogram.nexus.push.NexusPushWatchdog;
 import tw.nekomimi.nekogram.nexus.push.NexusRomOptimizationHelper;
+import tw.nekomimi.nekogram.nexus.push.NexusWebPushManager;
+import tw.nekomimi.nekogram.nexus.social.NexusSocialProfileConfig;
+import tw.nekomimi.nekogram.nexus.social.NexusSocialProfileManager;
 import tw.nekomimi.nekogram.playback.MediaPlaybackResumeStore;
 import tw.nekomimi.nekogram.roundvideo.RoundVideoQualityConfig;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
@@ -92,6 +97,17 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
 
     // Privacy & Notifications
     private final int hideSponsoredRow = rowId++;
+    private final int socialShareBackdropRow = rowId++;
+    private final int socialShareAvatarFrameRow = rowId++;
+    private final int socialVisibilityModeRow = rowId++;
+    private final int socialNeverShareRow = rowId++;
+    private final int socialAlwaysShareRow = rowId++;
+    private final int socialShowOthersRow = rowId++;
+    private final int socialSyncNowRow = rowId++;
+    private final int pushWebPushStatusRow = rowId++;
+    private final int pushWebPushEnableRow = rowId++;
+    private final int pushWebPushWakeOnlyRow = rowId++;
+    private final int pushWebPushRelayRow = rowId++;
     private final int pushKeepAliveRow = rowId++;
     private final int pushAggressiveReconnectRow = rowId++;
     private final int pushOpenAutoStartRow = rowId++;
@@ -295,12 +311,85 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
         ).slug("hideSponsored").setChecked(NekoConfig.hideSponsored));
         items.add(UItem.asShadow(null));
 
+        items.add(UItem.asHeader(LocaleController.getString(R.string.NexusSubgroupSocialProfile)));
+        fillSocialProfileItems(items);
+        items.add(UItem.asShadow(LocaleController.getString(R.string.NexusSocialPrivacyFooter)));
+
         items.add(UItem.asHeader(LocaleController.getString(R.string.NexusSubgroupPushService)));
         fillPushNotificationItems(items);
         items.add(UItem.asShadow(null));
     }
 
+    private void fillSocialProfileItems(ArrayList<UItem> items) {
+        long selfUid = getUserConfig() != null ? getUserConfig().getClientUserId() : 0L;
+        NexusSocialProfileConfig.VisibilityMode mode = NexusSocialProfileConfig.getVisibilityMode();
+        items.add(UItem.asCheck(
+                socialShareBackdropRow,
+                LocaleController.getString(R.string.NexusSocialShareBackdropTitle),
+                LocaleController.getString(R.string.NexusSocialShareBackdropSummary)
+        ).slug("nexusSocialShareBackdrop").setChecked(NexusSocialProfileConfig.isShareBackdropEnabled()));
+        items.add(UItem.asCheck(
+                socialShareAvatarFrameRow,
+                LocaleController.getString(R.string.NexusSocialShareAvatarFrameTitle),
+                LocaleController.getString(R.string.NexusSocialShareAvatarFrameSummary)
+        ).slug("nexusSocialShareAvatarFrame").setChecked(NexusSocialProfileConfig.isShareAvatarFrameEnabled()));
+        items.add(TextSettingsCellFactory.of(
+                socialVisibilityModeRow,
+                LocaleController.getString(R.string.NexusSocialVisibilityTitle),
+                formatSocialVisibilityMode(mode)
+        ).slug("nexusSocialVisibilityMode"));
+        if (mode == NexusSocialProfileConfig.VisibilityMode.EVERYBODY) {
+            items.add(TextSettingsCellFactory.of(
+                    socialNeverShareRow,
+                    LocaleController.getString(R.string.NexusSocialNeverShareTitle),
+                    formatUsersCount(NexusSocialProfileConfig.getBlockUserIds(selfUid).size())
+            ).slug("nexusSocialNeverShare"));
+        } else if (mode == NexusSocialProfileConfig.VisibilityMode.ONLY_ALLOWED) {
+            items.add(TextSettingsCellFactory.of(
+                    socialAlwaysShareRow,
+                    LocaleController.getString(R.string.NexusSocialAlwaysShareTitle),
+                    formatUsersCount(NexusSocialProfileConfig.getAllowUserIds(selfUid).size())
+            ).slug("nexusSocialAlwaysShare"));
+        }
+        items.add(UItem.asCheck(
+                socialShowOthersRow,
+                LocaleController.getString(R.string.NexusSocialShowOthersTitle),
+                LocaleController.getString(R.string.NexusSocialShowOthersSummary)
+        ).slug("nexusSocialShowOthers").setChecked(NexusSocialProfileConfig.isShowOthersEnabled()));
+        items.add(TextDetailSettingsCellFactory.of(
+                socialSyncNowRow,
+                LocaleController.getString(R.string.NexusSocialSyncNowTitle),
+                formatSocialSyncSubtitle(selfUid)
+        ).slug("nexusSocialSyncNow"));
+    }
+
     private void fillPushNotificationItems(ArrayList<UItem> items) {
+        Context ctx = getParentActivity();
+        if (ctx == null) {
+            ctx = ApplicationLoader.applicationContext;
+        }
+        items.add(TextDetailSettingsCellFactory.of(
+                pushWebPushStatusRow,
+                LocaleController.getString(R.string.NexusPushWebPushStatusTitle),
+                formatWebPushStatusSubtitle(ctx)
+        ).slug("nexusPushWebPushStatus"));
+        items.add(UItem.asCheck(
+                pushWebPushEnableRow,
+                LocaleController.getString(R.string.NexusPushWebPushEnableTitle),
+                LocaleController.getString(R.string.NexusPushWebPushEnableSummary)
+        ).slug("nexusPushWebPushEnable").setChecked(NexusPushConfig.isWebPushFcmEnabled()));
+        if (NexusPushConfig.isWebPushFcmEnabled()) {
+            items.add(UItem.asCheck(
+                    pushWebPushWakeOnlyRow,
+                    LocaleController.getString(R.string.NexusPushWebPushWakeOnlyTitle),
+                    LocaleController.getString(R.string.NexusPushWebPushWakeOnlySummary)
+            ).slug("nexusPushWebPushWakeOnly").setChecked(NexusPushConfig.isWebPushWakeOnlyMode()));
+            items.add(TextDetailSettingsCellFactory.of(
+                    pushWebPushRelayRow,
+                    LocaleController.getString(R.string.NexusPushWebPushRelayTitle),
+                    formatWebPushRelaySubtitle()
+            ).slug("nexusPushWebPushRelay"));
+        }
         items.add(UItem.asCheck(
                 pushKeepAliveRow,
                 LocaleController.getString(R.string.NexusPushKeepAliveTitle),
@@ -312,10 +401,6 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
                 LocaleController.getString(R.string.NexusPushAggressiveReconnectSummary)
         ).slug("nexusPushAggressiveReconnect").setChecked(NexusPushConfig.isAggressiveReconnectEnabled()));
 
-        Context ctx = getParentActivity();
-        if (ctx == null) {
-            ctx = ApplicationLoader.applicationContext;
-        }
         if (ctx != null) {
             if (NexusPushConfig.isChineseRomDetected() || NexusRomOptimizationHelper.hasAutoStartSettings(ctx)) {
                 String romName = NexusPushConfig.getDetectedRomName();
@@ -489,6 +574,8 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
                     }
                 }
             }
+        } else if (onSocialProfileItemClick(item, view)) {
+            return;
         } else if (onPushNotificationItemClick(item, view)) {
             return;
         } else {
@@ -496,15 +583,172 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
         }
     }
 
+    private boolean onSocialProfileItemClick(UItem item, View view) {
+        final int id = item.id;
+        Context ctx = getParentActivity();
+        long selfUid = getUserConfig() != null ? getUserConfig().getClientUserId() : 0L;
+        if (id == socialShareBackdropRow) {
+            boolean enabled = !NexusSocialProfileConfig.isShareBackdropEnabled();
+            NexusSocialProfileConfig.setShareBackdropEnabled(enabled);
+            setItemChecked(item, view, enabled);
+            NexusSocialProfileManager.scheduleSyncMyProfile(currentAccount, true);
+            updateSubtextIfChanged(socialSyncNowRow, formatSocialSyncSubtitle(selfUid));
+            return true;
+        } else if (id == socialShareAvatarFrameRow) {
+            boolean enabled = !NexusSocialProfileConfig.isShareAvatarFrameEnabled();
+            NexusSocialProfileConfig.setShareAvatarFrameEnabled(enabled);
+            setItemChecked(item, view, enabled);
+            NexusSocialProfileManager.scheduleSyncMyProfile(currentAccount, true);
+            updateSubtextIfChanged(socialSyncNowRow, formatSocialSyncSubtitle(selfUid));
+            return true;
+        } else if (id == socialVisibilityModeRow && ctx != null) {
+            final NexusSocialProfileConfig.VisibilityMode[] modes = new NexusSocialProfileConfig.VisibilityMode[]{
+                    NexusSocialProfileConfig.VisibilityMode.EVERYBODY,
+                    NexusSocialProfileConfig.VisibilityMode.ONLY_ALLOWED,
+                    NexusSocialProfileConfig.VisibilityMode.NOBODY
+            };
+            CharSequence[] labels = new CharSequence[]{
+                    formatSocialVisibilityMode(modes[0]),
+                    formatSocialVisibilityMode(modes[1]),
+                    formatSocialVisibilityMode(modes[2])
+            };
+            AlertDialog.Builder builder = new AlertDialog.Builder(ctx, resourcesProvider);
+            builder.setTitle(LocaleController.getString(R.string.NexusSocialVisibilityTitle));
+            builder.setItems(labels, (dialog, which) -> {
+                NexusSocialProfileConfig.setVisibilityMode(modes[which]);
+                NexusSocialProfileManager.scheduleSyncMyProfile(currentAccount, true);
+                listView.adapter.update(true);
+            });
+            showDialog(builder.create());
+            return true;
+        } else if (id == socialNeverShareRow) {
+            ArrayList<Long> current = new ArrayList<>(NexusSocialProfileConfig.getBlockUserIds(selfUid));
+            PrivacyUsersActivity picker = new PrivacyUsersActivity(PrivacyUsersActivity.TYPE_PRIVACY, current, false, false);
+            picker.setDelegate((ids, added) -> {
+                ArrayList<Long> clean = new ArrayList<>();
+                if (ids != null) {
+                    for (Long uid : ids) {
+                        if (uid != null && uid > 0L) {
+                            clean.add(uid);
+                        }
+                    }
+                }
+                NexusSocialProfileConfig.setBlockUserIds(selfUid, clean);
+                NexusSocialProfileManager.scheduleSyncMyProfile(currentAccount, true);
+                if (listView != null && listView.adapter != null) {
+                    listView.adapter.update(true);
+                }
+            });
+            presentFragment(picker);
+            return true;
+        } else if (id == socialAlwaysShareRow) {
+            ArrayList<Long> current = new ArrayList<>(NexusSocialProfileConfig.getAllowUserIds(selfUid));
+            PrivacyUsersActivity picker = new PrivacyUsersActivity(PrivacyUsersActivity.TYPE_PRIVACY, current, false, true);
+            picker.setDelegate((ids, added) -> {
+                ArrayList<Long> clean = new ArrayList<>();
+                if (ids != null) {
+                    for (Long uid : ids) {
+                        if (uid != null && uid > 0L) {
+                            clean.add(uid);
+                        }
+                    }
+                }
+                NexusSocialProfileConfig.setAllowUserIds(selfUid, clean);
+                NexusSocialProfileManager.scheduleSyncMyProfile(currentAccount, true);
+                if (listView != null && listView.adapter != null) {
+                    listView.adapter.update(true);
+                }
+            });
+            presentFragment(picker);
+            return true;
+        } else if (id == socialShowOthersRow) {
+            boolean enabled = !NexusSocialProfileConfig.isShowOthersEnabled();
+            NexusSocialProfileConfig.setShowOthersEnabled(enabled);
+            setItemChecked(item, view, enabled);
+            if (!enabled) {
+                NexusSocialProfileManager.clearMemoryCache();
+            }
+            NotificationCenter.getInstance(currentAccount).postNotificationName(
+                    NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_AVATAR);
+            return true;
+        } else if (id == socialSyncNowRow) {
+            NexusSocialProfileManager.syncMyProfileNowAsync(currentAccount, true, () -> {
+                if (getParentActivity() == null) {
+                    return;
+                }
+                String err = NexusSocialProfileConfig.getLastSyncError(selfUid);
+                updateSubtextIfChanged(socialSyncNowRow, formatSocialSyncSubtitle(selfUid));
+                BulletinFactory.of(this).createSimpleBulletin(
+                        TextUtils.isEmpty(err) ? R.raw.contact_check : R.raw.error,
+                        LocaleController.getString(TextUtils.isEmpty(err)
+                                ? R.string.NexusSocialSyncDoneToast
+                                : R.string.NexusSocialSyncFailedToast)
+                ).show();
+            });
+            return true;
+        }
+        return false;
+    }
+
     private boolean onPushNotificationItemClick(UItem item, View view) {
         final int id = item.id;
         Context ctx = getParentActivity();
-        if (id == pushKeepAliveRow) {
+        if (id == pushWebPushStatusRow && ctx != null) {
+            AlertDialog.Builder builder = new AlertDialog.Builder(ctx, resourcesProvider);
+            builder.setTitle(LocaleController.getString(R.string.NexusPushWebPushPrivacyDialogTitle));
+            builder.setMessage(LocaleController.getString(R.string.NexusPushWebPushPrivacyDialogBody));
+            builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+            showDialog(builder.create());
+            return true;
+        } else if (id == pushWebPushEnableRow) {
+            boolean enabled = !NexusPushConfig.isWebPushFcmEnabled();
+            NexusPushConfig.setWebPushFcmEnabled(enabled);
+            setItemChecked(item, view, enabled);
+            NexusWebPushManager.refreshRegistration(ctx);
+            listView.adapter.update(true);
+            return true;
+        } else if (id == pushWebPushWakeOnlyRow) {
+            boolean wakeOnly = !NexusPushConfig.isWebPushWakeOnlyMode();
+            NexusPushConfig.setWebPushWakeOnlyMode(wakeOnly);
+            setItemChecked(item, view, wakeOnly);
+            NexusWebPushManager.refreshRegistration(ctx);
+            updateSubtextIfChanged(pushWebPushStatusRow, formatWebPushStatusSubtitle(ctx));
+            return true;
+        } else if (id == pushWebPushRelayRow && ctx != null) {
+            Runnable onReset = TextUtils.isEmpty(NexusPushConfig.getCustomWebPushRelayUrl())
+                    ? null
+                    : () -> {
+                        NexusPushConfig.setCustomWebPushRelayUrl("");
+                        NexusWebPushManager.refreshRegistration(ctx);
+                        listView.adapter.update(true);
+                    };
+            showTextInputDialog(
+                    LocaleController.getString(R.string.NexusPushWebPushRelayTitle),
+                    NexusPushConfig.getCustomWebPushRelayUrl(),
+                    false,
+                    false,
+                    onReset,
+                    value -> {
+                        boolean ok = NexusPushConfig.setCustomWebPushRelayUrl(value);
+                        if (!ok) {
+                            BulletinFactory.of(this).createSimpleBulletin(
+                                    R.raw.error,
+                                    LocaleController.getString(R.string.NexusPushWebPushRelayHttpsError)
+                            ).show();
+                            return;
+                        }
+                        NexusWebPushManager.refreshRegistration(ctx);
+                        listView.adapter.update(true);
+                    }
+            );
+            return true;
+        } else if (id == pushKeepAliveRow) {
             boolean enabled = !NexusPushConfig.isEffectiveForegroundPushEnabled();
             NexusPushConfig.setKeepAliveForegroundEnabled(enabled);
             setItemChecked(item, view, enabled);
             NotificationsService.resetForegroundRetryBackoff();
             ApplicationLoader.startPushService();
+            NexusPushWatchdog.ensurePushConnections(enabled);
             return true;
         } else if (id == pushAggressiveReconnectRow) {
             boolean enabled = !NexusPushConfig.isAggressiveReconnectEnabled();
@@ -513,7 +757,7 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
             if (ctx != null) {
                 if (enabled) {
                     NexusPushWatchdog.schedule(ctx);
-                } else {
+                } else if (!NexusPushWatchdog.isPushServiceAllowed()) {
                     NexusPushWatchdog.cancel(ctx);
                 }
             }
@@ -793,6 +1037,10 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
             updateSubtextIfChanged(downloadQueueRow, formatDownloadQueueSubtitle());
         } else if (category == NexusSettingsCategory.PRIVACY_NOTIFICATIONS) {
             Context ctx = getParentActivity();
+            long selfUid = getUserConfig() != null ? getUserConfig().getClientUserId() : 0L;
+            updateSubtextIfChanged(socialSyncNowRow, formatSocialSyncSubtitle(selfUid));
+            updateSubtextIfChanged(pushWebPushStatusRow, formatWebPushStatusSubtitle(ctx));
+            updateSubtextIfChanged(pushWebPushRelayRow, formatWebPushRelaySubtitle());
             if (ctx != null) {
                 var batteryItem = listView.findItemByItemId(pushOpenBatteryRow);
                 if (batteryItem != null) {
@@ -804,6 +1052,76 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
                 }
             }
         }
+    }
+
+    private static String formatSocialVisibilityMode(@NonNull NexusSocialProfileConfig.VisibilityMode mode) {
+        if (mode == NexusSocialProfileConfig.VisibilityMode.ONLY_ALLOWED) {
+            return LocaleController.getString(R.string.NexusSocialVisibilityOnlyAllowed);
+        }
+        if (mode == NexusSocialProfileConfig.VisibilityMode.NOBODY) {
+            return LocaleController.getString(R.string.NexusSocialVisibilityNobody);
+        }
+        return LocaleController.getString(R.string.NexusSocialVisibilityEverybody);
+    }
+
+    private static String formatUsersCount(int count) {
+        if (count <= 0) {
+            return LocaleController.getString(R.string.NexusSocialUsersCountNone);
+        }
+        return LocaleController.formatString(R.string.NexusSocialUsersCount, count);
+    }
+
+    private CharSequence formatSocialSyncSubtitle(long selfUid) {
+        if (TextUtils.isEmpty(NexusSocialProfileConfig.getEffectiveServerUrl())) {
+            return LocaleController.getString(R.string.NexusSocialSyncStatusNoServer);
+        }
+        String err = NexusSocialProfileConfig.getLastSyncError(selfUid);
+        if (!TextUtils.isEmpty(err)) {
+            return LocaleController.formatString(R.string.NexusSocialSyncStatusError, err);
+        }
+        if (NexusSocialProfileConfig.getVisibilityMode() == NexusSocialProfileConfig.VisibilityMode.NOBODY
+                || (!NexusSocialProfileConfig.isShareBackdropEnabled() && !NexusSocialProfileConfig.isShareAvatarFrameEnabled())) {
+            return LocaleController.getString(R.string.NexusSocialSyncStatusPrivate);
+        }
+        if (NexusSocialProfileConfig.getLastSyncTimeMs(selfUid) > 0L) {
+            return LocaleController.getString(R.string.NexusSocialSyncStatusSynced);
+        }
+        return LocaleController.getString(R.string.NexusSocialSyncStatusReady);
+    }
+
+    private CharSequence formatWebPushStatusSubtitle(Context ctx) {
+        if (!NexusPushConfig.isWebPushFcmEnabled()) {
+            return LocaleController.getString(R.string.NexusPushWebPushStatusDisabled);
+        }
+        if (!NexusWebPushManager.isRealFirebaseConfigured(ctx)) {
+            return LocaleController.getString(R.string.NexusPushWebPushStatusNoFirebase);
+        }
+        String relayUrl = NexusPushConfig.getEffectiveWebPushRelayUrl();
+        if (TextUtils.isEmpty(relayUrl)) {
+            return LocaleController.getString(R.string.NexusPushWebPushStatusNoRelay);
+        }
+        if (NexusWebPushManager.isWebPushRegistered()) {
+            return LocaleController.getString(NexusPushConfig.isWebPushWakeOnlyMode()
+                    ? R.string.NexusPushWebPushStatusActiveWake
+                    : R.string.NexusPushWebPushStatusActiveE2ee);
+        }
+        return LocaleController.getString(R.string.NexusPushWebPushStatusPending);
+    }
+
+    private CharSequence formatWebPushRelaySubtitle() {
+        String custom = NexusPushConfig.getCustomWebPushRelayUrl();
+        if (!TextUtils.isEmpty(custom)) {
+            String host = NexusWebPushManager.extractHostSafe(custom);
+            return !TextUtils.isEmpty(host) ? host : custom;
+        }
+        String def = NexusPushConfig.getDefaultWebPushRelayUrl();
+        if (!TextUtils.isEmpty(def)) {
+            String host = NexusWebPushManager.extractHostSafe(def);
+            return !TextUtils.isEmpty(host)
+                    ? LocaleController.getString(R.string.NexusPushWebPushRelayDefault) + " (" + host + ")"
+                    : LocaleController.getString(R.string.NexusPushWebPushRelayDefault);
+        }
+        return LocaleController.getString(R.string.NexusPushWebPushRelayNotSet);
     }
 
     private void updateSubtextIfChanged(int itemId, CharSequence subtitle) {

@@ -479,6 +479,13 @@ void setPushConnectionEnabled(JNIEnv *env, jclass c, jint instanceNum, jboolean 
     getConnectionsManager(instanceNum).setPushConnectionEnabled(value);
 }
 
+void checkPushConnection(JNIEnv *env, jclass c, jint instanceNum) {
+    if (!isValidInstanceNum(instanceNum, "checkPushConnection")) {
+        return;
+    }
+    getConnectionsManager(instanceNum).checkPushConnection();
+}
+
 void applyDnsConfig(JNIEnv *env, jclass c, jint instanceNum, jlong address, jstring phone, jint date) {
     if (!isValidInstanceNum(instanceNum, "applyDnsConfig")) {
         return;
@@ -721,6 +728,7 @@ static JNINativeMethod ConnectionsManagerMethods[] = {
         {"native_setIpStrategy", "(IB)V", (void *) setIpStrategy},
         {"native_setNetworkAvailable", "(IZIZ)V", (void *) setNetworkAvailable},
         {"native_setPushConnectionEnabled", "(IZ)V", (void *) setPushConnectionEnabled},
+        {"native_checkPushConnection", "(I)V", (void *) checkPushConnection},
         {"native_setJava", "(Z)V", (void *) setJava},
         {"native_setRustEngine", "(IZ)V", (void *) setRustEngine},
         {"native_applyDnsConfig", "(IJLjava/lang/String;I)V", (void *) applyDnsConfig},

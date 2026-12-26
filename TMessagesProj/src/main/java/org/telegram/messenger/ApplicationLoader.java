@@ -377,6 +377,7 @@ public class ApplicationLoader extends Application {
                     ensureCurrentNetworkGet(true);
                     SimBindController.onAppForeground();
                     NotificationsService.resetForegroundRetryBackoff();
+                    NexusPushWatchdog.cancelHeartbeat(applicationContext);
                     startPushService();
                 }
             }
@@ -390,6 +391,7 @@ public class ApplicationLoader extends Application {
                     if (NexusPushConfig.isEffectiveForegroundPushEnabled()) {
                         NexusPushWatchdog.ensurePushConnections(false);
                         NexusPushWatchdog.schedule(applicationContext);
+                        NexusPushWatchdog.scheduleHeartbeat(applicationContext);
                     }
                 }
             }
@@ -449,10 +451,13 @@ public class ApplicationLoader extends Application {
             if (applicationInited) {
                 NexusPushWatchdog.ensurePushConnections(false);
             }
-            boolean wantForeground = NexusPushConfig.isEffectiveForegroundPushEnabled() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O;
-            boolean canForeground = wantForeground && canStartForegroundServiceNow(applicationContext);
             ForegroundDetector detector = ForegroundDetector.getInstance();
             boolean inForeground = detector != null && !detector.isBackground();
+            if (!inForeground && NexusPushConfig.isEffectiveForegroundPushEnabled()) {
+                NexusPushWatchdog.scheduleHeartbeat(applicationContext);
+            }
+            boolean wantForeground = NexusPushConfig.isEffectiveForegroundPushEnabled() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O;
+            boolean canForeground = wantForeground && canStartForegroundServiceNow(applicationContext);
             try {
                 if (canForeground) {
                     serviceIntent.putExtra(NotificationsService.EXTRA_STARTED_AS_FOREGROUND, true);
@@ -551,6 +556,11 @@ public class ApplicationLoader extends Application {
                             @Override
                             public void onAvailable(@NonNull Network network) {
                                 lastKnownNetworkType = -1;
+                                if (applicationInited && mainInterfacePaused && NexusPushConfig.isAggressiveReconnectEnabled()) {
+                                    if (Utilities.globalQueue != null) {
+                                        Utilities.globalQueue.postRunnable(() -> NexusPushWatchdog.ensurePushConnections(true));
+                                    }
+                                }
                             }
 
                             @Override

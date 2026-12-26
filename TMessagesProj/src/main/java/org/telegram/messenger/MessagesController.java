@@ -14347,7 +14347,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void unregistedPush() {
-        if (getUserConfig().registeredForPush && SharedConfig.pushString.length() == 0) {
+        if (getUserConfig().registeredForPush && !TextUtils.isEmpty(SharedConfig.pushString)) {
             TL_account.unregisterDevice req = new TL_account.unregisterDevice();
             req.token = SharedConfig.pushString;
             req.token_type = SharedConfig.pushType;
@@ -14426,21 +14426,25 @@ public class MessagesController extends BaseController implements NotificationCe
         if (TextUtils.isEmpty(regid) || registeringForPush || getUserConfig().getClientUserId() == 0) {
             return;
         }
-        if (getUserConfig().registeredForPush && regid.equals(SharedConfig.pushString)) {
+        if (getUserConfig().registeredForPush && pushType == SharedConfig.pushType && regid.equals(SharedConfig.pushString)) {
             return;
         }
         registeringForPush = true;
         lastPushRegisterSendTime = SystemClock.elapsedRealtime();
-        if (SharedConfig.pushAuthKey == null) {
-            SharedConfig.pushAuthKey = new byte[256];
-            Utilities.random.nextBytes(SharedConfig.pushAuthKey);
-            SharedConfig.saveConfig();
-        }
         TL_account.registerDevice req = new TL_account.registerDevice();
         req.token_type = pushType;
         req.token = regid;
         req.no_muted = false;
-        req.secret = SharedConfig.pushAuthKey;
+        if (pushType == PushListenerController.PUSH_TYPE_WEBPUSH) {
+            req.secret = new byte[0];
+        } else {
+            if (SharedConfig.pushAuthKey == null) {
+                SharedConfig.pushAuthKey = new byte[256];
+                Utilities.random.nextBytes(SharedConfig.pushAuthKey);
+                SharedConfig.saveConfig();
+            }
+            req.secret = SharedConfig.pushAuthKey;
+        }
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             UserConfig userConfig = UserConfig.getInstance(a);
             if (a != currentAccount && userConfig.isClientActivated()) {
@@ -14459,6 +14463,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 getUserConfig().registeredForPush = true;
                 SharedConfig.pushString = regid;
                 SharedConfig.pushType = pushType;
+                SharedConfig.saveConfig();
                 getUserConfig().saveConfig(false);
             }
             AndroidUtilities.runOnUIThread(() -> registeringForPush = false);

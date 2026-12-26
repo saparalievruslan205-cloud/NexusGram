@@ -81,6 +81,7 @@ public:
     void setSystemLangCode(std::string langCode);
     void updateDcSettings(uint32_t datacenterId, bool workaround, bool ifLoadingTryAgain);
     void setPushConnectionEnabled(bool value);
+    void checkPushConnection();
     void applyDnsConfig(NativeByteBuffer *buffer, std::string phone, int32_t date);
     int64_t checkProxy(std::string address, uint16_t port, std::string username, std::string password, std::string secret, onRequestTimeFunc requestTimeFunc, jobject ptr1);
 
@@ -209,7 +210,7 @@ private:
     int32_t currentPingTimeLive = 0;
     bool registeringForPush = false;
     int64_t lastPushPingTime = 0;
-    int32_t nextPingTimeOffset = 60000 * 3;
+    int32_t nextPingTimeOffset = 60000 * 2;
     int64_t sendingPushPingTime = 0;
     bool sendingPushPing = false;
     bool sendingPing = false;

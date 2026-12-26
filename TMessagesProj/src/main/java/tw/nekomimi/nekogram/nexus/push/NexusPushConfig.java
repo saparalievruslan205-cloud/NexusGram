@@ -10,6 +10,9 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.BuildConfig;
+import org.telegram.messenger.PushListenerController;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 
 import java.lang.reflect.Method;
@@ -28,12 +31,17 @@ public final class NexusPushConfig {
     public static final String KEY_KEEP_ALIVE_FOREGROUND = "keep_alive_foreground";
     public static final String KEY_AGGRESSIVE_RECONNECT = "aggressive_reconnect";
     public static final String KEY_WATCHDOG_INTERVAL_MINUTES = "watchdog_interval_minutes";
+    public static final String KEY_WEBPUSH_FCM_ENABLED = "webpush_fcm_enabled";
+    public static final String KEY_WEBPUSH_WAKE_ONLY = "webpush_wake_only";
+    public static final String KEY_WEBPUSH_RELAY_URL = "webpush_relay_url";
     public static final String KEY_PUSH_SERVICE = "pushService";
     public static final String KEY_PUSH_CONNECTION = "pushConnection";
     public static final String KEY_BACKGROUND_CONNECTION = "backgroundConnection";
 
     public static final boolean DEFAULT_KEEP_ALIVE_FOREGROUND = true;
     public static final boolean DEFAULT_AGGRESSIVE_RECONNECT = true;
+    public static final boolean DEFAULT_WEBPUSH_FCM_ENABLED = true;
+    public static final boolean DEFAULT_WEBPUSH_WAKE_ONLY = false;
     public static final int DEFAULT_WATCHDOG_INTERVAL_MINUTES = 15;
     public static final int MIN_WATCHDOG_INTERVAL_MINUTES = 5;
     public static final int MAX_WATCHDOG_INTERVAL_MINUTES = 120;
@@ -123,7 +131,11 @@ public final class NexusPushConfig {
                 }
             }
             if (shouldSync) {
-                notifPrefs.edit().putBoolean(KEY_PUSH_SERVICE, enabled).apply();
+                SharedPreferences.Editor editor = notifPrefs.edit().putBoolean(KEY_PUSH_SERVICE, enabled);
+                if (enabled) {
+                    editor.putBoolean(KEY_PUSH_CONNECTION, true);
+                }
+                editor.apply();
             }
         }
     }
@@ -147,6 +159,93 @@ public final class NexusPushConfig {
         return isPushServiceEnabled() && isKeepAliveForegroundEnabled();
     }
 
+    public static boolean hasValidFcmToken() {
+        if (TextUtils.isEmpty(SharedConfig.pushString)) {
+            return false;
+        }
+        return SharedConfig.pushType == PushListenerController.PUSH_TYPE_WEBPUSH
+                || SharedConfig.pushType == PushListenerController.PUSH_TYPE_FIREBASE
+                || SharedConfig.pushType == PushListenerController.PUSH_TYPE_HUAWEI;
+    }
+
+    public static boolean isWebPushFcmEnabled() {
+        SharedPreferences prefs = getPreferences();
+        return prefs == null
+                ? DEFAULT_WEBPUSH_FCM_ENABLED
+                : prefs.getBoolean(KEY_WEBPUSH_FCM_ENABLED, DEFAULT_WEBPUSH_FCM_ENABLED);
+    }
+
+    public static void setWebPushFcmEnabled(boolean enabled) {
+        SharedPreferences prefs = getPreferences();
+        if (prefs != null) {
+            prefs.edit().putBoolean(KEY_WEBPUSH_FCM_ENABLED, enabled).apply();
+        }
+    }
+
+    public static boolean isWebPushWakeOnlyMode() {
+        SharedPreferences prefs = getPreferences();
+        return prefs == null
+                ? DEFAULT_WEBPUSH_WAKE_ONLY
+                : prefs.getBoolean(KEY_WEBPUSH_WAKE_ONLY, DEFAULT_WEBPUSH_WAKE_ONLY);
+    }
+
+    public static void setWebPushWakeOnlyMode(boolean wakeOnly) {
+        SharedPreferences prefs = getPreferences();
+        if (prefs != null) {
+            prefs.edit().putBoolean(KEY_WEBPUSH_WAKE_ONLY, wakeOnly).apply();
+        }
+    }
+
+    @NonNull
+    public static String getCustomWebPushRelayUrl() {
+        SharedPreferences prefs = getPreferences();
+        if (prefs == null) {
+            return "";
+        }
+        String value = prefs.getString(KEY_WEBPUSH_RELAY_URL, "");
+        return value != null ? value.trim() : "";
+    }
+
+    /**
+     * Saves a custom HTTPS WebPush relay base URL, or clears the custom override when empty.
+     *
+     * @return {@code true} if saved/cleared, {@code false} if non-empty input is not a valid HTTPS URL.
+     */
+    public static boolean setCustomWebPushRelayUrl(@Nullable String rawUrl) {
+        String trimmed = rawUrl != null ? rawUrl.trim() : "";
+        if (!trimmed.isEmpty()) {
+            String normalized = NexusWebPushManager.normalizeRelayBaseUrl(trimmed);
+            if (normalized == null) {
+                return false;
+            }
+            trimmed = normalized;
+        }
+        SharedPreferences prefs = getPreferences();
+        if (prefs != null) {
+            prefs.edit().putString(KEY_WEBPUSH_RELAY_URL, trimmed).apply();
+        }
+        return true;
+    }
+
+    @NonNull
+    public static String getDefaultWebPushRelayUrl() {
+        String configured = BuildConfig.NEXUS_WEBPUSH_RELAY_URL;
+        String normalized = NexusWebPushManager.normalizeRelayBaseUrl(configured);
+        return normalized != null ? normalized : "";
+    }
+
+    @NonNull
+    public static String getEffectiveWebPushRelayUrl() {
+        String custom = getCustomWebPushRelayUrl();
+        if (!custom.isEmpty()) {
+            String normalizedCustom = NexusWebPushManager.normalizeRelayBaseUrl(custom);
+            if (normalizedCustom != null) {
+                return normalizedCustom;
+            }
+        }
+        return getDefaultWebPushRelayUrl();
+    }
+
     /**
      * Single source of truth for whether MTProto push connection is enabled for the given account,
      * respecting per-account and global {@code pushConnection} user preferences.
@@ -159,6 +258,9 @@ public final class NexusPushConfig {
         SharedPreferences globalNotif = account <= 0 ? accountNotif : getNotificationsPreferences(0);
         if (globalNotif != null && globalNotif.contains(KEY_PUSH_CONNECTION)) {
             return globalNotif.getBoolean(KEY_PUSH_CONNECTION, true);
+        }
+        if (isKeepAliveForegroundEnabled() || !hasValidFcmToken()) {
+            return true;
         }
         SharedPreferences mainPrefs = getMainPreferences(account);
         if (mainPrefs != null && mainPrefs.contains(KEY_BACKGROUND_CONNECTION)) {

@@ -691,6 +691,10 @@ public class ConnectionsManager extends BaseController {
         native_setPushConnectionEnabled(currentAccount, value);
     }
 
+    public void checkPushConnection() {
+        native_checkPushConnection(currentAccount);
+    }
+
     public void init(int version, int layer, int apiId, String deviceModel, String systemVersion, String appVersion, String langCode, String systemLangCode, String configPath, String logPath, String regId, String cFingerprint, int timezoneOffset, long userId, boolean userPremium, boolean enablePushConnection) {
         final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
         final ProxySettings proxySettings = ProxySettings.fromSharedPreferences(preferences);
@@ -877,8 +881,8 @@ public class ConnectionsManager extends BaseController {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("java received " + message);
                 }
-                KeepAliveJob.finishJob();
                 Utilities.stageQueue.postRunnable(() -> AccountInstance.getInstance(currentAccount).getMessagesController().processUpdates((TLRPC.Updates) message, false));
+                Utilities.globalQueue.postRunnable(KeepAliveJob::finishJob, 3000);
             } else {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d(String.format("java received unknown constructor 0x%x", constructor));
@@ -1019,14 +1023,27 @@ public class ConnectionsManager extends BaseController {
     }
 
     public static void onInternalPushReceived(final int currentAccount) {
-        KeepAliveJob.startJob();
         try {
-            if (currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
-                    && UserConfig.getInstance(currentAccount).isClientActivated()) {
-                ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
-            }
-        } catch (Throwable e) {
-            FileLog.e(e);
+            tw.nekomimi.nekogram.nexus.push.NexusPushWatchdog.acquireShortWakeLock(
+                    ApplicationLoader.applicationContext, "NexusGram:InternalPush", 20_000L);
+        } catch (Throwable ignored) {
+        }
+        KeepAliveJob.startJob();
+        if (Utilities.stageQueue != null) {
+            Utilities.stageQueue.postRunnable(() -> {
+                try {
+                    if (ApplicationLoader.applicationLoaderInstance != null && !ApplicationLoader.isApplicationInited()) {
+                        AndroidUtilities.runOnUIThread(ApplicationLoader::postInitApplication);
+                    }
+                    if (currentAccount >= 0 && currentAccount < UserConfig.MAX_ACCOUNT_COUNT
+                            && UserConfig.getInstance(currentAccount).isClientActivated()) {
+                        ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
+                        AccountInstance.getInstance(currentAccount).getMessagesController().getDifference();
+                    }
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+            });
         }
     }
 
@@ -1100,6 +1117,7 @@ public class ConnectionsManager extends BaseController {
     public static native void native_setJava(boolean useJavaByteBuffers);
     public static native void native_setRustEngine(int currentAccount, boolean value);
     public static native void native_setPushConnectionEnabled(int currentAccount, boolean value);
+    public static native void native_checkPushConnection(int currentAccount);
     public static native void native_applyDnsConfig(int currentAccount, long address, String phone, int date);
     public static native long native_checkProxy(int currentAccount, String address, int port, String username, String password, String secret, RequestTimeDelegate requestTimeDelegate);
     public static native void native_onHostNameResolved(String host, long address, String ip, boolean ipv6);

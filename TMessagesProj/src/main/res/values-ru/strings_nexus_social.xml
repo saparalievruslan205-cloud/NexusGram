@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexusSubgroupSocialProfile">Профиль NexusGram для других</string>
+    <string name="NexusSocialShareBackdropTitle">Отправлять фон / арт профиля</string>
+    <string name="NexusSocialShareBackdropSummary">Другие пользователи NexusGram увидят твой арт, палитру и стекло в твоём профиле. При выключении арт сразу удаляется с сервера.</string>
+    <string name="NexusSocialShareAvatarFrameTitle">Отправлять рамку аватара</string>
+    <string name="NexusSocialShareAvatarFrameSummary">Другие пользователи NexusGram увидят твою рамку аватара в профиле и чатах.</string>
+    <string name="NexusSocialVisibilityTitle">Кто видит моё оформление</string>
+    <string name="NexusSocialVisibilityEverybody">Все</string>
+    <string name="NexusSocialVisibilityOnlyAllowed">Только выбранные</string>
+    <string name="NexusSocialVisibilityNobody">Никто</string>
+    <string name="NexusSocialNeverShareTitle">Никогда не показывать</string>
+    <string name="NexusSocialAlwaysShareTitle">Всегда показывать</string>
+    <string name="NexusSocialUsersCountNone">Никто</string>
+    <string name="NexusSocialUsersCount">%1$d чел.</string>
+    <string name="NexusSocialShowOthersTitle">Показывать чужое оформление NexusGram</string>
+    <string name="NexusSocialShowOthersSummary">Отображать чужие фоны профиля, палитру и рамки аватара других пользователей NexusGram.</string>
+    <string name="NexusSocialSyncNowTitle">Синхронизировать оформление сейчас</string>
+    <string name="NexusSocialSyncStatusReady">Автосинхронизация включена</string>
+    <string name="NexusSocialSyncStatusSynced">Синхронизировано автоматически</string>
+    <string name="NexusSocialSyncStatusPrivate">Скрыто от других (не публикуется)</string>
+    <string name="NexusSocialSyncStatusNoServer">Сервер синхронизации не задан</string>
+    <string name="NexusSocialSyncStatusError">Ошибка синхронизации: %1$s</string>
+    <string name="NexusSocialSyncDoneToast">Оформление профиля синхронизировано</string>
+    <string name="NexusSocialSyncFailedToast">Не удалось синхронизировать оформление</string>
+    <string name="NexusSocialPrivacyFooter">На приватный сервер автоматически отправляется только оформление: выбранный фон профиля, его цветовая палитра и рамка аватара. Переписка, контакты и личные данные никогда не отправляются. При отключении фон сразу удаляется с сервера.</string>
+</resources>

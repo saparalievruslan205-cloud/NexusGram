@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="NexusSubgroupSocialProfile">NexusGram Social Profile</string>
+    <string name="NexusSocialShareBackdropTitle">Share Profile Backdrop &amp; Palette</string>
+    <string name="NexusSocialShareBackdropSummary">Other NexusGram users see your profile art, blur, glass cards, and matching palette when opening your profile. Turning this off deletes your art from the server.</string>
+    <string name="NexusSocialShareAvatarFrameTitle">Share Avatar Frame</string>
+    <string name="NexusSocialShareAvatarFrameSummary">Other NexusGram users see your avatar frame in your profile and chats.</string>
+    <string name="NexusSocialVisibilityTitle">Who Can See My Style</string>
+    <string name="NexusSocialVisibilityEverybody">Everybody</string>
+    <string name="NexusSocialVisibilityOnlyAllowed">Selected Users Only</string>
+    <string name="NexusSocialVisibilityNobody">Nobody</string>
+    <string name="NexusSocialNeverShareTitle">Never Show To</string>
+    <string name="NexusSocialAlwaysShareTitle">Always Show To</string>
+    <string name="NexusSocialUsersCountNone">None</string>
+    <string name="NexusSocialUsersCount">%1$d users</string>
+    <string name="NexusSocialShowOthersTitle">Show Other Users\' NexusGram Styles</string>
+    <string name="NexusSocialShowOthersSummary">Display custom profile backdrops, palettes, and avatar frames set by other NexusGram users.</string>
+    <string name="NexusSocialSyncNowTitle">Sync Profile Style Now</string>
+    <string name="NexusSocialSyncStatusReady">Auto-sync active</string>
+    <string name="NexusSocialSyncStatusSynced">Synced automatically</string>
+    <string name="NexusSocialSyncStatusPrivate">Hidden from others (not published)</string>
+    <string name="NexusSocialSyncStatusNoServer">Sync server not configured</string>
+    <string name="NexusSocialSyncStatusError">Sync error: %1$s</string>
+    <string name="NexusSocialSyncDoneToast">Profile style synced</string>
+    <string name="NexusSocialSyncFailedToast">Could not sync profile style</string>
+    <string name="NexusSocialPrivacyFooter">Only visual style data (your chosen backdrop art, color palette, and avatar frame) is synced automatically. Your messages, contacts, and personal profile fields are never uploaded. Disabling sharing immediately removes your art from private storage.</string>
+</resources>

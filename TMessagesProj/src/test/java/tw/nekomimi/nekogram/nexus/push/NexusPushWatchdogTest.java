@@ -61,11 +61,13 @@ public class NexusPushWatchdogTest {
         assertTrue(NexusPushWatchdog.isAllowedSystemAction(Intent.ACTION_USER_UNLOCKED));
 
         assertFalse(NexusPushWatchdog.isAllowedSystemAction(NexusPushWatchdog.ACTION_WATCHDOG_TICK));
+        assertFalse(NexusPushWatchdog.isAllowedSystemAction(NexusPushWatchdog.ACTION_PUSH_HEARTBEAT));
         assertFalse(NexusPushWatchdog.isAllowedSystemAction(NexusPushWatchdog.ACTION_TELEGRAM_START));
         assertFalse(NexusPushWatchdog.isAllowedSystemAction(null));
         assertFalse(NexusPushWatchdog.isAllowedSystemAction("com.attacker.SPOOF"));
 
         assertTrue(NexusPushWatchdog.isAllowedInternalAction(NexusPushWatchdog.ACTION_WATCHDOG_TICK));
+        assertTrue(NexusPushWatchdog.isAllowedInternalAction(NexusPushWatchdog.ACTION_PUSH_HEARTBEAT));
         assertTrue(NexusPushWatchdog.isAllowedInternalAction(NexusPushWatchdog.ACTION_TELEGRAM_START));
 
         assertFalse(NexusPushWatchdog.isAllowedInternalAction(Intent.ACTION_BOOT_COMPLETED));
@@ -150,5 +152,34 @@ public class NexusPushWatchdogTest {
 
         NexusPushWatchdog.cancel(app);
         assertTrue(jobScheduler.getAllPendingJobs().isEmpty());
+    }
+
+    @Test
+    public void scheduleHeartbeatAndCancelHeartbeatAndCancelManageHeartbeatAlarm() {
+        AlarmManager alarmManager = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
+        ShadowAlarmManager shadowAlarm = Shadows.shadowOf(alarmManager);
+
+        NexusPushConfig.setKeepAliveForegroundEnabled(true);
+        NexusPushWatchdog.scheduleHeartbeat(app);
+        assertTrue(hasScheduledAlarmWithAction(shadowAlarm, NexusPushWatchdog.ACTION_PUSH_HEARTBEAT));
+
+        NexusPushWatchdog.cancelHeartbeat(app);
+        assertFalse(hasScheduledAlarmWithAction(shadowAlarm, NexusPushWatchdog.ACTION_PUSH_HEARTBEAT));
+
+        NexusPushWatchdog.scheduleHeartbeat(app);
+        assertTrue(hasScheduledAlarmWithAction(shadowAlarm, NexusPushWatchdog.ACTION_PUSH_HEARTBEAT));
+
+        NexusPushWatchdog.cancel(app);
+        assertFalse(hasScheduledAlarmWithAction(shadowAlarm, NexusPushWatchdog.ACTION_PUSH_HEARTBEAT));
+    }
+
+    private static boolean hasScheduledAlarmWithAction(ShadowAlarmManager shadowAlarm, String action) {
+        for (ShadowAlarmManager.ScheduledAlarm alarm : shadowAlarm.getScheduledAlarms()) {
+            Intent intent = Shadows.shadowOf(alarm.operation).getSavedIntent();
+            if (intent != null && action.equals(intent.getAction())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

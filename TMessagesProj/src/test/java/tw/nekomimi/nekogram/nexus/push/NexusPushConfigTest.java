@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 
 import java.util.Collections;
@@ -30,6 +31,7 @@ public class NexusPushConfigTest {
         Application app = RuntimeEnvironment.getApplication();
         ApplicationLoader.applicationContext = app;
         UserConfig.selectedAccount = 0;
+        SharedConfig.pushString = "";
         app.getSharedPreferences(NexusPushConfig.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit();
         app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS, Context.MODE_PRIVATE).edit().clear().commit();
         app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS + 1, Context.MODE_PRIVATE).edit().clear().commit();
@@ -40,6 +42,7 @@ public class NexusPushConfigTest {
 
     @After
     public void tearDown() {
+        SharedConfig.pushString = "";
         NexusPushConfig.resetCacheForTests();
     }
 
@@ -218,5 +221,65 @@ public class NexusPushConfigTest {
         assertFalse(NexusPushConfig.isAccountPushConnectionEnabled(0));
         assertFalse(NexusPushConfig.isAccountPushConnectionEnabled(1));
         assertTrue(NexusPushConfig.isAccountPushConnectionEnabled(19));
+    }
+
+    @Test
+    public void serverBackgroundConnectionFalseDoesNotDisablePushConnectionWithoutFcm() {
+        Application app = RuntimeEnvironment.getApplication();
+        app.getSharedPreferences(NexusPushConfig.PREFS_MAIN_CONFIG, Context.MODE_PRIVATE)
+                .edit().putBoolean(NexusPushConfig.KEY_BACKGROUND_CONNECTION, false).commit();
+
+        // Keep-alive enabled with a valid FCM token still keeps MTProto push connection enabled.
+        SharedConfig.pushString = "fcm-token";
+        NexusPushConfig.setKeepAliveForegroundEnabled(true);
+        app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS, Context.MODE_PRIVATE)
+                .edit().remove(NexusPushConfig.KEY_PUSH_CONNECTION).commit();
+        assertTrue(NexusPushConfig.isAccountPushConnectionEnabled(0));
+
+        // Even with keep-alive disabled, absence of a valid FCM token ignores server backgroundConnection=false.
+        SharedConfig.pushString = "";
+        NexusPushConfig.setKeepAliveForegroundEnabled(false);
+        assertTrue(NexusPushConfig.isAccountPushConnectionEnabled(0));
+
+        // With both keep-alive disabled and a valid FCM token, server backgroundConnection=false is honored.
+        SharedConfig.pushString = "fcm-token";
+        assertFalse(NexusPushConfig.isAccountPushConnectionEnabled(0));
+    }
+
+    @Test
+    public void setKeepAliveForegroundEnabledTrueAlsoEnablesPushConnection() {
+        Application app = RuntimeEnvironment.getApplication();
+        app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(NexusPushConfig.KEY_PUSH_SERVICE, false)
+                .putBoolean(NexusPushConfig.KEY_PUSH_CONNECTION, false)
+                .commit();
+        app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS + 1, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(NexusPushConfig.KEY_PUSH_SERVICE, false)
+                .putBoolean(NexusPushConfig.KEY_PUSH_CONNECTION, false)
+                .commit();
+
+        NexusPushConfig.setKeepAliveForegroundEnabled(true);
+        assertTrue(app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS, Context.MODE_PRIVATE)
+                .getBoolean(NexusPushConfig.KEY_PUSH_SERVICE, false));
+        assertTrue(app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS, Context.MODE_PRIVATE)
+                .getBoolean(NexusPushConfig.KEY_PUSH_CONNECTION, false));
+        assertTrue(app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS + 1, Context.MODE_PRIVATE)
+                .getBoolean(NexusPushConfig.KEY_PUSH_CONNECTION, false));
+    }
+
+    @Test
+    public void explicitPushConnectionFalseIsRespectedWhenNotReEnabledByKeepAlive() {
+        Application app = RuntimeEnvironment.getApplication();
+        NexusPushConfig.setKeepAliveForegroundEnabled(true);
+        app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS, Context.MODE_PRIVATE)
+                .edit().putBoolean(NexusPushConfig.KEY_PUSH_CONNECTION, false).commit();
+        assertFalse(NexusPushConfig.isAccountPushConnectionEnabled(0));
+
+        NexusPushConfig.setKeepAliveForegroundEnabled(false);
+        assertFalse(app.getSharedPreferences(NexusPushConfig.PREFS_NOTIFICATIONS, Context.MODE_PRIVATE)
+                .getBoolean(NexusPushConfig.KEY_PUSH_CONNECTION, true));
+        assertFalse(NexusPushConfig.isAccountPushConnectionEnabled(0));
     }
 }

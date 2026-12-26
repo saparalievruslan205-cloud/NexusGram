@@ -1,5 +1,7 @@
 package tw.nekomimi.nekogram.nexus.icons;
 
+import android.graphics.drawable.Drawable;
+import android.view.View;
 import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
@@ -13,6 +15,19 @@ import java.io.File;
 public final class NexusIconManager {
 
     private NexusIconManager() {
+    }
+
+    /**
+     * Returns {@code true} when {@code view} currently displays a full-color (non-tinted)
+     * {@link NexusIconDrawable}. Callers that apply monochrome view-level color filters or
+     * hardware-layer {@code SRC_IN} tint paints must skip them for such views.
+     */
+    public static boolean hasUntintedCustomIcon(@Nullable View view) {
+        if (!(view instanceof ImageView)) {
+            return false;
+        }
+        Drawable d = ((ImageView) view).getDrawable();
+        return d instanceof NexusIconDrawable && !((NexusIconDrawable) d).isTintWithTheme();
     }
 
     @Nullable

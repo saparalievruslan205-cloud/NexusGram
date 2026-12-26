@@ -372,6 +372,10 @@ import tw.nekomimi.nekogram.helpers.PopupHelper;
 import tw.nekomimi.nekogram.helpers.remote.ConfigHelper;
 import tw.nekomimi.nekogram.nexus.avatarframe.NexusAvatarFrameConfig;
 import tw.nekomimi.nekogram.nexus.avatarframe.NexusAvatarFrameRenderer;
+import tw.nekomimi.nekogram.nexus.avatarframe.NexusAvatarFrameStyle;
+import tw.nekomimi.nekogram.nexus.social.NexusSocialProfileConfig;
+import tw.nekomimi.nekogram.nexus.social.NexusSocialProfileManager;
+import tw.nekomimi.nekogram.nexus.social.NexusSocialProfileModel;
 import tw.nekomimi.nekogram.settings.NekoSettingsActivity;
 import tw.nekomimi.nekogram.translator.Translator;
 
@@ -1294,12 +1298,59 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return isOwnProfile() && myProfile;
     }
 
+    @Nullable
+    private NexusSocialProfileModel.ProfileVisualSnapshot getActiveNexusProfileVisual() {
+        if (isOwnProfile()) {
+            NexusSocialProfileModel.ProfileVisualSnapshot own =
+                    NexusSocialProfileModel.ProfileVisualSnapshot.fromOwnConfig();
+            return own.isActive() ? own : null;
+        }
+        if (userId > 0L && !isBot && NexusSocialProfileConfig.isShowOthersEnabled()) {
+            NexusSocialProfileModel.RemoteProfileData remote =
+                    NexusSocialProfileManager.getCachedProfile(userId);
+            if (remote != null && remote.profileVisual != null && remote.profileVisual.isActive()) {
+                return remote.profileVisual;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private NexusAvatarFrameStyle getActiveProfileAvatarFrameStyle() {
+        if (isOwnProfile()) {
+            if (!NexusAvatarFrameConfig.isEnabled()) {
+                return null;
+            }
+            NexusAvatarFrameStyle s = NexusAvatarFrameConfig.getActiveStyle();
+            return s.hasVisibleContent() ? s : null;
+        }
+        if (userId > 0L && !isBot && NexusSocialProfileConfig.isShowOthersEnabled()) {
+            NexusSocialProfileModel.RemoteProfileData remote =
+                    NexusSocialProfileManager.getCachedProfile(userId);
+            if (remote != null && remote.avatarFrameStyle != null && remote.avatarFrameStyle.hasVisibleContent()) {
+                return remote.avatarFrameStyle;
+            }
+        }
+        return null;
+    }
+
+    private int getEffectiveNexusAccentColor() {
+        NexusSocialProfileModel.ProfileVisualSnapshot v = getActiveNexusProfileVisual();
+        return v != null ? v.accentColor : NexusProfileConfig.getAccentColor();
+    }
+
+    private boolean isEffectiveNexusLightBackdrop() {
+        NexusSocialProfileModel.ProfileVisualSnapshot v = getActiveNexusProfileVisual();
+        return v != null ? v.isLightBackdrop : NexusProfileConfig.isEffectiveLightBackdrop();
+    }
+
     private boolean isNexusCustomBackdropActive() {
-        return isOwnProfile() && NexusProfileConfig.isCustomBackdropEnabled();
+        return getActiveNexusProfileVisual() != null;
     }
 
     private boolean isNexusFullScreenBackdropActive() {
-        return isOwnProfile() && NexusProfileConfig.isFullScreenBackdropActive();
+        NexusSocialProfileModel.ProfileVisualSnapshot v = getActiveNexusProfileVisual();
+        return v != null && v.isFullScreenActive();
     }
 
     private boolean isBackdropDesignActive() {
@@ -1315,22 +1366,22 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private boolean isNexusTopBarLight() {
         NexusPaletteExtractor.ZoneLightness zones = backdrop.getZoneLightness();
-        return zones != null ? zones.topBarLight : NexusProfileConfig.isEffectiveLightBackdrop();
+        return zones != null ? zones.topBarLight : isEffectiveNexusLightBackdrop();
     }
 
     private boolean isNexusHeaderTextLight() {
         NexusPaletteExtractor.ZoneLightness zones = backdrop.getZoneLightness();
-        return zones != null ? zones.headerTextLight : NexusProfileConfig.isEffectiveLightBackdrop();
+        return zones != null ? zones.headerTextLight : isEffectiveNexusLightBackdrop();
     }
 
     private boolean isNexusActionsLight() {
         NexusPaletteExtractor.ZoneLightness zones = backdrop.getZoneLightness();
-        return zones != null ? zones.actionsLight : NexusProfileConfig.isEffectiveLightBackdrop();
+        return zones != null ? zones.actionsLight : isEffectiveNexusLightBackdrop();
     }
 
     private boolean isNexusCardSurfaceLight() {
         NexusPaletteExtractor.ZoneLightness zones = backdrop.getZoneLightness();
-        return zones != null ? zones.cardSurfaceLight : NexusProfileConfig.isEffectiveLightBackdrop();
+        return zones != null ? zones.cardSurfaceLight : isEffectiveNexusLightBackdrop();
     }
 
     private int getNexusHeaderBackdropHeight() {
@@ -1376,7 +1427,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private int getProfileVerifiedBgColor() {
         if (isNexusCustomBackdropActive()) {
-            return NexusProfileConfig.getAccentColor();
+            return getEffectiveNexusAccentColor();
         }
         return peerColor != null
                 ? Theme.adaptHSV(ColorUtils.blendARGB(peerColor.getColor2(), peerColor.hasColor6(Theme.isCurrentThemeDark()) ? peerColor.getColor5() : peerColor.getColor3(), .4f), +.1f, Theme.isCurrentThemeDark() ? -.1f : -.08f)
@@ -1385,37 +1436,38 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private int getProfileVerifiedCheckColor() {
         if (isNexusCustomBackdropActive()) {
-            return NexusPaletteExtractor.chooseReadableTextColor(NexusProfileConfig.getAccentColor(), false);
+            return NexusPaletteExtractor.chooseReadableTextColor(getEffectiveNexusAccentColor(), false);
         }
         return peerColor != null ? Color.WHITE : dontApplyPeerColor(getThemedColor(Theme.key_profile_verifiedCheck));
     }
 
     private void updateNexusBackdrop(int width, int headerHeight) {
-        if (width <= 0 || headerHeight <= 0 || !isNexusCustomBackdropActive()) {
+        final NexusSocialProfileModel.ProfileVisualSnapshot visual = getActiveNexusProfileVisual();
+        if (width <= 0 || headerHeight <= 0 || visual == null) {
             return;
         }
-        final NexusProfileConfig.BackdropMode mode = NexusProfileConfig.getBackdropMode();
-        final NexusProfileConfig.BackdropCoverage coverage = NexusProfileConfig.getBackdropCoverage();
+        final NexusProfileConfig.BackdropMode mode = visual.mode;
+        final NexusProfileConfig.BackdropCoverage coverage = visual.coverage;
         final int renderHeight = (coverage != NexusProfileConfig.BackdropCoverage.HEADER_ONLY
                 && fragmentView != null && fragmentView.getHeight() > 0)
                 ? Math.max(headerHeight, fragmentView.getHeight())
                 : headerHeight;
-        final int blurRadius = NexusProfileConfig.getBlurRadius();
-        final int dimAlpha = NexusProfileConfig.getDimAlpha();
-        final int bodyBlur = NexusProfileConfig.getBodyBlurRadius();
-        final int bodyDim = NexusProfileConfig.getBodyDimAlpha();
-        final int glassStrength = NexusProfileConfig.getLiquidGlassStrength();
-        final int cardOpacity = NexusProfileConfig.getCardOpacityPercent();
-        final NexusProfileConfig.CardGlassTone cardTone = NexusProfileConfig.getCardGlassTone();
-        final int primaryColor = NexusProfileConfig.getPrimaryColor();
-        final int secondaryColor = NexusProfileConfig.getSecondaryColor();
-        final int accentColor = NexusProfileConfig.getAccentColor();
-        final boolean adaptive = NexusProfileConfig.isAdaptiveButtonsEnabled();
-        final boolean effectiveLight = NexusProfileConfig.isEffectiveLightBackdrop();
-        final long version = NexusProfileConfig.getConfigVersion();
+        final int blurRadius = visual.blurRadius;
+        final int dimAlpha = visual.dimAlpha;
+        final int bodyBlur = visual.bodyBlurRadius;
+        final int bodyDim = visual.bodyDimAlpha;
+        final int glassStrength = visual.liquidGlassStrength;
+        final int cardOpacity = visual.cardOpacityPercent;
+        final NexusProfileConfig.CardGlassTone cardTone = visual.cardGlassTone;
+        final int primaryColor = visual.primaryColor;
+        final int secondaryColor = visual.secondaryColor;
+        final int accentColor = visual.accentColor;
+        final boolean adaptive = visual.adaptiveButtonsEnabled;
+        final boolean effectiveLight = visual.isLightBackdrop;
+        final long version = visual.configVersion;
 
         if (mode == NexusProfileConfig.BackdropMode.CUSTOM_IMAGE) {
-            final long imageVersion = NexusProfileConfig.getImageVersion();
+            final long imageVersion = visual.imageVersion;
             if (nexusCustomBackdropSource != null
                     && !nexusCustomBackdropSource.isRecycled()
                     && nexusCustomBackdropSourceVersion == imageVersion) {
@@ -1428,7 +1480,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else if (!nexusCustomBackdropLoading && nexusCustomBackdropFailedVersion != imageVersion) {
                 nexusCustomBackdropLoading = true;
                 Utilities.globalQueue.postRunnable(() -> {
-                    final Bitmap loaded = NexusProfileConfig.loadCustomBackdropBitmap();
+                    final Bitmap loaded = visual.loadBackdropBitmap();
                     AndroidUtilities.runOnUIThread(() -> {
                         nexusCustomBackdropLoading = false;
                         if (isFinished || fragmentView == null) {
@@ -1550,7 +1602,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         final int light;
         if (contentContrastMode == 2) {
-            final int adaptedAccent = NexusPaletteExtractor.adaptAccentForSurface(NexusProfileConfig.getAccentColor(), true);
+            final int adaptedAccent = NexusPaletteExtractor.adaptAccentForSurface(getEffectiveNexusAccentColor(), true);
             if (key == Theme.key_windowBackgroundWhiteBlackText || key == Theme.key_dialogTextBlack
                     || key == Theme.key_chats_name || key == Theme.key_inappPlayerTitle
                     || key == Theme.key_actionBarDefaultIcon) {
@@ -1607,7 +1659,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return contentLight >= 1f ? light : ColorUtils.blendARGB(color, light, contentLight);
         }
         if (contentContrastMode == 1) {
-            final int adaptedAccent = NexusPaletteExtractor.adaptAccentForSurface(NexusProfileConfig.getAccentColor(), false);
+            final int adaptedAccent = NexusPaletteExtractor.adaptAccentForSurface(getEffectiveNexusAccentColor(), false);
             if (key == Theme.key_windowBackgroundWhiteBlueText || key == Theme.key_windowBackgroundWhiteBlueText2
                     || key == Theme.key_windowBackgroundWhiteBlueText3 || key == Theme.key_windowBackgroundWhiteBlueText4
                     || key == Theme.key_windowBackgroundWhiteBlueText5 || key == Theme.key_windowBackgroundWhiteBlueText6
@@ -1913,8 +1965,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     /** A card of a list over the screen's background: white, or the background through the colour matrix. */
     private void drawBackdropCard(Canvas canvas, View list, RectF rect, float topRadius, float bottomRadius, float alpha) {
-        if (isNexusFullScreenBackdropActive()) {
-            float customR = dp(NexusProfileConfig.getCardCornerRadiusDp());
+        NexusSocialProfileModel.ProfileVisualSnapshot nexusVisual = getActiveNexusProfileVisual();
+        if (nexusVisual != null && nexusVisual.isFullScreenActive()) {
+            float customR = dp(nexusVisual.cardCornerRadiusDp);
             if (topRadius > 0f) {
                 topRadius = customR;
             }
@@ -1974,15 +2027,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         private final Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         public void setBackgroundColorId(MessagesController.PeerColor peerColor, boolean animated) {
-            if (isNexusCustomBackdropActive()) {
+            NexusSocialProfileModel.ProfileVisualSnapshot nexusVisual = getActiveNexusProfileVisual();
+            if (nexusVisual != null) {
                 hasColorById = true;
-                color1 = NexusProfileConfig.getPrimaryColor();
-                color2 = NexusProfileConfig.getSecondaryColor();
+                color1 = nexusVisual.primaryColor;
+                color2 = nexusVisual.secondaryColor;
                 actionBarBackgroundColor = ColorUtils.blendARGB(color1, color2, 0.25f);
-                final int accent = NexusProfileConfig.getAccentColor();
-                final boolean adaptive = NexusProfileConfig.isAdaptiveButtonsEnabled();
-                final boolean effectiveLight = NexusProfileConfig.isEffectiveLightBackdrop();
-                final int glassStrength = NexusProfileConfig.getLiquidGlassStrength();
+                final int accent = nexusVisual.accentColor;
+                final boolean adaptive = nexusVisual.adaptiveButtonsEnabled;
+                final boolean effectiveLight = nexusVisual.isLightBackdrop;
+                final int glassStrength = nexusVisual.liquidGlassStrength;
                 emojiColor = adaptive ? accent : PeerColorActivity.adaptProfileEmojiColor(color1);
                 btnColor = NexusPaletteExtractor.computeAdaptiveButtonTint(
                         color1, color2, accent, effectiveLight, glassStrength, adaptive);
@@ -2953,12 +3007,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             getNotificationCenter().addWeakObserver(this, NotificationCenter.botInfoDidLoad);
             getNotificationCenter().addWeakObserver(this, NotificationCenter.userInfoDidLoad);
             getNotificationCenter().addWeakObserver(this, NotificationCenter.privacyRulesUpdated);
+            getNotificationCenter().addWeakObserver(this, NotificationCenter.nexusSocialProfileDidLoad);
             NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.reloadInterface);
 
             userBlocked = getMessagesController().blockePeers.indexOfKey(userId) >= 0;
             if (user.bot) {
                 isBot = true;
                 getMediaDataController().loadBotInfo(user.id, user.id, true, classGuid);
+            } else if (!isOwnProfile() && NexusSocialProfileConfig.isShowOthersEnabled()) {
+                NexusSocialProfileManager.requestProfile(currentAccount, userId, false);
             }
             userInfo = getMessagesController().getUserFull(userId);
             getMessagesController().loadFullUser(getMessagesController().getUser(userId), classGuid, true);
@@ -3229,6 +3286,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             getNotificationCenter().removeObserver(this, NotificationCenter.botInfoDidLoad);
             getNotificationCenter().removeObserver(this, NotificationCenter.userInfoDidLoad);
             getNotificationCenter().removeObserver(this, NotificationCenter.privacyRulesUpdated);
+            getNotificationCenter().removeObserver(this, NotificationCenter.nexusSocialProfileDidLoad);
             NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.reloadInterface);
             getMessagesController().cancelLoadFullUser(userId);
         } else if (chatId != 0) {
@@ -6973,24 +7031,26 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         public int getStrokeColorTop() {
-            final int coloredTop = isNexusCustomBackdropActive()
+            NexusSocialProfileModel.ProfileVisualSnapshot visual = getActiveNexusProfileVisual();
+            final int coloredTop = visual != null
                     ? NexusPaletteExtractor.computeGlassRimTopColor(
-                            NexusProfileConfig.getAccentColor(),
-                            NexusProfileConfig.isEffectiveLightBackdrop(),
-                            NexusProfileConfig.getLiquidGlassStrength(),
-                            NexusProfileConfig.isAdaptiveButtonsEnabled())
+                            visual.accentColor,
+                            visual.isLightBackdrop,
+                            visual.liquidGlassStrength,
+                            visual.adaptiveButtonsEnabled)
                     : 0x20FFFFFF;
             return ColorUtils.blendARGB(coloredTop, headerMenuGlassColors.getStrokeColorTop(), getHeaderButtonsSimpleFactor());
         }
 
         @Override
         public int getStrokeColorBottom() {
-            final int coloredBottom = isNexusCustomBackdropActive()
+            NexusSocialProfileModel.ProfileVisualSnapshot visual = getActiveNexusProfileVisual();
+            final int coloredBottom = visual != null
                     ? NexusPaletteExtractor.computeGlassRimBottomColor(
-                            NexusProfileConfig.getAccentColor(),
-                            NexusProfileConfig.isEffectiveLightBackdrop(),
-                            NexusProfileConfig.getLiquidGlassStrength(),
-                            NexusProfileConfig.isAdaptiveButtonsEnabled())
+                            visual.accentColor,
+                            visual.isLightBackdrop,
+                            visual.liquidGlassStrength,
+                            visual.adaptiveButtonsEnabled)
                     : 0x14FFFFFF;
             return ColorUtils.blendARGB(coloredBottom, headerMenuGlassColors.getStrokeColorBottom(), getHeaderButtonsSimpleFactor());
         }
@@ -7178,20 +7238,21 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (storyView != null && playProfileAnimation != 2) {
             storyView.setAlpha(pullUpProgress > 0 ? lerp(1.0f, 0.0f, ilerp(pullUpProgress, 0, 0.5f)) : 1.0f);
         }
-        if (avatarContainer2 != null && NexusAvatarFrameConfig.isEnabled() && avatarImage != null && avatarImage.getImageReceiver().isSelfAvatar()) {
+        if (avatarContainer2 != null && getActiveProfileAvatarFrameStyle() != null && avatarImage != null) {
             avatarContainer2.invalidate();
         }
         updateHeaderBlur();
     }
 
     private void drawProfileAvatarFrameOverlay(Canvas canvas) {
-        if (!NexusAvatarFrameConfig.isEnabled() || avatarImage == null || avatarContainer == null || avatarGooey == null) {
+        NexusAvatarFrameStyle frameStyle = getActiveProfileAvatarFrameStyle();
+        if (frameStyle == null || avatarImage == null || avatarContainer == null || avatarGooey == null) {
             return;
         }
         if (avatarGooey.getVisibility() != View.VISIBLE || avatarContainer.getVisibility() != View.VISIBLE || avatarImage.getVisibility() != View.VISIBLE) {
             return;
         }
-        if (!avatarImage.isDrawAvatar() || !avatarImage.getImageReceiver().isSelfAvatar()) {
+        if (!avatarImage.isDrawAvatar()) {
             return;
         }
         int w = avatarImage.getMeasuredWidth();
@@ -7204,7 +7265,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         float expandFade = 1f - MathUtils.clamp(avatarImage.progressToExpand / 0.25f, 0f, 1f);
         float minSide = Math.min(w, h);
-        float minRoundFraction = (isOwnMyProfile() && NexusProfileConfig.getAvatarShape() != NexusProfileConfig.AvatarShape.CIRCLE)
+        NexusSocialProfileModel.ProfileVisualSnapshot visual = getActiveNexusProfileVisual();
+        float minRoundFraction = (visual != null && visual.avatarShape != NexusProfileConfig.AvatarShape.CIRCLE)
                 ? 0.14f
                 : 0.35f;
         if (avatarImage.getRoundRadiusForExpand() < minSide * minRoundFraction) {
@@ -7226,7 +7288,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         float drawH = (h - inset * 2f) * scaleY * avatarImage.bounceScale;
         float cx = baseX + (w * 0.5f) * scaleX;
         float cy = baseY + (h * 0.5f) * scaleY;
-        NexusAvatarFrameRenderer.draw(canvas, cx - drawW * 0.5f, cy - drawH * 0.5f, drawW, drawH, frameAlpha);
+        NexusAvatarFrameRenderer.draw(canvas, cx - drawW * 0.5f, cy - drawH * 0.5f, drawW, drawH, frameAlpha, frameStyle);
     }
 
     /** From anywhere in between to a stable state of the header: all of it, the action buttons only, none of it. */
@@ -7745,8 +7807,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return dp(needInsetForStories() ? 24 : 38);
             }
         }
-        if (isOwnMyProfile()) {
-            NexusProfileConfig.AvatarShape shape = NexusProfileConfig.getAvatarShape();
+        NexusSocialProfileModel.ProfileVisualSnapshot visual = getActiveNexusProfileVisual();
+        if (visual != null) {
+            NexusProfileConfig.AvatarShape shape = visual.avatarShape;
             if (shape == NexusProfileConfig.AvatarShape.SQUIRCLE) {
                 return dp(32);
             } else if (shape == NexusProfileConfig.AvatarShape.ROUNDED_SQUARE) {
@@ -10627,6 +10690,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     @SuppressWarnings("unchecked")
     @Override
     public void didReceivedNotification(int id, int account, final Object... args) {
+        if (id == NotificationCenter.nexusSocialProfileDidLoad) {
+            if (args != null && args.length > 0 && args[0] instanceof Long && ((Long) args[0]) == userId && !isOwnProfile()) {
+                applyRemoteNexusProfileRefresh();
+            }
+            return;
+        }
         if (id == NotificationCenter.uploadStoryEnd || id == NotificationCenter.chatWasBoostedByUser) {
             checkCanSendStoryForPosting();
         } else if (id == NotificationCenter.updateInterfaces) {
@@ -11233,9 +11302,65 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (avatarContainer2 != null) {
                 avatarContainer2.invalidate();
             }
+        } else if (userId > 0L && !isBot && NexusSocialProfileConfig.isShowOthersEnabled()) {
+            applyRemoteNexusProfileRefresh();
         }
         updateItemsUsername();
         needLayout(false);
+    }
+
+    private void applyRemoteNexusProfileRefresh() {
+        if (isFinished || fragmentView == null || isOwnProfile()) {
+            return;
+        }
+        NexusSocialProfileModel.ProfileVisualSnapshot visual = getActiveNexusProfileVisual();
+        if (actionsView != null) {
+            if (visual != null) {
+                actionsView.setIconsOnly(visual.actionButtonStyle == NexusProfileConfig.ActionButtonStyle.ICONS_ONLY);
+                actionsView.setCustomCornerRadiusDp(visual.actionButtonRadiusDp);
+                actionsView.setOverrideLightSurface(isNexusActionsLight());
+            } else {
+                actionsView.setIconsOnly(false);
+                actionsView.setCustomCornerRadiusDp(-1f);
+                actionsView.setOverrideLightSurface(null);
+            }
+        }
+        if (avatarImage != null) {
+            avatarImage.setRoundRadiusForExpand((int) AndroidUtilities.lerp(getSmallAvatarRoundRadius(), 0f, currentExpandAnimatorValue));
+        }
+        final boolean backdropDesign = isBackdropDesignActive();
+        if (buttonsGlass != null) {
+            buttonsGlass.setColoredSource(backdropDesign || isNexusCustomBackdropActive() ? backdrop.getSectionsSource() : null);
+            if (backdropDesign && sharedMediaLayout != null) {
+                sharedMediaLayout.setTabsGlass(buttonsGlass.tabsFactory, tabsGlassColors);
+            }
+        }
+        if (headerFadeDrawable != null) {
+            headerFadeDrawable.setOverlayColorSource(backdropDesign ? headerFadeColor : null);
+        }
+        if (headerBlurDrawable != null) {
+            headerBlurDrawable.setOverlayColorSource(backdropDesign ? headerFadeColor : null);
+        }
+        updatedPeerColor();
+        if (isNexusCustomBackdropActive()) {
+            updateNexusBackdrop(fragmentView.getWidth(), getNexusHeaderBackdropHeight());
+        } else if (backdrop.isNexusCustomActive()) {
+            backdrop.clearNexusCustom();
+            onBackdropChanged();
+        }
+        updateContentLight(false);
+        if (lastLightStatusBar != isLightStatusBar()) {
+            lastLightStatusBar = !lastLightStatusBar;
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.needCheckSystemBarColors, true);
+        }
+        applyPagesInsets();
+        updateHeaderFadeColor();
+        updateHeaderButtonsColors();
+        fixLayout();
+        needLayout(false);
+        if (avatarContainer2 != null) {
+            avatarContainer2.invalidate();
+        }
     }
 
     @Override
@@ -13107,7 +13232,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (isNexusCustomBackdropActive()) {
             fromColor = isNexusHeaderTextLight()
                     ? NexusPaletteExtractor.TEXT_DARK
-                    : ColorUtils.blendARGB(NexusProfileConfig.getAccentColor(), Color.WHITE, 0.35f);
+                    : ColorUtils.blendARGB(getEffectiveNexusAccentColor(), Color.WHITE, 0.35f);
         } else if (peerColor != null) {
             fromColor = ColorUtils.blendARGB(peerColor.getStoryColor1(Theme.isCurrentThemeDark()), 0xFFFFFFFF, 0.25f);
         } else {

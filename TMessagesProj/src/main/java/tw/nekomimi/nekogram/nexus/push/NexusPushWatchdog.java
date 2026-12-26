@@ -11,9 +11,12 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.UserManager;
+import android.util.Log;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
@@ -21,6 +24,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
@@ -41,16 +45,25 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class NexusPushWatchdog extends BroadcastReceiver {
 
     public static final String ACTION_WATCHDOG_TICK = "tw.nekomimi.nekogram.nexus.push.WATCHDOG_TICK";
+    public static final String ACTION_PUSH_HEARTBEAT = "tw.nekomimi.nekogram.nexus.push.HEARTBEAT";
     public static final String ACTION_TELEGRAM_START = "org.telegram.start";
 
+    private static final String LOG_TAG = "NexusPush";
     private static final int JOB_ID = 0x4E585057;
     private static final int ALARM_PERIODIC_REQUEST_CODE = 0x4E5801;
     private static final int ALARM_RESTART_REQUEST_CODE = 0x4E5802;
+    private static final int ALARM_HEARTBEAT_REQUEST_CODE = 0x4E5803;
     private static final long MIN_JOB_PERIOD_MS = TimeUnit.MINUTES.toMillis(15);
+    static final long HEARTBEAT_INTERVAL_MS = 150_000L;
+    @VisibleForTesting
+    static final long HEARTBEAT_SETTLE_HOLD_MS = 4_500L;
+    private static final long MAX_SHORT_WAKELOCK_MS = 30_000L;
     @VisibleForTesting
     static final long MIN_RECEIVE_INTERVAL_MS = 5_000L;
 
     private static final Object STATE_LOCK = new Object();
+    private static final Object WAKELOCK_LOCK = new Object();
+    private static PowerManager.WakeLock sharedWakeLock;
     private static long lastReceiveElapsedMs;
     private static long scheduledPeriodicAlarmTriggerAtMs;
     private static long scheduledPeriodicAlarmIntervalMs;
@@ -94,6 +107,10 @@ public class NexusPushWatchdog extends BroadcastReceiver {
                 }
                 return;
             }
+            if (ACTION_PUSH_HEARTBEAT.equals(action)) {
+                dispatchHeartbeat(this, context);
+                return;
+            }
             dispatchBroadcast(this, context, action);
         }
     }
@@ -109,7 +126,71 @@ public class NexusPushWatchdog extends BroadcastReceiver {
     @VisibleForTesting
     static boolean isAllowedInternalAction(@Nullable String action) {
         return ACTION_WATCHDOG_TICK.equals(action)
+                || ACTION_PUSH_HEARTBEAT.equals(action)
                 || ACTION_TELEGRAM_START.equals(action);
+    }
+
+    public static void acquireShortWakeLock(@Nullable Context context, @NonNull String tag, long timeoutMs) {
+        if (context == null) {
+            return;
+        }
+        try {
+            long clampedTimeout = Math.max(1_000L, Math.min(timeoutMs, MAX_SHORT_WAKELOCK_MS));
+            synchronized (WAKELOCK_LOCK) {
+                if (sharedWakeLock == null) {
+                    PowerManager pm = (PowerManager) context.getApplicationContext().getSystemService(Context.POWER_SERVICE);
+                    if (pm == null) {
+                        return;
+                    }
+                    sharedWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, tag);
+                    sharedWakeLock.setReferenceCounted(false);
+                }
+                sharedWakeLock.acquire(clampedTimeout);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void releaseWakeLock() {
+        try {
+            synchronized (WAKELOCK_LOCK) {
+                if (sharedWakeLock != null && sharedWakeLock.isHeld()) {
+                    sharedWakeLock.release();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Nullable
+    private static PowerManager.WakeLock acquireLocalWakeLock(@Nullable Context context, @NonNull String tag, long timeoutMs) {
+        if (context == null) {
+            return null;
+        }
+        try {
+            PowerManager pm = (PowerManager) context.getApplicationContext().getSystemService(Context.POWER_SERVICE);
+            if (pm == null) {
+                return null;
+            }
+            PowerManager.WakeLock lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, tag);
+            lock.setReferenceCounted(false);
+            lock.acquire(Math.max(1_000L, Math.min(timeoutMs, MAX_SHORT_WAKELOCK_MS)));
+            return lock;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void releaseLocalWakeLock(@Nullable PowerManager.WakeLock lock) {
+        if (lock == null) {
+            return;
+        }
+        try {
+            if (lock.isHeld()) {
+                lock.release();
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     @VisibleForTesting
@@ -180,6 +261,136 @@ public class NexusPushWatchdog extends BroadcastReceiver {
         }
     }
 
+    private static void dispatchHeartbeat(BroadcastReceiver receiver, Context context) {
+        final Context appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        if (!isUserUnlocked(appContext)) {
+            return;
+        }
+        final PendingResult pendingResult = receiver.goAsync();
+        final AtomicBoolean finished = new AtomicBoolean(false);
+        Runnable finishPending = () -> {
+            if (pendingResult != null && finished.compareAndSet(false, true)) {
+                try {
+                    pendingResult.finish();
+                } catch (Throwable ignored) {
+                }
+            }
+        };
+        Runnable work = () -> {
+            try {
+                handleHeartbeat(appContext, finishPending);
+            } catch (Throwable e) {
+                FileLog.e(e);
+                finishPending.run();
+            }
+        };
+        if (Utilities.globalQueue != null) {
+            Utilities.globalQueue.postRunnable(work);
+        } else {
+            work.run();
+        }
+    }
+
+    public static void handleHeartbeat(@Nullable Context context, @Nullable Runnable onComplete) {
+        final AtomicBoolean completed = new AtomicBoolean(false);
+        Runnable finishOnce = () -> {
+            if (onComplete != null && completed.compareAndSet(false, true)) {
+                onComplete.run();
+            }
+        };
+        if (context == null || WidgetEngineService.isEngineProcess()) {
+            finishOnce.run();
+            return;
+        }
+        final Context appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        if (!isUserUnlocked(appContext)) {
+            finishOnce.run();
+            return;
+        }
+        if (ApplicationLoader.applicationContext == null) {
+            ApplicationLoader.applicationContext = appContext;
+        }
+        if (!isPushServiceAllowed() || !NexusPushConfig.isEffectiveForegroundPushEnabled()) {
+            cancelHeartbeat(appContext);
+            finishOnce.run();
+            return;
+        }
+
+        final PowerManager.WakeLock localWakeLock = acquireLocalWakeLock(appContext, "NexusGram:PushHeartbeat", 15_000L);
+        final Runnable releaseAndFinish = () -> {
+            releaseLocalWakeLock(localWakeLock);
+            finishOnce.run();
+        };
+        if (ApplicationLoader.applicationHandler != null) {
+            try {
+                AndroidUtilities.runOnUIThread(() -> {
+                    boolean holdForAsyncSync = false;
+                    try {
+                        holdForAsyncSync = runHeartbeatCheck(appContext);
+                    } catch (Throwable e) {
+                        FileLog.e(e);
+                    } finally {
+                        if (holdForAsyncSync && ApplicationLoader.applicationHandler != null) {
+                            ApplicationLoader.applicationHandler.postDelayed(releaseAndFinish, HEARTBEAT_SETTLE_HOLD_MS);
+                        } else {
+                            releaseAndFinish.run();
+                        }
+                    }
+                });
+            } catch (Throwable e) {
+                FileLog.e(e);
+                releaseAndFinish.run();
+            }
+        } else {
+            releaseAndFinish.run();
+        }
+    }
+
+    private static boolean runHeartbeatCheck(Context appContext) {
+        ApplicationLoader.postInitApplication();
+        ensurePushConnections(false);
+        int checked = 0;
+        boolean inBackground = ApplicationLoader.mainInterfacePaused;
+        boolean aggressive = NexusPushConfig.isAggressiveReconnectEnabled();
+        for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+            try {
+                UserConfig userConfig = UserConfig.getInstance(account);
+                if (userConfig == null || !userConfig.isClientActivated()) {
+                    continue;
+                }
+                if (!NexusPushConfig.isAccountPushConnectionEnabled(account)) {
+                    continue;
+                }
+                ConnectionsManager cm = ConnectionsManager.getInstance(account);
+                if (cm == null) {
+                    continue;
+                }
+                cm.checkPushConnection();
+                checked++;
+                if (aggressive && inBackground) {
+                    cm.resumeNetworkMaybe();
+                    final int acc = account;
+                    if (Utilities.stageQueue != null) {
+                        Utilities.stageQueue.postRunnable(() -> {
+                            try {
+                                MessagesController.getInstance(acc).getDifference();
+                            } catch (Throwable e) {
+                                FileLog.e(e);
+                            }
+                        });
+                    }
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        }
+        Log.i(LOG_TAG, "heartbeat accounts=" + checked + " bg=" + inBackground);
+        if (inBackground && NexusPushConfig.isEffectiveForegroundPushEnabled()) {
+            scheduleHeartbeat(appContext);
+        }
+        return checked > 0 && inBackground;
+    }
+
     public static void handleWakeup(Context context, boolean lockedBoot) {
         handleWakeup(context, lockedBoot, null);
     }
@@ -218,6 +429,7 @@ public class NexusPushWatchdog extends BroadcastReceiver {
         schedule(appContext);
 
         if (ApplicationLoader.applicationHandler != null) {
+            final PowerManager.WakeLock wakeupLock = acquireLocalWakeLock(appContext, "NexusGram:PushWakeup", 10_000L);
             try {
                 AndroidUtilities.runOnUIThread(() -> {
                     try {
@@ -227,11 +439,13 @@ public class NexusPushWatchdog extends BroadcastReceiver {
                     } catch (Throwable e) {
                         FileLog.e(e);
                     } finally {
+                        releaseLocalWakeLock(wakeupLock);
                         finishOnce.run();
                     }
                 });
             } catch (Throwable e) {
                 FileLog.e(e);
+                releaseLocalWakeLock(wakeupLock);
                 finishOnce.run();
             }
         } else {
@@ -266,6 +480,7 @@ public class NexusPushWatchdog extends BroadcastReceiver {
                 cm.setPushConnectionEnabled(pushConnectionEnabled);
                 if (pushConnectionEnabled && resumeNetwork) {
                     cm.resumeNetworkMaybe();
+                    cm.checkPushConnection();
                 }
             } catch (Throwable e) {
                 FileLog.e(e);
@@ -314,6 +529,51 @@ public class NexusPushWatchdog extends BroadcastReceiver {
         }
     }
 
+    public static void scheduleHeartbeat(@Nullable Context context) {
+        if (context == null || WidgetEngineService.isEngineProcess() || !isUserUnlocked(context)) {
+            return;
+        }
+        Context appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        if (!NexusPushConfig.isEffectiveForegroundPushEnabled() || NexusWebPushManager.isWebPushRegistered()) {
+            cancelHeartbeat(appContext);
+            return;
+        }
+        try {
+            AlarmManager am = (AlarmManager) appContext.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) {
+                return;
+            }
+            PendingIntent pi = createPendingIntent(appContext, ACTION_PUSH_HEARTBEAT, ALARM_HEARTBEAT_REQUEST_CODE);
+            long triggerAt = SystemClock.elapsedRealtime() + HEARTBEAT_INTERVAL_MS;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi);
+            } else {
+                am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi);
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    public static void cancelHeartbeat(@Nullable Context context) {
+        if (context == null) {
+            return;
+        }
+        Context appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        try {
+            AlarmManager am = (AlarmManager) appContext.getSystemService(Context.ALARM_SERVICE);
+            if (am != null) {
+                PendingIntent heartbeatPi = findPendingIntent(appContext, ACTION_PUSH_HEARTBEAT, ALARM_HEARTBEAT_REQUEST_CODE);
+                if (heartbeatPi != null) {
+                    am.cancel(heartbeatPi);
+                    heartbeatPi.cancel();
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
     public static void cancel(@Nullable Context context) {
         synchronized (STATE_LOCK) {
             scheduledPeriodicAlarmTriggerAtMs = 0L;
@@ -323,6 +583,7 @@ public class NexusPushWatchdog extends BroadcastReceiver {
             return;
         }
         Context appContext = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        cancelHeartbeat(appContext);
         try {
             JobScheduler scheduler = (JobScheduler) appContext.getSystemService(Context.JOB_SCHEDULER_SERVICE);
             if (scheduler != null) {
@@ -458,8 +719,17 @@ public class NexusPushWatchdog extends BroadcastReceiver {
 
     @Nullable
     private static PendingIntent findWatchdogPendingIntent(Context context, int requestCode) {
+        return findPendingIntent(context, ACTION_WATCHDOG_TICK, requestCode);
+    }
+
+    private static PendingIntent createWatchdogPendingIntent(Context context, int requestCode) {
+        return createPendingIntent(context, ACTION_WATCHDOG_TICK, requestCode);
+    }
+
+    @Nullable
+    private static PendingIntent findPendingIntent(Context context, String action, int requestCode) {
         Intent intent = new Intent(context, InternalReceiver.class);
-        intent.setAction(ACTION_WATCHDOG_TICK);
+        intent.setAction(action);
         int flags = PendingIntent.FLAG_NO_CREATE;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             flags |= PendingIntent.FLAG_IMMUTABLE;
@@ -467,9 +737,9 @@ public class NexusPushWatchdog extends BroadcastReceiver {
         return PendingIntent.getBroadcast(context, requestCode, intent, flags);
     }
 
-    private static PendingIntent createWatchdogPendingIntent(Context context, int requestCode) {
+    private static PendingIntent createPendingIntent(Context context, String action, int requestCode) {
         Intent intent = new Intent(context, InternalReceiver.class);
-        intent.setAction(ACTION_WATCHDOG_TICK);
+        intent.setAction(action);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             flags |= PendingIntent.FLAG_IMMUTABLE;

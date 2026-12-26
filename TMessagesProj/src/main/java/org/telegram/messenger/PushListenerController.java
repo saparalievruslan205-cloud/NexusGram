@@ -14,6 +14,7 @@ import androidx.collection.LongSparseArray;
 import com.google.android.gms.common.ConnectionResult;
 import com.google.android.gms.common.GoogleApiAvailability;
 import com.google.firebase.FirebaseApp;
+import com.google.firebase.FirebaseOptions;
 import com.google.firebase.messaging.FirebaseMessaging;
 
 import org.json.JSONArray;
@@ -30,21 +31,28 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import tw.nekomimi.nekogram.nexus.push.NexusPushConfig;
+import tw.nekomimi.nekogram.nexus.push.NexusWebPushManager;
 
 @Keep
 public class PushListenerController {
     public static final int PUSH_TYPE_FIREBASE = 2,
+        PUSH_TYPE_WEBPUSH = 10,
         PUSH_TYPE_HUAWEI = 13;
 
     @Retention(RetentionPolicy.SOURCE)
     @IntDef({
             PUSH_TYPE_FIREBASE,
+            PUSH_TYPE_WEBPUSH,
             PUSH_TYPE_HUAWEI
     })
     public @interface PushType {}
 
     public static final int NOTIFICATION_ID = 1;
-    private static CountDownLatch countDownLatch = new CountDownLatch(1);
+    private static final Object PROCESS_LOCK = new Object();
+    private static volatile CountDownLatch countDownLatch = new CountDownLatch(1);
 
     public static void sendRegistrationToServer(@PushType int pushType, String token) {
         Utilities.stageQueue.postRunnable(() -> {
@@ -67,7 +75,9 @@ public class PushListenerController {
                 if (userConfig.getClientUserId() != 0) {
                     final int currentAccount = a;
                     if (sendStat) {
-                        String tag = pushType == PUSH_TYPE_FIREBASE ? "fcm" : "hcm";
+                        String tag = pushType == PUSH_TYPE_FIREBASE
+                                ? "fcm"
+                                : (pushType == PUSH_TYPE_WEBPUSH ? "webpush" : "hcm");
                         TLRPC.TL_help_saveAppLog req = new TLRPC.TL_help_saveAppLog();
                         TLRPC.TL_inputAppEvent event = new TLRPC.TL_inputAppEvent();
                         event.time = SharedConfig.pushStringGetTimeStart;
@@ -95,7 +105,23 @@ public class PushListenerController {
     }
 
     public static void processRemoteMessage(@PushType int pushType, String data, long time) {
-        String tag = pushType == PUSH_TYPE_FIREBASE ? "FCM" : "HCM";
+        processRemotePayload(pushType, data, null, time);
+    }
+
+    public static void processWebPushJson(JSONObject preDecryptedJson, long time) {
+        if (preDecryptedJson == null) {
+            return;
+        }
+        processRemotePayload(PUSH_TYPE_WEBPUSH, null, preDecryptedJson, time);
+    }
+
+    private static void processRemotePayload(@PushType int pushType, String data, JSONObject preDecryptedJson, long time) {
+        synchronized (PROCESS_LOCK) {
+        final CountDownLatch latch = new CountDownLatch(1);
+        countDownLatch = latch;
+        String tag = pushType == PUSH_TYPE_FIREBASE
+                ? "FCM"
+                : (pushType == PUSH_TYPE_WEBPUSH ? "WEBPUSH" : "HCM");
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d(tag + " PRE START PROCESSING");
         }
@@ -116,46 +142,52 @@ public class PushListenerController {
                 String loc_key = null;
                 String jsonString = null;
                 try {
-                    byte[] bytes = Base64.decode(data, Base64.URL_SAFE);
-                    NativeByteBuffer buffer = new NativeByteBuffer(bytes.length);
-                    buffer.writeBytes(bytes);
-                    buffer.position(0);
+                    JSONObject json;
+                    if (preDecryptedJson != null) {
+                        json = preDecryptedJson;
+                        jsonString = json.toString();
+                    } else {
+                        byte[] bytes = Base64.decode(data, Base64.URL_SAFE);
+                        NativeByteBuffer buffer = new NativeByteBuffer(bytes.length);
+                        buffer.writeBytes(bytes);
+                        buffer.position(0);
 
-                    if (SharedConfig.pushAuthKeyId == null) {
-                        SharedConfig.pushAuthKeyId = new byte[8];
-                        byte[] authKeyHash = Utilities.computeSHA1(SharedConfig.pushAuthKey);
-                        System.arraycopy(authKeyHash, authKeyHash.length - 8, SharedConfig.pushAuthKeyId, 0, 8);
-                    }
-                    byte[] inAuthKeyId = new byte[8];
-                    buffer.readBytes(inAuthKeyId, true);
-                    if (!Arrays.equals(SharedConfig.pushAuthKeyId, inAuthKeyId)) {
-                        onDecryptError();
-                        if (BuildVars.LOGS_ENABLED) {
-                            FileLog.d(String.format(Locale.US, tag + " DECRYPT ERROR 2 k1=%s k2=%s, key=%s", Utilities.bytesToHex(SharedConfig.pushAuthKeyId), Utilities.bytesToHex(inAuthKeyId), Utilities.bytesToHex(SharedConfig.pushAuthKey)));
+                        if (SharedConfig.pushAuthKeyId == null) {
+                            SharedConfig.pushAuthKeyId = new byte[8];
+                            byte[] authKeyHash = Utilities.computeSHA1(SharedConfig.pushAuthKey);
+                            System.arraycopy(authKeyHash, authKeyHash.length - 8, SharedConfig.pushAuthKeyId, 0, 8);
                         }
-                        return;
-                    }
-
-                    byte[] messageKey = new byte[16];
-                    buffer.readBytes(messageKey, true);
-
-                    MessageKeyData messageKeyData = MessageKeyData.generateMessageKeyData(SharedConfig.pushAuthKey, messageKey, true, 2);
-                    Utilities.aesIgeEncryption(buffer.buffer, messageKeyData.aesKey, messageKeyData.aesIv, false, false, 24, bytes.length - 24);
-
-                    byte[] messageKeyFull = Utilities.computeSHA256(SharedConfig.pushAuthKey, 88 + 8, 32, buffer.buffer, 24, buffer.buffer.limit());
-                    if (!Utilities.arraysEquals(messageKey, 0, messageKeyFull, 8)) {
-                        onDecryptError();
-                        if (BuildVars.LOGS_ENABLED) {
-                            FileLog.d(String.format(tag + " DECRYPT ERROR 3, key = %s", Utilities.bytesToHex(SharedConfig.pushAuthKey)));
+                        byte[] inAuthKeyId = new byte[8];
+                        buffer.readBytes(inAuthKeyId, true);
+                        if (!Arrays.equals(SharedConfig.pushAuthKeyId, inAuthKeyId)) {
+                            onDecryptError();
+                            if (BuildVars.LOGS_ENABLED) {
+                                FileLog.d(String.format(Locale.US, tag + " DECRYPT ERROR 2 k1=%s k2=%s, key=%s", Utilities.bytesToHex(SharedConfig.pushAuthKeyId), Utilities.bytesToHex(inAuthKeyId), Utilities.bytesToHex(SharedConfig.pushAuthKey)));
+                            }
+                            return;
                         }
-                        return;
-                    }
 
-                    int len = buffer.readInt32(true);
-                    byte[] strBytes = new byte[len];
-                    buffer.readBytes(strBytes, true);
-                    jsonString = new String(strBytes);
-                    JSONObject json = new JSONObject(jsonString);
+                        byte[] messageKey = new byte[16];
+                        buffer.readBytes(messageKey, true);
+
+                        MessageKeyData messageKeyData = MessageKeyData.generateMessageKeyData(SharedConfig.pushAuthKey, messageKey, true, 2);
+                        Utilities.aesIgeEncryption(buffer.buffer, messageKeyData.aesKey, messageKeyData.aesIv, false, false, 24, bytes.length - 24);
+
+                        byte[] messageKeyFull = Utilities.computeSHA256(SharedConfig.pushAuthKey, 88 + 8, 32, buffer.buffer, 24, buffer.buffer.limit());
+                        if (!Utilities.arraysEquals(messageKey, 0, messageKeyFull, 8)) {
+                            onDecryptError();
+                            if (BuildVars.LOGS_ENABLED) {
+                                FileLog.d(String.format(tag + " DECRYPT ERROR 3, key = %s", Utilities.bytesToHex(SharedConfig.pushAuthKey)));
+                            }
+                            return;
+                        }
+
+                        int len = buffer.readInt32(true);
+                        byte[] strBytes = new byte[len];
+                        buffer.readBytes(strBytes, true);
+                        jsonString = new String(strBytes);
+                        json = new JSONObject(jsonString);
+                    }
 
                     if (ApplicationLoader.applicationLoaderInstance != null && ApplicationLoader.applicationLoaderInstance.consumePush(currentAccount, json)) {
                         countDownLatch.countDown();
@@ -171,7 +203,7 @@ public class PushListenerController {
 
 
                     JSONObject custom;
-                    Object object = json.get("custom");
+                    Object object = json.opt("custom");
                     if (object instanceof JSONObject) {
                         custom = json.getJSONObject("custom");
                     } else {
@@ -1539,12 +1571,13 @@ public class PushListenerController {
             });
         });
         try {
-            countDownLatch.await();
+            latch.await(12, TimeUnit.SECONDS);
         } catch (Throwable ignore) {
 
         }
         if (BuildVars.DEBUG_VERSION) {
             FileLog.d("finished " + tag + " service, time = " + (SystemClock.elapsedRealtime() - receiveTime));
+        }
         }
     }
 
@@ -1814,6 +1847,15 @@ public class PushListenerController {
             }
             Utilities.globalQueue.postRunnable(() -> {
                 try {
+                    if (!NexusWebPushManager.isRealFirebaseConfigured(ApplicationLoader.applicationContext)) {
+                        SharedConfig.pushStringStatus = "__LOCAL_NO_FCM__";
+                        if (!TextUtils.isEmpty(SharedConfig.pushString)) {
+                            SharedConfig.pushString = "";
+                            SharedConfig.saveConfig();
+                        }
+                        PushListenerController.sendRegistrationToServer(getPushType(), null);
+                        return;
+                    }
                     SharedConfig.pushStringGetTimeStart = SystemClock.elapsedRealtime();
                     FirebaseApp.initializeApp(ApplicationLoader.applicationContext);
                     FirebaseMessaging.getInstance().getToken()
@@ -1829,7 +1871,17 @@ public class PushListenerController {
                                 }
                                 String token = task.getResult();
                                 if (!TextUtils.isEmpty(token)) {
-                                    PushListenerController.sendRegistrationToServer(getPushType(), token);
+                                    if (NexusWebPushManager.shouldUseWebPushRelay(ApplicationLoader.applicationContext)) {
+                                        NexusWebPushManager.onFcmTokenAvailable(ApplicationLoader.applicationContext, token);
+                                    } else if (NexusPushConfig.isWebPushFcmEnabled()) {
+                                        // Real Firebase is configured, but no HTTPS WebPush relay URL is set yet.
+                                        // Cache the token without sending an unsupported third-party token_type=2 to Telegram.
+                                        NexusWebPushManager.onFcmTokenAvailable(ApplicationLoader.applicationContext, token);
+                                        SharedConfig.pushStringStatus = "__FCM_NO_RELAY__";
+                                        PushListenerController.sendRegistrationToServer(getPushType(), null);
+                                    } else {
+                                        PushListenerController.sendRegistrationToServer(getPushType(), token);
+                                    }
                                 }
                             });
                     FirebaseMessaging.getInstance().subscribeToTopic("remote_action")

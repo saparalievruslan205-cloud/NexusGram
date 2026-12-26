@@ -27,6 +27,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
+import tw.nekomimi.nekogram.nexus.social.NexusSocialProfileManager;
+
 /**
  * Isolated persistence for Nexus Avatar Frame Studio.
  * Uses dedicated {@link SharedPreferences} ({@value #PREFS_NAME}) and local directory
@@ -78,6 +80,7 @@ public final class NexusAvatarFrameConfig {
             CONFIG_VERSION.incrementAndGet();
         }
         NexusAvatarFrameRenderer.clearMissingPaths();
+        NexusSocialProfileManager.onOwnCustomizationChanged();
     }
 
     @NonNull
@@ -106,6 +109,7 @@ public final class NexusAvatarFrameConfig {
         if (referencedSnapshot != null) {
             scheduleOrphanCleanup(referencedSnapshot);
         }
+        NexusSocialProfileManager.onOwnCustomizationChanged();
     }
 
     public static void resetToDefaults() {
@@ -126,6 +130,7 @@ public final class NexusAvatarFrameConfig {
         }
         NexusAvatarFrameRenderer.clearMissingPaths();
         scheduleOrphanCleanup(referencedSnapshot);
+        NexusSocialProfileManager.onOwnCustomizationChanged();
     }
 
     @NonNull

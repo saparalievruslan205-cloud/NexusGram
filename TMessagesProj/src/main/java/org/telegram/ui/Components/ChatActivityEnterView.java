@@ -13387,10 +13387,17 @@ public class ChatActivityEnterView extends FrameLayout implements
             custom.attachToView(attachButton);
             if (!custom.isTintWithTheme()) {
                 attachButton.clearColorFilter();
+                setIosIconLayer(attachButton, false, null);
+            } else {
+                ThemeBind.colorFilter(attachButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
             }
             attachButton.setImageDrawable(custom);
         } else {
             attachButton.setImageResource(R.drawable.msg_input_attach2);
+            ThemeBind.colorFilter(attachButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
+        }
+        if (isAttachedToWindow()) {
+            checkIosIconVibrant();
         }
     }
 
@@ -13403,10 +13410,17 @@ public class ChatActivityEnterView extends FrameLayout implements
             custom.attachToView(emojiButton);
             if (!custom.isTintWithTheme()) {
                 emojiButton.clearColorFilter();
+                setIosIconLayer(emojiButton, false, null);
+            } else {
+                ThemeBind.colorFilter(emojiButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
             }
             emojiButton.setCustomNexusIcon(custom);
         } else {
             emojiButton.setCustomNexusIcon(null);
+            ThemeBind.colorFilter(emojiButton, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
+        }
+        if (isAttachedToWindow()) {
+            checkIosIconVibrant();
         }
     }
 
@@ -13419,10 +13433,15 @@ public class ChatActivityEnterView extends FrameLayout implements
             custom.attachToView(audioVideoSendButton);
             if (!custom.isTintWithTheme()) {
                 audioVideoSendButton.clearColorFilter();
+            } else {
+                audioVideoSendButton.setColorFilter(new PorterDuffColorFilter(audioVideoButtonContainerForbidden ?
+                    getThemedColor(Theme.key_glass_defaultIcon) : Color.WHITE, PorterDuff.Mode.SRC_IN));
             }
             audioVideoSendButton.setCustomNexusIcon(custom);
         } else {
             audioVideoSendButton.setCustomNexusIcon(null);
+            audioVideoSendButton.setColorFilter(new PorterDuffColorFilter(audioVideoButtonContainerForbidden ?
+                getThemedColor(Theme.key_glass_defaultIcon) : Color.WHITE, PorterDuff.Mode.SRC_IN));
         }
     }
 
@@ -15162,7 +15181,10 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     private void setIosIconLayer(View v, boolean on, Paint layerPaint) {
         if (v == null) return;
-        if (on) {
+        // Never apply the monochrome SRC_IN hardware layer to full-color custom Nexus stickers/images,
+        // otherwise the GPU turns the sticker into a flat white silhouette.
+        final boolean effectiveOn = on && !NexusIconManager.hasUntintedCustomIcon(v);
+        if (effectiveOn) {
             v.setLayerType(View.LAYER_TYPE_HARDWARE, layerPaint);
         } else if (v.getLayerType() != View.LAYER_TYPE_NONE) {
             v.setLayerType(View.LAYER_TYPE_NONE, null);
@@ -15222,10 +15244,15 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
         // emojiButton / deleteRichDraftButton / sendOutlineView icon colors are ThemeBind bindings
         final int audioVideoColor = audioVideoButtonContainerForbidden ? getThemedColor(Theme.key_glass_defaultIcon) : Color.WHITE;
-        if (audioVideoSendButton != null && (!audioVideoColorApplied || audioVideoColor != lastAudioVideoColor)) {
-            audioVideoColorApplied = true;
-            lastAudioVideoColor = audioVideoColor;
-            audioVideoSendButton.setColorFilter(new PorterDuffColorFilter(audioVideoColor, PorterDuff.Mode.SRC_IN));
+        if (audioVideoSendButton != null) {
+            if (NexusIconManager.hasUntintedCustomIcon(audioVideoSendButton)) {
+                audioVideoSendButton.clearColorFilter();
+                audioVideoColorApplied = false;
+            } else if (!audioVideoColorApplied || audioVideoColor != lastAudioVideoColor) {
+                audioVideoColorApplied = true;
+                lastAudioVideoColor = audioVideoColor;
+                audioVideoSendButton.setColorFilter(new PorterDuffColorFilter(audioVideoColor, PorterDuff.Mode.SRC_IN));
+            }
         }
         final int selectorColor = getThemedColor(Theme.key_listSelector);
         if (!emojiSelectorApplied || selectorColor != lastEmojiSelectorColor) {

@@ -62,6 +62,8 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import tw.nekomimi.nekogram.nexus.social.NexusSocialProfileManager;
+
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -322,6 +324,7 @@ public class NexusProfileEditorActivity extends BaseFragment {
         }
         ProfileBackdrop.recycleSafelyAfterQueue(cachedCustomBitmap);
         cachedCustomBitmap = null;
+        NexusSocialProfileManager.onOwnCustomizationChanged();
         super.onFragmentDestroy();
     }
 

@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/health",
+      "destination": "/api/health"
+    },
+    {
+      "source": "/v1/fcm/(.*)",
+      "destination": "/api/fcm?token=$1"
+    }
+  ]
+}

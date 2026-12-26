@@ -32,6 +32,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
+import tw.nekomimi.nekogram.nexus.social.NexusSocialProfileManager;
+
 /**
  * Isolated configuration and storage for Nexus Profile Studio.
  * Uses dedicated {@link SharedPreferences} ({@value #PREFS_NAME}) and stores custom
@@ -695,6 +697,7 @@ public final class NexusProfileConfig {
             persistAllLocked();
             CONFIG_VERSION.incrementAndGet();
         }
+        NexusSocialProfileManager.onOwnCustomizationChanged();
     }
 
     @NonNull
@@ -720,6 +723,7 @@ public final class NexusProfileConfig {
             persistAllLocked();
             CONFIG_VERSION.incrementAndGet();
         }
+        NexusSocialProfileManager.onOwnCustomizationChanged();
     }
 
     public static int getBlurRadius() {
@@ -1126,6 +1130,7 @@ public final class NexusProfileConfig {
             IMAGE_VERSION.incrementAndGet();
             CONFIG_VERSION.incrementAndGet();
         }
+        NexusSocialProfileManager.onOwnCustomizationChanged();
         return true;
     }
 
@@ -1155,6 +1160,7 @@ public final class NexusProfileConfig {
             CONFIG_VERSION.incrementAndGet();
         }
         scheduleBackdropFileDelete();
+        NexusSocialProfileManager.onOwnCustomizationChanged();
     }
 
     @Nullable
@@ -1215,6 +1221,7 @@ public final class NexusProfileConfig {
             CONFIG_VERSION.incrementAndGet();
         }
         scheduleBackdropFileDelete();
+        NexusSocialProfileManager.onOwnCustomizationChanged();
     }
 
     public static boolean isFullScreenBackdropActive() {

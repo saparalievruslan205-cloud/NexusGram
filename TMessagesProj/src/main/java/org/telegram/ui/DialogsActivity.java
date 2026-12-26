@@ -199,6 +199,7 @@ import tw.nekomimi.nekogram.nexus.icons.NexusIconConfig;
 import tw.nekomimi.nekogram.nexus.icons.NexusIconDrawable;
 import tw.nekomimi.nekogram.nexus.icons.NexusIconManager;
 import tw.nekomimi.nekogram.nexus.icons.NexusIconSlot;
+import tw.nekomimi.nekogram.nexus.social.NexusSocialProfileManager;
 import org.telegram.ui.Components.IconBackgroundColors;
 import org.telegram.ui.Components.ImageUpdater;
 import org.telegram.ui.Components.PermissionRequest;
@@ -2771,6 +2772,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
+        NexusSocialProfileManager.ensureInitialSync(currentAccount);
 
         getMessagesController().getBlockedPeers(false);
 

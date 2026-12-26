@@ -187,6 +187,14 @@ android {
     if (project.rootProject.file('local.properties').exists()) {
         localProperties.load(project.rootProject.file('local.properties').newDataInputStream())
     }
+    def webPushRelayUrlRaw = (localProperties.getProperty("nexusWebPushRelayUrl")
+            ?: project.findProperty("NEXUS_WEBPUSH_RELAY_URL")?.toString()
+            ?: "").trim()
+    def webPushRelayUrlEscaped = webPushRelayUrlRaw.replace("\\", "\\\\").replace("\"", "\\\"")
+    def profileSyncUrlRaw = (localProperties.getProperty("nexusProfileSyncUrl")
+            ?: project.findProperty("NEXUS_PROFILE_SYNC_URL")?.toString()
+            ?: "").trim()
+    def profileSyncUrlEscaped = profileSyncUrlRaw.replace("\\", "\\\\").replace("\"", "\\\"")
 
     buildTypes {
         debug {
@@ -197,6 +205,8 @@ android {
             buildConfigField("boolean", "DEBUG_VERSION", "false")
             buildConfigField("boolean", "DEBUG_PRIVATE_VERSION", "false")
             buildConfigField("boolean", "VIDEO_STREAM_DIAGNOSTICS", (project.findProperty("videoStreamDiagnostics") == "true").toString())
+            buildConfigField("String", "NEXUS_WEBPUSH_RELAY_URL", "\"${webPushRelayUrlEscaped}\"")
+            buildConfigField("String", "NEXUS_PROFILE_SYNC_URL", "\"${profileSyncUrlEscaped}\"")
 
             buildConfigField("int","API_ID", "${localProperties.get("apiId", 0)}")
             buildConfigField("String","API_HASH", "\"${localProperties.get("apiHash")}\"")
@@ -210,6 +220,8 @@ android {
             buildConfigField("boolean", "DEBUG_VERSION", "false")
             buildConfigField("boolean", "DEBUG_PRIVATE_VERSION", "false")
             buildConfigField("boolean", "VIDEO_STREAM_DIAGNOSTICS", "false")
+            buildConfigField("String", "NEXUS_WEBPUSH_RELAY_URL", "\"${webPushRelayUrlEscaped}\"")
+            buildConfigField("String", "NEXUS_PROFILE_SYNC_URL", "\"${profileSyncUrlEscaped}\"")
 
             buildConfigField("int","API_ID", "${localProperties.get("apiId", 0)}")
             buildConfigField("String","API_HASH", "\"${localProperties.get("apiHash")}\"")

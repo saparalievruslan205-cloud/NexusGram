@@ -12,4 +12,21 @@
     <string name="NexusPushOpenAutoStart">Open Autostart Settings</string>
     <string name="NexusPushOpenBatteryOptimization">Disable Battery Optimization</string>
     <string name="NexusPushOpenBackgroundActivity">Open Background Activity Settings</string>
+    <string name="NexusPushWebPushStatusTitle">FCM WebPush Status</string>
+    <string name="NexusPushWebPushStatusActiveE2ee">Active (E2EE via FCM)</string>
+    <string name="NexusPushWebPushStatusActiveWake">Active (Wake-only via FCM)</string>
+    <string name="NexusPushWebPushStatusNoFirebase">Firebase not configured (MTProto only)</string>
+    <string name="NexusPushWebPushStatusNoRelay">Relay URL not set (MTProto only)</string>
+    <string name="NexusPushWebPushStatusDisabled">Disabled (MTProto only)</string>
+    <string name="NexusPushWebPushStatusPending">Configured (waiting for FCM token)</string>
+    <string name="NexusPushWebPushEnableTitle">Instant FCM WebPush (E2EE)</string>
+    <string name="NexusPushWebPushEnableSummary">Wakes the app via Google FCM even when ColorOS/HyperOS freezes background sockets. End-to-end encrypted with on-device P-256 keys.</string>
+    <string name="NexusPushWebPushWakeOnlyTitle">Wake-Only Mode (Zero Payload)</string>
+    <string name="NexusPushWebPushWakeOnlySummary">Relay discards Telegram\'s ciphertext and sends only a wake ping to FCM. Messages are fetched directly over MTProto.</string>
+    <string name="NexusPushWebPushRelayTitle">WebPush Relay Server</string>
+    <string name="NexusPushWebPushRelayDefault">Built-in default</string>
+    <string name="NexusPushWebPushRelayNotSet">Not configured</string>
+    <string name="NexusPushWebPushRelayHttpsError">Relay URL must start with https://</string>
+    <string name="NexusPushWebPushPrivacyDialogTitle">How FCM WebPush Works</string>
+    <string name="NexusPushWebPushPrivacyDialogBody">Telegram encrypts each WebPush notification on its own servers using a P-256 key pair generated strictly on your device. Neither the stateless relay nor Google Firebase ever receives your private key and cannot read message text, senders, or chat IDs.\n\nIn Wake-Only mode, even ciphertext is dropped before reaching Firebase — only a wakeup signal is sent, and the app fetches messages directly over MTProto.\n\nYou can disable this feature or point it to your own open-source relay at any time.</string>
 </resources>

@@ -1,0 +1,24 @@
+{
+  "rewrites": [
+    {
+      "source": "/health",
+      "destination": "/api/health"
+    },
+    {
+      "source": "/v1/profile",
+      "destination": "/api/profile"
+    },
+    {
+      "source": "/v1/profile/([^/]+)",
+      "destination": "/api/profile?targetUid=$1"
+    },
+    {
+      "source": "/v1/profiles",
+      "destination": "/api/profiles"
+    },
+    {
+      "source": "/v1/art/([^/]+)/([^/]+)/([^/]+)",
+      "destination": "/api/art?targetUid=$1&assetType=$2&hash=$3"
+    }
+  ]
+}

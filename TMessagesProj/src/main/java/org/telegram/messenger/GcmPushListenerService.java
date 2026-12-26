@@ -16,6 +16,8 @@ import com.google.firebase.messaging.RemoteMessage;
 import java.util.Map;
 
 import tw.nekomimi.nekogram.helpers.PushHelper;
+import tw.nekomimi.nekogram.nexus.push.NexusPushConfig;
+import tw.nekomimi.nekogram.nexus.push.NexusWebPushManager;
 
 public class GcmPushListenerService extends FirebaseMessagingService {
 
@@ -27,6 +29,11 @@ public class GcmPushListenerService extends FirebaseMessagingService {
 
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("FCM received data: " + data + " from: " + from);
+        }
+
+        if (NexusWebPushManager.isWebPushFcmMessage(data)) {
+            NexusWebPushManager.handleIncomingFcmMessage(getApplicationContext(), data, time);
+            return;
         }
 
         if (data.containsKey("n")) {
@@ -44,7 +51,13 @@ public class GcmPushListenerService extends FirebaseMessagingService {
                 FileLog.d("Refreshed FCM token: " + token);
             }
             ApplicationLoader.postInitApplication();
-            PushListenerController.sendRegistrationToServer(PushListenerController.PUSH_TYPE_FIREBASE, token);
+            if (NexusWebPushManager.shouldUseWebPushRelay(getApplicationContext())) {
+                NexusWebPushManager.onFcmTokenAvailable(getApplicationContext(), token);
+            } else if (!NexusPushConfig.isWebPushFcmEnabled()) {
+                PushListenerController.sendRegistrationToServer(PushListenerController.PUSH_TYPE_FIREBASE, token);
+            } else {
+                NexusWebPushManager.onFcmTokenAvailable(getApplicationContext(), token);
+            }
         });
     }
 }

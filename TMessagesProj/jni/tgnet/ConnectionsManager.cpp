@@ -41,10 +41,14 @@
 
 #ifdef ANDROID
 #include <jni.h>
+#include <android/log.h>
+#define NEXUS_PUSH_LOG(...) __android_log_print(ANDROID_LOG_INFO, "NexusPush", __VA_ARGS__)
 JavaVM *javaVm = nullptr;
 JNIEnv *jniEnv[MAX_ACCOUNT_COUNT];
 jclass jclass_ByteBuffer = nullptr;
 jmethodID jclass_ByteBuffer_allocateDirect = nullptr;
+#else
+#define NEXUS_PUSH_LOG(...) ((void) 0)
 #endif
 
 static bool done = false;
@@ -219,7 +223,7 @@ void ConnectionsManager::select() {
 
     Datacenter *datacenter = getDatacenterWithId(currentDatacenterId);
     if (pushConnectionEnabled && !engineMode) {
-        if ((sendingPushPing && llabs(now - lastPushPingTime) >= 30000) || llabs(now - lastPushPingTime) >= nextPingTimeOffset + 10000) {
+        if ((sendingPushPing && llabs(now - lastPushPingTime) >= 30000) || (lastPushPingTime != 0 && llabs(now - lastPushPingTime) >= nextPingTimeOffset * 2 + 30000)) {
             lastPushPingTime = 0;
             sendingPushPing = false;
             if (datacenter != nullptr) {
@@ -235,7 +239,7 @@ void ConnectionsManager::select() {
             lastPushPingTime = now;
             uint8_t offset;
             RAND_bytes(&offset, 1);
-            nextPingTimeOffset = 60000 * 3 + (offset % 40) - 20;
+            nextPingTimeOffset = 60000 * 2 + (offset % 30) - 15;
             if (datacenter != nullptr) {
                 sendPing(datacenter, true);
             }
@@ -422,7 +426,8 @@ void ConnectionsManager::loadConfig() {
                 lastDcUpdateTime = buffer->readInt32(nullptr);
                 pushSessionId = buffer->readInt64(nullptr);
                 if (version >= 2) {
-                    registeredForInternalPush = buffer->readBool(nullptr);
+                    buffer->readBool(nullptr);
+                    registeredForInternalPush = false;
                 }
                 if (version >= 5) {
                     int32_t lastServerTime = buffer->readInt32(nullptr);
@@ -859,10 +864,14 @@ void ConnectionsManager::onConnectionConnected(Connection *connection) {
         if (connectionType == ConnectionTypePush) {
             sendingPushPing = false;
             lastPushPingTime = getCurrentTimeMonotonicMillis();
+            NEXUS_PUSH_LOG("account=%d pushConn connected", instanceNum);
             sendPing(datacenter, true);
         } else {
             if (connectionType == ConnectionTypeGeneric && datacenter->getDatacenterId() == currentDatacenterId) {
                 sendingPing = false;
+                if (lastPauseTime != 0) {
+                    lastPingTime = 0;
+                }
             }
             if (networkPaused && lastPauseTime != 0) {
                 lastPauseTime = getCurrentTimeMonotonicMillis();
@@ -1536,6 +1545,7 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
             int32_t diff = getCurrentTimeMonotonicMillis() - sendingPushPingTime;
             currentPingTimeLive = (diff + currentPingTimeLive) / 2;
             if (LOGS_ENABLED) DEBUG_D("connection(%p, account%u, dc%u, type %d) received push ping", connection, instanceNum, datacenter->getDatacenterId(), connection->getConnectionType());
+            NEXUS_PUSH_LOG("account=%d pushPong registered=%d", instanceNum, registeredForInternalPush ? 1 : 0);
             sendingPushPing = false;
         } else {
             auto response = (TL_pong *) message;
@@ -1824,6 +1834,7 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
         if (connection->connectionType == ConnectionTypePush) {
             if (networkPaused) {
                 lastPauseTime = getCurrentTimeMonotonicMillis();
+                resumeNetwork(true);
                 if (LOGS_ENABLED) DEBUG_D("received internal push: wakeup network in background");
             } else if (lastPauseTime != 0) {
                 lastPauseTime = getCurrentTimeMonotonicMillis();
@@ -1831,6 +1842,7 @@ void ConnectionsManager::processServerResponse(TLObject *message, int64_t messag
             } else {
                 if (LOGS_ENABLED) DEBUG_D("received internal push");
             }
+            NEXUS_PUSH_LOG("account=%d internalPushReceived", instanceNum);
             if (delegate != nullptr) {
                 delegate->onInternalPushReceived(instanceNum);
             }
@@ -1866,7 +1878,7 @@ void ConnectionsManager::sendPing(Datacenter *datacenter, bool usePushConnection
     auto request = new TL_ping_delay_disconnect();
     request->ping_id = ++lastPingId;
     if (usePushConnection) {
-        request->disconnect_delay = 60 * 7;
+        request->disconnect_delay = 60 * 10;
         sendingPushPingTime = getCurrentTimeMonotonicMillis();
     } else {
         request->disconnect_delay = testBackend ? 10 : 35;
@@ -2536,6 +2548,9 @@ void ConnectionsManager::registerForInternalPushUpdates() {
     if (registeringForPush || !currentUserId || engineMode) {
         return;
     }
+    if (networkPaused) {
+        resumeNetwork(true);
+    }
     registeredForInternalPush = false;
     registeringForPush = true;
     auto request = new TL_account_registerDevice();
@@ -2545,9 +2560,11 @@ void ConnectionsManager::registerForInternalPushUpdates() {
     sendRequest(request, [&](TLObject *response, TL_error *error, int32_t networkType, int64_t responseTime, int64_t msgId, int32_t dcId) {
         if (error == nullptr) {
             registeredForInternalPush = true;
+            NEXUS_PUSH_LOG("account=%d registerInternalPush ok", instanceNum);
             if (LOGS_ENABLED) DEBUG_D("registered for internal push");
         } else {
             registeredForInternalPush = false;
+            NEXUS_PUSH_LOG("account=%d registerInternalPush err=%d msg=%s", instanceNum, error->code, error->text.c_str());
             if (LOGS_ENABLED) DEBUG_E("unable to registering for internal push");
         }
         saveConfig();
@@ -3745,6 +3762,7 @@ void ConnectionsManager::setPushConnectionEnabled(bool value) {
     scheduleTask([&, value] {
         bool changed = (pushConnectionEnabled != value);
         pushConnectionEnabled = value;
+        NEXUS_PUSH_LOG("account=%d setPushConnectionEnabled=%d registered=%d", instanceNum, pushConnectionEnabled ? 1 : 0, registeredForInternalPush ? 1 : 0);
         if (engineMode) {
             // The main session stands for the push connection in tgnet's sleep (engineSessionSleeps).
             engineApplyPause();
@@ -3768,6 +3786,46 @@ void ConnectionsManager::setPushConnectionEnabled(bool value) {
                     sendPing(datacenter, true);
                 }
             }
+        }
+    });
+}
+
+void ConnectionsManager::checkPushConnection() {
+    scheduleTask([&] {
+        if (!pushConnectionEnabled || currentUserId == 0) {
+            return;
+        }
+        if (engineMode) {
+            engineApplyPause();
+            return;
+        }
+        Datacenter *datacenter = getDatacenterWithId(currentDatacenterId);
+        if (datacenter == nullptr) {
+            return;
+        }
+        if (!registeredForInternalPush) {
+            NEXUS_PUSH_LOG("account=%d checkPushConnection reregister", instanceNum);
+            registerForInternalPushUpdates();
+        }
+        Connection *existing = datacenter->getPushConnection(false);
+        int64_t now = getCurrentTimeMonotonicMillis();
+        if (existing == nullptr || existing->getConnectionToken() == 0) {
+            NEXUS_PUSH_LOG("account=%d checkPushConnection reconnect", instanceNum);
+            sendingPushPing = false;
+            datacenter->createPushConnection()->setSessionId(pushSessionId);
+            lastPushPingTime = now;
+            sendPing(datacenter, true);
+        } else if (sendingPushPing && llabs(now - lastPushPingTime) >= 30000) {
+            NEXUS_PUSH_LOG("account=%d checkPushConnection timeoutReconnect", instanceNum);
+            sendingPushPing = false;
+            existing->suspendConnection();
+            datacenter->createPushConnection()->setSessionId(pushSessionId);
+            lastPushPingTime = now;
+            sendPing(datacenter, true);
+        } else if (!sendingPushPing && llabs(now - lastPushPingTime) >= 30000) {
+            NEXUS_PUSH_LOG("account=%d checkPushConnection ping", instanceNum);
+            lastPushPingTime = now;
+            sendPing(datacenter, true);
         }
     });
 }

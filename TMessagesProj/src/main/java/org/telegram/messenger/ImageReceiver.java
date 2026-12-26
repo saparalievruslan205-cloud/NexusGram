@@ -56,6 +56,8 @@ import java.util.List;
 
 import tw.nekomimi.nekogram.nexus.avatarframe.NexusAvatarFrameConfig;
 import tw.nekomimi.nekogram.nexus.avatarframe.NexusAvatarFrameRenderer;
+import tw.nekomimi.nekogram.nexus.avatarframe.NexusAvatarFrameStyle;
+import tw.nekomimi.nekogram.nexus.social.NexusSocialProfileManager;
 
 public class ImageReceiver implements NotificationCenter.NotificationCenterDelegate, AnimatedEmojiSpan.InvalidateHolder {
 
@@ -203,6 +205,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         public Object parentObject;
         public String ext;
         public boolean isSelfAvatar;
+        public long avatarUserId;
 
         private boolean isSet() {
             return imageLocation != null || thumbLocation != null || mediaLocation != null || thumb != null;
@@ -221,6 +224,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             thumb = null;
             parentObject = null;
             isSelfAvatar = false;
+            avatarUserId = 0L;
         }
     }
 
@@ -334,6 +338,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     private boolean isRoundRect = true;
     private Object mark;
     private boolean isSelfAvatar;
+    private long avatarUserId;
     private boolean suppressAvatarFrame;
 
     private Paint roundPaint;
@@ -522,11 +527,15 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 }
             }
         }
-        isSelfAvatar = object instanceof TLRPC.User
-                && ((TLRPC.User) object).id != 0
-                && ((TLRPC.User) object).id == UserConfig.getInstance(currentAccount).getClientUserId();
+        long resolvedUserId = object instanceof TLRPC.User && ((TLRPC.User) object).id > 0L
+                ? ((TLRPC.User) object).id
+                : 0L;
+        avatarUserId = resolvedUserId;
+        isSelfAvatar = resolvedUserId != 0L
+                && resolvedUserId == UserConfig.getInstance(currentAccount).getClientUserId();
         if (setImageBackup != null && allowLoadingOnAttachedOnly && !attachedToWindow) {
             setImageBackup.isSelfAvatar = isSelfAvatar;
+            setImageBackup.avatarUserId = avatarUserId;
         }
 
     }
@@ -596,6 +605,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     public void setImage(ImageLocation mediaLocation, String mediaFilter, ImageLocation imageLocation, String imageFilter, ImageLocation thumbLocation, String thumbFilter, Drawable thumb, long size, String ext, Object parentObject, int cacheType) {
         isSelfAvatar = false;
+        avatarUserId = 0L;
         if (allowLoadingOnAttachedOnly && !attachedToWindow) {
             if (setImageBackup == null) {
                 setImageBackup = new SetImageBackup();
@@ -906,6 +916,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     public void setImageBitmap(Drawable bitmap) {
         isSelfAvatar = false;
+        avatarUserId = 0L;
         ImageLoader.getInstance().cancelLoadingForImageReceiver(this, true);
 
         if (crossfadeWithOldImage) {
@@ -1124,6 +1135,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     public void clearImage() {
         isSelfAvatar = false;
+        avatarUserId = 0L;
         for (int a = 0; a < 4; a++) {
             recycleBitmap(null, a);
         }
@@ -1151,6 +1163,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             setImageBackup.cacheType = currentCacheType;
             setImageBackup.parentObject = currentParentObject;
             setImageBackup.isSelfAvatar = isSelfAvatar;
+            setImageBackup.avatarUserId = avatarUserId;
         }
         if (!ignoreNotifications) {
             if (observersGroup != null) {
@@ -1202,8 +1215,10 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 }
             }
             boolean restoredSelfAvatar = temp.isSelfAvatar;
+            long restoredAvatarUserId = temp.avatarUserId;
             setImage(temp.mediaLocation, temp.mediaFilter, temp.imageLocation, temp.imageFilter, temp.thumbLocation, temp.thumbFilter, temp.thumb, temp.size, temp.ext, temp.parentObject, temp.cacheType);
             isSelfAvatar = restoredSelfAvatar;
+            avatarUserId = restoredAvatarUserId;
             temp.clear();
             setImageBackup = temp;
             RLottieDrawable lottieDrawable = getLottieAnimation();
@@ -2146,7 +2161,20 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 decorators.get(i).onDraw(canvas, this);
             }
         }
-        if (isSelfAvatar && !suppressAvatarFrame && result && isVisible && NexusAvatarFrameConfig.isEnabled()) {
+        NexusAvatarFrameStyle activeFrameStyle = null;
+        if (!suppressAvatarFrame && result && isVisible) {
+            if (isSelfAvatar) {
+                if (NexusAvatarFrameConfig.isEnabled()) {
+                    NexusAvatarFrameStyle own = NexusAvatarFrameConfig.getActiveStyle();
+                    if (own.hasVisibleContent()) {
+                        activeFrameStyle = own;
+                    }
+                }
+            } else if (avatarUserId > 0L) {
+                activeFrameStyle = NexusSocialProfileManager.getAvatarFrameForUser(currentAccount, avatarUserId);
+            }
+        }
+        if (activeFrameStyle != null) {
             float frameX, frameY, frameW, frameH, frameAlpha;
             int[] frameRadius;
             if (backgroundThreadDrawHolder != null) {
@@ -2171,7 +2199,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 if (frameRadius[0] >= minCorner && frameRadius[1] >= minCorner
                         && frameRadius[2] >= minCorner && frameRadius[3] >= minCorner
                         && (maxSide - minSide) <= maxSide * 0.15f) {
-                    NexusAvatarFrameRenderer.draw(canvas, frameX, frameY, frameW, frameH, frameAlpha);
+                    NexusAvatarFrameRenderer.draw(canvas, frameX, frameY, frameW, frameH, frameAlpha, activeFrameStyle);
                 }
             }
         }
