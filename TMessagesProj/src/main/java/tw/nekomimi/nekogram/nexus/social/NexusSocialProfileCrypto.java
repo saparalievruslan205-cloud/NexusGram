@@ -47,16 +47,21 @@ public final class NexusSocialProfileCrypto {
     }
 
     @NonNull
-    public static String sha256Hex(@Nullable byte[] data) {
+    public static byte[] sha256(@Nullable byte[] data) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             if (data != null && data.length > 0) {
                 md.update(data);
             }
-            return toHex(md.digest());
+            return md.digest();
         } catch (Throwable e) {
             throw new IllegalStateException("SHA-256 unavailable", e);
         }
+    }
+
+    @NonNull
+    public static String sha256Hex(@Nullable byte[] data) {
+        return toHex(sha256(data));
     }
 
     @NonNull

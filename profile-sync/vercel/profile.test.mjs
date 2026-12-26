@@ -1,342 +1,267 @@
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import test from "node:test";
-import { canonicalMessage } from "./lib/auth.js";
-import { createProfileHandler } from "./api/profile.js";
-import { createProfilesBatchHandler } from "./api/profiles.js";
-import { createArtHandler } from "./api/art.js";
+import { issueSession, readSessionConfig } from "./lib/session.js";
+import { keyBinding } from "./lib/telegram.js";
+import {
+  BOT_ID,
+  FAKE_WEBP,
+  SESSION,
+  confirmedDevice,
+  createApp,
+  createMemoryStore,
+  makeDevice,
+  makeInitData,
+  samplePayload,
+} from "./test-helpers.mjs";
 
-function createMemoryStore() {
-  const records = new Map();
-  const blobs = new Map();
-  const deleted = [];
-  return {
-    records,
-    blobs,
-    deleted,
-    async getProfileRecord(uid) {
-      const val = records.get(uid);
-      return val ? structuredClone(val) : null;
-    },
-    async putProfileRecord(uid, record) {
-      records.set(uid, structuredClone(record));
-    },
-    async putAssetBlob(uid, assetType, hash, mime, ext, buffer) {
-      const pathname = `assets/${uid}/${assetType}_${hash}.${ext}`;
-      blobs.set(pathname, { buffer: Buffer.from(buffer), contentType: mime });
-      return { pathname, hash, mime };
-    },
-    async getAssetBytes(pathname) {
-      return blobs.get(pathname) || null;
-    },
-    async deletePaths(pathnames) {
-      for (const p of pathnames) {
-        deleted.push(p);
-        blobs.delete(p);
-        const m = /^profiles\/([0-9]+)\.json$/.exec(p);
-        if (m) records.delete(m[1]);
-      }
-    },
-  };
-}
+const OWNER = "1001";
+const FRIEND = "2002";
+const BLOCKED = "3003";
 
-function makeIdentity() {
-  const { publicKey, privateKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-  const pubB64u = publicKey.export({ format: "der", type: "spki" }).toString("base64url");
-  return { publicKey, privateKey, pubB64u };
-}
-
-function signHeaders(identity, uid, method, canonicalPath, bodyBuf = Buffer.alloc(0)) {
-  const ts = String(Math.floor(Date.now() / 1000));
-  const msg = canonicalMessage(method, canonicalPath, uid, ts, bodyBuf);
-  const sig = crypto.sign("sha256", Buffer.from(msg, "utf8"), identity.privateKey).toString("base64url");
-  return {
-    "x-nexus-uid": uid,
-    "x-nexus-ts": ts,
-    "x-nexus-pub": identity.pubB64u,
-    "x-nexus-sig": sig,
-  };
-}
-
-function invoke(handler, { method, url, query = {}, headers = {}, body = Buffer.alloc(0) }) {
-  return new Promise((resolve) => {
-    const resHeaders = {};
-    let statusCode = 200;
-    const res = {
-      setHeader(k, v) {
-        resHeaders[k.toLowerCase()] = v;
-      },
-      status(code) {
-        statusCode = code;
-        return this;
-      },
-      json(obj) {
-        resolve({ status: statusCode, headers: resHeaders, body: obj });
-      },
-      send(buf) {
-        resolve({ status: statusCode, headers: resHeaders, body: buf });
-      },
-      end(str) {
-        resolve({ status: statusCode, headers: resHeaders, body: str });
-      },
-    };
-    const req = { method, url, query, headers, body };
-    handler(req, res);
-  });
-}
-
-// Minimal valid 12+ byte WebP header
-const FAKE_WEBP = Buffer.concat([
-  Buffer.from("RIFF"),
-  Buffer.from([0x10, 0x00, 0x00, 0x00]),
-  Buffer.from("WEBP"),
-  Buffer.from("VP8 "),
-  Buffer.alloc(16, 0x42),
-]);
-
-test("PUT/GET/art enforces privacy blocklist, TOFU anti-spoofing, and deletion", async () => {
+async function setup(options) {
   const store = createMemoryStore();
-  const profileHandler = createProfileHandler(store);
-  const batchHandler = createProfilesBatchHandler(store);
-  const artHandler = createArtHandler(store);
+  const app = createApp(store, options);
+  return { store, app, owner: await confirmedDevice(app, OWNER) };
+}
 
-  const owner = makeIdentity();
-  const friend = makeIdentity();
-  const blocked = makeIdentity();
-  const attacker = makeIdentity();
-
-  const payloadObj = {
-    privacy: {
-      mode: "EVERYBODY",
-      allowIds: [],
-      blockIds: ["3003"],
-      shareBackdrop: true,
-      shareAvatarFrame: true,
-    },
-    profileStyle: {
-      enabled: true,
-      mode: "CUSTOM_IMAGE",
-      coverage: "HEADER_PLUS_BLUR_BODY",
-      blur: 8,
-      dim: 22,
-      bodyBlur: 18,
-      bodyDim: 38,
-      glass: 75,
-      cardOpacity: 74,
-      cardRadius: 16,
-      cardTone: "ART_TINT",
-      adaptiveButtons: true,
-      primary: 0xff112233 | 0,
-      secondary: 0xff223344 | 0,
-      accent: 0xff44aaff | 0,
-      isLight: false,
-      avatarShape: "SQUIRCLE",
-      actionStyle: "HIDDEN", // must be downgraded to ICON_AND_TEXT
-      actionRadius: 14,
-    },
-    avatarFrame: {
-      enabled: true,
-      style: {
-        presetId: "NEON_RING",
-        primaryColor: 0xff00e5ff | 0,
-        secondaryColor: 0xff7c4dff | 0,
-        strokeWidthDp: 2.8,
-        glowIntensity: 0.8,
-        gradientAngle: 45,
-        alpha: 1.0,
-      },
-    },
-    backdropAsset: {
-      dataBase64: FAKE_WEBP.toString("base64"),
-    },
+test("only an account confirmed by Telegram gets a session", async (t) => {
+  const app = createApp(createMemoryStore());
+  const device = makeDevice(OWNER);
+  const refused = {
+    "signed by someone else": { forged: true },
+    "another person's confirmation": { uid: FRIEND },
+    "issued for another bot": { botId: "7000000002" },
+    "issued for another device key": { device: makeDevice(OWNER) },
+    "opened without a device key": { startParam: "" },
+    "too old": { ageSec: 3600 },
+    "from the future": { ageSec: -3600 },
+    "not init data at all": { initData: "user=1" },
+    missing: { initData: "" },
   };
-  const bodyBuf = Buffer.from(JSON.stringify(payloadObj), "utf8");
-
-  // 1. Owner uploads profile + WebP art
-  const putRes = await invoke(profileHandler, {
-    method: "PUT",
-    url: "/v1/profile",
-    headers: signHeaders(owner, "1001", "PUT", "/v1/profile", bodyBuf),
-    body: bodyBuf,
+  for (const [name, overrides] of Object.entries(refused)) {
+    await t.test(name, async () => {
+      const res = await app.confirm(device, overrides);
+      assert.equal(res.status, 403);
+      assert.equal(device.token, null);
+    });
+  }
+  await t.test("edited after signing", async () => {
+    const initData = makeInitData({ uid: FRIEND, device }).replace(FRIEND, OWNER);
+    assert.equal((await app.confirm(device, { initData })).status, 403);
   });
-  assert.equal(putRes.status, 200);
-  assert.equal(putRes.body.ok, true);
-  assert.ok(putRes.body.backdropHash);
-  const hash = putRes.body.backdropHash;
-
-  // 2. Spoofed PUT from attacker with same uid=1001 is rejected (403)
-  const spoofRes = await invoke(profileHandler, {
-    method: "PUT",
-    url: "/v1/profile",
-    headers: signHeaders(attacker, "1001", "PUT", "/v1/profile", bodyBuf),
-    body: bodyBuf,
+  await t.test("repeated fields", async () => {
+    const initData = `${makeInitData({ uid: OWNER, device })}&user=1`;
+    assert.equal((await app.confirm(device, { initData })).status, 403);
   });
-  assert.equal(spoofRes.status, 403);
-
-  // 3. Allowed friend sees style (with actionStyle sanitized away from HIDDEN) + art bytes
-  const friendGet = await invoke(profileHandler, {
-    method: "GET",
-    url: "/v1/profile/1001",
-    query: { targetUid: "1001" },
-    headers: signHeaders(friend, "2002", "GET", "/v1/profile/1001"),
+  await t.test("genuine", async () => {
+    assert.equal((await app.confirm(device)).status, 200);
+    assert.ok(device.token);
   });
-  assert.equal(friendGet.status, 200);
-  assert.equal(friendGet.body.found, true);
-  assert.equal(friendGet.body.backdropHash, hash);
-  assert.equal(friendGet.body.profileStyle.actionStyle, "ICON_AND_TEXT");
-  assert.equal(friendGet.body.avatarFrame.style.presetId, "NEON_RING");
+});
 
-  const friendArt = await invoke(artHandler, {
-    method: "GET",
-    url: `/v1/art/1001/backdrop/${hash}`,
-    query: { targetUid: "1001", assetType: "backdrop", hash },
-    headers: signHeaders(friend, "2002", "GET", `/v1/art/1001/backdrop/${hash}`),
-  });
-  assert.equal(friendArt.status, 200);
-  assert.equal(friendArt.headers["content-type"], "image/webp");
-  assert.deepEqual(friendArt.body, FAKE_WEBP);
+test("claiming someone's uid opens nothing", async () => {
+  const { store, app, owner } = await setup();
+  const hash = (await app.put(owner, samplePayload({ mode: "NOBODY" }))).body.backdropHash;
+  assert.equal(hash, null, "hidden profiles keep no image on the server");
+  const friend = await confirmedDevice(app, FRIEND);
+  const shown = await app.put(owner, samplePayload({ mode: "ONLY_ALLOWED", allowIds: [FRIEND] }));
+  const image = shown.body.backdropHash;
+  assert.equal((await app.view(friend, OWNER)).body.found, true);
 
-  // 4. Blocked user gets found:false and 403 on art
-  const blockedGet = await invoke(profileHandler, {
-    method: "GET",
-    url: "/v1/profile/1001",
-    query: { targetUid: "1001" },
-    headers: signHeaders(blocked, "3003", "GET", "/v1/profile/1001"),
-  });
-  assert.equal(blockedGet.status, 200);
-  assert.equal(blockedGet.body.found, false);
+  const stranger = await confirmedDevice(app, "6006");
+  const before = structuredClone(store.records.get(OWNER));
+  for (const claimed of [OWNER, FRIEND]) {
+    // Own valid session, no session, and a session signed with a guessed secret.
+    for (const token of [stranger.token, null, issueSession(claimed, stranger.pub, "guess".padEnd(40, "x")).token]) {
+      const as = { uid: claimed, token };
+      assert.notEqual((await app.view(stranger, OWNER, as)).body.found, true);
+      assert.equal((await app.art(stranger, OWNER, "backdrop", image, as)).status, 401);
+      assert.deepEqual((await app.frames(stranger, [OWNER], as)).body.frames ?? {}, {});
+      assert.equal((await app.put(stranger, samplePayload(), as)).status, 401);
+      assert.equal((await app.remove(stranger, as)).status, 401);
+    }
+  }
+  assert.deepEqual(store.records.get(OWNER), before);
 
-  const blockedArt = await invoke(artHandler, {
-    method: "GET",
-    url: `/v1/art/1001/backdrop/${hash}`,
-    query: { targetUid: "1001", assetType: "backdrop", hash },
-    headers: signHeaders(blocked, "3003", "GET", `/v1/art/1001/backdrop/${hash}`),
-  });
-  assert.equal(blockedArt.status, 403);
+  const stolen = { ...stranger, token: friend.token, uid: FRIEND };
+  assert.notEqual((await app.view(stolen, OWNER)).body.found, true, "a session is useless without its device key");
+});
 
-  // 5. Batch frames endpoint respects privacy
-  const batchFriend = await invoke(batchHandler, {
-    method: "GET",
-    url: "/v1/profiles?ids=1001",
-    query: { ids: "1001" },
-    headers: signHeaders(friend, "2002", "GET", "/v1/profiles"),
-  });
-  assert.equal(batchFriend.status, 200);
-  assert.equal(batchFriend.body.frames["1001"].avatarFrame.style.presetId, "NEON_RING");
+test("a blocked person stays blocked and can't look anonymously", async () => {
+  const { app, owner } = await setup();
+  const image = (await app.put(owner, samplePayload({ blockIds: [BLOCKED] }))).body.backdropHash;
+  const friend = await confirmedDevice(app, FRIEND);
+  const blocked = await confirmedDevice(app, BLOCKED);
 
-  const batchBlocked = await invoke(batchHandler, {
-    method: "GET",
-    url: "/v1/profiles?ids=1001",
-    query: { ids: "1001" },
-    headers: signHeaders(blocked, "3003", "GET", "/v1/profiles"),
-  });
-  assert.equal(batchBlocked.status, 200);
-  assert.equal(batchBlocked.body.frames["1001"], undefined);
+  const seen = (await app.view(friend, OWNER)).body;
+  assert.equal(seen.profileStyle.actionStyle, "ICON_AND_TEXT");
+  assert.equal((await app.frames(friend, [OWNER])).body.frames[OWNER].avatarFrame.style.presetId, "NEON_RING");
+  const art = await app.art(friend, OWNER, "backdrop", image);
+  assert.equal(art.headers["content-type"], "image/webp");
+  assert.deepEqual(art.body, FAKE_WEBP);
 
-  // 6. Disabling shareBackdrop deletes the uploaded art blob immediately
-  const disableObj = structuredClone(payloadObj);
-  disableObj.privacy.shareBackdrop = false;
-  delete disableObj.backdropAsset;
-  const disableBuf = Buffer.from(JSON.stringify(disableObj), "utf8");
-  const disableRes = await invoke(profileHandler, {
-    method: "PUT",
-    url: "/v1/profile",
-    headers: signHeaders(owner, "1001", "PUT", "/v1/profile", disableBuf),
-    body: disableBuf,
+  for (const as of [{}, { token: null }, { uid: "4444" }, { uid: "4444", token: null }]) {
+    assert.notEqual((await app.view(blocked, OWNER, as)).body.found, true);
+    assert.notEqual((await app.art(blocked, OWNER, "backdrop", image, as)).status, 200);
+    assert.equal((await app.frames(blocked, [OWNER], as)).body.frames?.[OWNER], undefined);
+  }
+});
+
+test("a uid occupied before confirmation existed goes back to its owner", async () => {
+  const store = createMemoryStore();
+  const app = createApp(store);
+  store.blobs.set("assets/1001/old.webp", { buffer: FAKE_WEBP, contentType: "image/webp" });
+  store.records.set(OWNER, {
+    uid: OWNER,
+    ownerPubKey: "squatter",
+    privacy: samplePayload().privacy,
+    profileStyle: samplePayload().profileStyle,
+    avatarFrame: samplePayload().avatarFrame,
+    assets: { backdrop: { pathname: "assets/1001/old.webp", hash: "a".repeat(24), mime: "image/webp" } },
   });
-  assert.equal(disableRes.status, 200);
-  assert.equal(disableRes.body.backdropHash, null);
+  store.owners.add(OWNER);
+
+  const friend = await confirmedDevice(app, FRIEND);
+  assert.equal((await app.view(friend, OWNER)).body.found, false);
+  assert.deepEqual((await app.frames(friend, [OWNER])).body.frames, {});
+  assert.equal((await app.art(friend, OWNER, "backdrop", "a".repeat(24))).status, 403);
+
+  const owner = await confirmedDevice(app, OWNER);
+  const res = await app.put(owner, samplePayload({ image: null }));
+  assert.equal(res.status, 200);
+  assert.equal(res.body.backdropHash, null, "the squatter's image is not inherited");
   assert.equal(store.blobs.size, 0);
+  assert.equal(store.records.get(OWNER).ownerPubKey, undefined);
+});
 
-  // 7. Rejects invalid magic bytes (fake exe disguised as backdrop)
-  const evilObj = structuredClone(payloadObj);
-  evilObj.backdropAsset = { dataBase64: Buffer.from("MZ\x90\x00not-an-image-at-all").toString("base64") };
-  const evilBuf = Buffer.from(JSON.stringify(evilObj), "utf8");
-  const evilRes = await invoke(profileHandler, {
-    method: "PUT",
-    url: "/v1/profile",
-    headers: signHeaders(owner, "1001", "PUT", "/v1/profile", evilBuf),
-    body: evilBuf,
-  });
-  assert.equal(evilRes.status, 400);
+test("reinstalled app and second phone keep control of the profile", async () => {
+  const { store, app, owner } = await setup();
+  const first = (await app.put(owner, samplePayload())).body.backdropHash;
+  const secondPhone = await confirmedDevice(app, OWNER);
+  const otherImage = Buffer.concat([FAKE_WEBP, Buffer.from([1])]);
+  const second = await app.put(secondPhone, samplePayload({ image: otherImage }));
+  assert.equal(second.status, 200);
+  assert.equal(store.blobs.size, 1, "the replaced image is erased");
 
-  // 8. DELETE removes profile record
-  const delRes = await invoke(profileHandler, {
-    method: "DELETE",
-    url: "/v1/profile",
-    headers: signHeaders(owner, "1001", "DELETE", "/v1/profile"),
-  });
-  assert.equal(delRes.status, 200);
-  assert.equal(delRes.body.deleted, true);
+  // The first phone believes its image is still stored: it must be told to send it again.
+  const stale = await app.put(owner, samplePayload({ image: null, expectedHashes: { backdrop: first } }));
+  assert.equal(stale.status, 409);
+  assert.deepEqual(stale.body.missing, ["backdrop"]);
+  assert.equal(store.records.get(OWNER).assets.backdrop.hash, second.body.backdropHash, "nothing changed yet");
+
+  assert.equal((await app.remove(secondPhone)).body.deleted, true);
+  assert.equal(store.records.size + store.blobs.size + store.owners.size, 0);
+});
+
+test("turning sharing off erases the images, and failures are never reported as success", async () => {
+  const { store, app, owner } = await setup();
+  await app.put(owner, samplePayload());
+  store.failDeletes = true;
+  const hidden = samplePayload({ mode: "NOBODY", image: null });
+  const res = await app.put(owner, hidden);
+  assert.equal(res.body.cleanupPending, true);
+  const friend = await confirmedDevice(app, FRIEND);
+  assert.equal((await app.view(friend, OWNER)).body.found, false, "hidden at once even if erasing failed");
+  assert.equal((await app.remove(owner)).status, 500);
+
+  store.failDeletes = false;
+  assert.equal((await app.put(owner, hidden)).body.cleanupPending, false);
+  assert.equal(store.blobs.size, 0, "the next sync finishes the clean-up");
+  assert.equal(store.owners.size, 0);
+});
+
+test("only the list used by the chosen mode is stored", async () => {
+  const { store, app, owner } = await setup();
+  const lists = { allowIds: [FRIEND], blockIds: [BLOCKED] };
+  const stored = async (mode) => {
+    await app.put(owner, samplePayload({ mode, ...lists }));
+    const { allowIds, blockIds } = store.records.get(OWNER).privacy;
+    return [allowIds, blockIds];
+  };
+  assert.deepEqual(await stored("EVERYBODY"), [[], [BLOCKED]]);
+  assert.deepEqual(await stored("ONLY_ALLOWED"), [[FRIEND], []]);
+  assert.deepEqual(await stored("NOBODY"), [[], []]);
+  await stored("SOMETHING_NEW");
+  assert.equal(store.records.get(OWNER).privacy.mode, "NOBODY", "an unknown mode hides instead of exposing");
+});
+
+test("a screen of 30 avatars costs one storage read, then none for a minute", async () => {
+  let now = 1_000_000;
+  const { store, app, owner } = await setup({ now: () => now });
+  await app.put(owner, samplePayload());
+  const friend = await confirmedDevice(app, FRIEND);
+  const strangers = Array.from({ length: 30 }, (_, i) => String(5000 + i));
+  store.reads.records = 0;
+
+  await app.frames(friend, strangers);
+  assert.deepEqual(store.reads, { records: 0, index: 1 });
+  await app.frames(friend, [OWNER, ...strangers]);
+  await app.frames(friend, [OWNER, ...strangers]);
+  assert.deepEqual(store.reads, { records: 1, index: 1 });
+
+  await app.put(owner, samplePayload({ mode: "NOBODY" }));
+  now += 61_000;
+  assert.deepEqual((await app.frames(friend, [OWNER])).body.frames, {}, "hiding a frame takes effect within a minute");
+});
+
+test("app versions without confirmation get empty answers and cost no reads", async () => {
+  const { store, app, owner } = await setup();
+  await app.put(owner, samplePayload());
+  const old = makeDevice(FRIEND);
+  store.reads.records = 0;
+  assert.deepEqual((await app.call("batch", old, "GET", "/v1/profiles")).body, { frames: {} });
+  assert.deepEqual((await app.view(old, OWNER)).body, { found: false });
+  assert.deepEqual(store.reads, { records: 0, index: 0 });
+});
+
+test("without bot settings nothing is trusted", async () => {
+  const store = createMemoryStore();
+  const app = createApp(store, { session: null });
+  const device = makeDevice(OWNER);
+  assert.equal((await app.confirm(device)).status, 503);
+  const token = issueSession(OWNER, device.pub, SESSION.secret).token;
+  assert.equal((await app.put(device, samplePayload(), { token })).status, 503);
+  assert.equal(store.records.size, 0);
+  assert.equal(readSessionConfig({}), null);
+  assert.equal(readSessionConfig({ NEXUS_TELEGRAM_BOT_ID: BOT_ID, NEXUS_SESSION_SECRET: "short" }), null);
+  assert.ok(readSessionConfig({ NEXUS_TELEGRAM_BOT_ID: BOT_ID, NEXUS_SESSION_SECRET: SESSION.secret }));
+});
+
+test("expired sessions, stale requests, altered bodies and bad images are refused", async () => {
+  const { store, app, owner } = await setup();
+  const nowMs = Date.now();
+  const expired = issueSession(OWNER, owner.pub, SESSION.secret, nowMs - 8 * 24 * 3600 * 1000).token;
+  assert.equal((await app.put(owner, samplePayload(), { token: expired })).body.code, "session_required");
+  assert.equal((await app.view(owner, OWNER, { tsSec: Math.floor(nowMs / 1000) - 600 })).status, 401);
+  const tampered = Buffer.from(JSON.stringify({ ids: [FRIEND] }));
+  assert.equal((await app.frames(owner, [OWNER], { tamper: tampered })).status, 401);
+  assert.equal((await app.put(owner, samplePayload({ image: Buffer.from("MZ not an image at all") }))).status, 400);
   assert.equal(store.records.size, 0);
 });
 
-test("ONLY_ALLOWED and NOBODY modes restrict access and reject expired timestamps", async () => {
-  const store = createMemoryStore();
-  const profileHandler = createProfileHandler(store);
-  const owner = makeIdentity();
-  const allowed = makeIdentity();
-  const stranger = makeIdentity();
+test("one account can't flood the storage with writes", async () => {
+  const { app, owner } = await setup();
+  let last;
+  for (let i = 0; i < 61; i++) last = await app.put(owner, samplePayload());
+  assert.equal(last.status, 429);
+  assert.ok(Number(last.headers["retry-after"]) > 0);
+});
 
-  const payload = Buffer.from(
-    JSON.stringify({
-      privacy: {
-        mode: "ONLY_ALLOWED",
-        allowIds: ["5005"],
-        blockIds: [],
-        shareBackdrop: true,
-        shareAvatarFrame: false,
-      },
-      profileStyle: { enabled: true, mode: "PRESET_AURORA", coverage: "FULL_PROFILE" },
-      avatarFrame: { enabled: true, style: { presetId: "CAT_EARS" } },
-    }),
-    "utf8"
-  );
+test("the key fingerprint matches the one computed by the app", () => {
+  // Same key and result as in NexusSocialSyncTest.java
+  const key =
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZP40Li_hp_m47n60p8D54WK84zV2sxXs7LtkBoN79R9Q";
+  assert.equal(keyBinding(key), "nx1_XNJS-wzokyQ2-vjM0QQJgbie5K1rn-niorfnGqyyfNM");
+});
 
-  const putRes = await invoke(profileHandler, {
-    method: "PUT",
-    url: "/v1/profile",
-    headers: signHeaders(owner, "4004", "PUT", "/v1/profile", payload),
-    body: payload,
-  });
-  assert.equal(putRes.status, 200);
-
-  // Allowed user sees backdrop style, NOT avatarFrame (shareAvatarFrame=false)
-  const allowGet = await invoke(profileHandler, {
-    method: "GET",
-    url: "/v1/profile/4004",
-    query: { targetUid: "4004" },
-    headers: signHeaders(allowed, "5005", "GET", "/v1/profile/4004"),
-  });
-  assert.equal(allowGet.status, 200);
-  assert.equal(allowGet.body.found, true);
-  assert.equal(allowGet.body.profileStyle.mode, "PRESET_AURORA");
-  assert.equal(allowGet.body.avatarFrame, null);
-
-  // Stranger gets found:false
-  const strangerGet = await invoke(profileHandler, {
-    method: "GET",
-    url: "/v1/profile/4004",
-    query: { targetUid: "4004" },
-    headers: signHeaders(stranger, "6006", "GET", "/v1/profile/4004"),
-  });
-  assert.equal(strangerGet.status, 200);
-  assert.equal(strangerGet.body.found, false);
-
-  // Expired timestamp is rejected with 401
-  const oldTs = String(Math.floor(Date.now() / 1000) - 600);
-  const expiredMsg = canonicalMessage("GET", "/v1/profile/4004", "5005", oldTs, Buffer.alloc(0));
-  const expiredSig = crypto.sign("sha256", Buffer.from(expiredMsg, "utf8"), allowed.privateKey).toString("base64url");
-  const expiredRes = await invoke(profileHandler, {
-    method: "GET",
-    url: "/v1/profile/4004",
-    query: { targetUid: "4004" },
-    headers: {
-      "x-nexus-uid": "5005",
-      "x-nexus-ts": oldTs,
-      "x-nexus-pub": allowed.pubB64u,
-      "x-nexus-sig": expiredSig,
-    },
-  });
-  assert.equal(expiredRes.status, 401);
+test("the server accepts every frame design the app offers", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const java = "../../TMessagesProj/src/main/java/tw/nekomimi/nekogram/nexus/avatarframe/NexusAvatarFrameStyle.java";
+  const source = await readFile(new URL(java, import.meta.url), "utf8");
+  const appPresets = [...source.matchAll(/String PRESET_\w+ = "(\w+)"/g)].map((match) => match[1]);
+  const validation = await readFile(new URL("./lib/validation.js", import.meta.url), "utf8");
+  const list = /FRAME_PRESETS = new Set\(\[([^\]]*)\]/.exec(validation)[1];
+  const serverPresets = [...list.matchAll(/"(\w+)"/g)].map((match) => match[1]);
+  assert.ok(appPresets.length > 20);
+  assert.deepEqual(serverPresets.sort(), appPresets.sort());
 });

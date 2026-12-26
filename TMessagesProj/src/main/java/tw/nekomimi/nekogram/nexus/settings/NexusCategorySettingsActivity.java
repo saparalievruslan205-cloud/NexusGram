@@ -672,15 +672,14 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
                     NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_AVATAR);
             return true;
         } else if (id == socialSyncNowRow) {
-            NexusSocialProfileManager.syncMyProfileNowAsync(currentAccount, true, () -> {
+            NexusSocialProfileManager.syncMyProfileNowAsync(currentAccount, true, synced -> {
                 if (getParentActivity() == null) {
                     return;
                 }
-                String err = NexusSocialProfileConfig.getLastSyncError(selfUid);
                 updateSubtextIfChanged(socialSyncNowRow, formatSocialSyncSubtitle(selfUid));
                 BulletinFactory.of(this).createSimpleBulletin(
-                        TextUtils.isEmpty(err) ? R.raw.contact_check : R.raw.error,
-                        LocaleController.getString(TextUtils.isEmpty(err)
+                        synced ? R.raw.contact_check : R.raw.error,
+                        LocaleController.getString(synced
                                 ? R.string.NexusSocialSyncDoneToast
                                 : R.string.NexusSocialSyncFailedToast)
                 ).show();
@@ -1075,8 +1074,16 @@ public class NexusCategorySettingsActivity extends BaseNekoSettingsActivity {
         if (TextUtils.isEmpty(NexusSocialProfileConfig.getEffectiveServerUrl())) {
             return LocaleController.getString(R.string.NexusSocialSyncStatusNoServer);
         }
+        if (!NexusSocialProfileManager.isOwnershipCheckAvailable()) {
+            return LocaleController.getString(R.string.NexusSocialSyncStatusNoBot);
+        }
         String err = NexusSocialProfileConfig.getLastSyncError(selfUid);
         if (!TextUtils.isEmpty(err)) {
+            if (NexusSocialProfileConfig.ERROR_NOT_CONFIRMED.equals(err)) {
+                err = LocaleController.getString(R.string.NexusSocialSyncErrorNotConfirmed);
+            } else if (NexusSocialProfileConfig.ERROR_NETWORK.equals(err)) {
+                err = LocaleController.getString(R.string.NexusSocialSyncErrorNetwork);
+            }
             return LocaleController.formatString(R.string.NexusSocialSyncStatusError, err);
         }
         if (NexusSocialProfileConfig.getVisibilityMode() == NexusSocialProfileConfig.VisibilityMode.NOBODY

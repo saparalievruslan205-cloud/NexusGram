@@ -43,6 +43,10 @@ const FRAME_PRESETS = new Set([
   "THUNDER_AURA",
   "RIBBON_BOW",
   "ROYAL_DIAMOND",
+  "PHOENIX_WINGS",
+  "BUTTERFLIES",
+  "AURORA_WAVES",
+  "LAUREL_WREATH",
   "CUSTOM",
 ]);
 
@@ -81,11 +85,12 @@ function sanitizeUidList(arr) {
 
 export function sanitizePrivacy(raw) {
   const p = raw && typeof raw === "object" ? raw : {};
-  const mode = VISIBILITY_MODES.has(p.mode) ? p.mode : "EVERYBODY";
+  const mode = VISIBILITY_MODES.has(p.mode) ? p.mode : "NOBODY";
   return {
     mode,
-    allowIds: sanitizeUidList(p.allowIds),
-    blockIds: sanitizeUidList(p.blockIds),
+    // Keep only the list the chosen mode actually uses.
+    allowIds: mode === "ONLY_ALLOWED" ? sanitizeUidList(p.allowIds) : [],
+    blockIds: mode === "EVERYBODY" ? sanitizeUidList(p.blockIds) : [],
     shareBackdrop: Boolean(p.shareBackdrop),
     shareAvatarFrame: Boolean(p.shareAvatarFrame),
   };

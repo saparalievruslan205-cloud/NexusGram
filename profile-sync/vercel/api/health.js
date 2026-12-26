@@ -1,3 +1,4 @@
+import { readSessionConfig } from "../lib/session.js";
 import { isBlobConfigured } from "../lib/store.js";
 
 export default function handler(req, res) {
@@ -7,5 +8,6 @@ export default function handler(req, res) {
     service: "nexusgram-profiles",
     privateBlob: true,
     configured: isBlobConfigured(),
+    ownershipCheck: Boolean(readSessionConfig()),
   });
 }

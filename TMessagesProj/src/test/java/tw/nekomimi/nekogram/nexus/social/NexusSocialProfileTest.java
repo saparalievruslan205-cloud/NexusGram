@@ -151,7 +151,7 @@ public class NexusSocialProfileTest {
         );
         JSONObject payload = NexusSocialProfileModel.buildPutPayloadJson(
                 NexusSocialProfileConfig.VisibilityMode.EVERYBODY,
-                Collections.emptyList(),
+                Collections.singletonList(777L),
                 Collections.singletonList(999L),
                 false, // shareBackdrop OFF
                 true,
@@ -163,11 +163,14 @@ public class NexusSocialProfileTest {
                 null,
                 true,
                 null,
-                true
+                true,
+                new JSONObject()
         );
         assertFalse(payload.optJSONObject("profileStyle").optBoolean("enabled"));
         assertTrue(payload.optJSONObject("avatarFrame").optBoolean("enabled"));
         assertEquals("999", payload.optJSONObject("privacy").optJSONArray("blockIds").optString(0));
+        assertEquals("A list the chosen mode doesn't use must stay on the device",
+                0, payload.optJSONObject("privacy").optJSONArray("allowIds").length());
     }
 
     @Test

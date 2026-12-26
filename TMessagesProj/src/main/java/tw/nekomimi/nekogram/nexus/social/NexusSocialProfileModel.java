@@ -243,18 +243,24 @@ public final class NexusSocialProfileModel {
             @Nullable String frameImageBase64,
             boolean clearFrameImageAsset,
             @Nullable String doodleImageBase64,
-            boolean clearDoodleImageAsset) {
+            boolean clearDoodleImageAsset,
+            @NonNull JSONObject expectedHashes) {
         JSONObject root = new JSONObject();
         try {
             JSONObject privacy = new JSONObject();
             privacy.put("mode", visibilityMode.key);
             JSONArray allowArr = new JSONArray();
-            for (Long id : allowIds) {
-                if (id != null && id > 0L) allowArr.put(String.valueOf(id));
+            // Only the list that the chosen mode uses leaves the device.
+            if (visibilityMode == NexusSocialProfileConfig.VisibilityMode.ONLY_ALLOWED) {
+                for (Long id : allowIds) {
+                    if (id != null && id > 0L) allowArr.put(String.valueOf(id));
+                }
             }
             JSONArray blockArr = new JSONArray();
-            for (Long id : blockIds) {
-                if (id != null && id > 0L) blockArr.put(String.valueOf(id));
+            if (visibilityMode == NexusSocialProfileConfig.VisibilityMode.EVERYBODY) {
+                for (Long id : blockIds) {
+                    if (id != null && id > 0L) blockArr.put(String.valueOf(id));
+                }
             }
             privacy.put("allowIds", allowArr);
             privacy.put("blockIds", blockArr);
@@ -301,6 +307,7 @@ public final class NexusSocialProfileModel {
                 frameObj.put("style", ownFrameStyle.toJson(false));
             }
             root.put("avatarFrame", frameObj);
+            root.put("expectedHashes", expectedHashes);
 
             if (backdropBase64 != null && !backdropBase64.isEmpty()) {
                 JSONObject asset = new JSONObject();

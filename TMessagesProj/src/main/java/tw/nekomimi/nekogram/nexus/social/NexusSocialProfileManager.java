@@ -3,12 +3,14 @@ package tw.nekomimi.nekogram.nexus.social;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Build;
-import android.text.TextUtils;
+import android.os.SystemClock;
 import android.util.Base64;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -21,10 +23,6 @@ import org.telegram.messenger.Utilities;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -51,19 +49,18 @@ import tw.nekomimi.nekogram.nexus.profile.NexusProfileConfig;
  */
 public final class NexusSocialProfileManager {
 
-    private static final String TAG = "NexusSocial";
     private static final String CACHE_DIR_NAME = "nexus_social_cache";
-    private static final long FULL_PROFILE_TTL_MS = 15 * 1000L;
+    private static final long FULL_PROFILE_TTL_MS = 60 * 1000L;
     private static final long POSITIVE_TTL_MS = 5 * 60 * 1000L;
-    private static final long NEGATIVE_TTL_MS = 60 * 1000L;
-    private static final int MAX_MEMORY_ENTRIES = 256;
+    private static final long NEGATIVE_TTL_MS = 15 * 60 * 1000L;
+    private static final int MAX_MEMORY_ENTRIES = 1024;
     private static final long MAX_DISK_CACHE_BYTES = 24L * 1024L * 1024L;
     private static final int MAX_BACKDROP_UPLOAD_BYTES = 250 * 1024;
     private static final int MAX_FRAME_UPLOAD_BYTES = 160 * 1024;
-    private static final int MAX_ASSET_DOWNLOAD_BYTES = 400 * 1024;
-    private static final int CONNECT_TIMEOUT_MS = 10_000;
-    private static final int READ_TIMEOUT_MS = 15_000;
-    private static final long SYNC_DEBOUNCE_MS = 1_500L;
+    private static final long SYNC_DEBOUNCE_MS = 5_000L;
+    private static final int MAX_SYNC_RETRIES = 6;
+    /** Stored instead of a digest once the server confirmed that nothing of ours is left there. */
+    private static final String DIGEST_NOTHING_PUBLISHED = "none";
     private static final long BATCH_DEBOUNCE_MS = 150L;
     private static final int MAX_BATCH_IDS = 30;
 
@@ -79,12 +76,16 @@ public final class NexusSocialProfileManager {
             Collections.synchronizedSet(new HashSet<>());
     private static final Set<Long> PENDING_BATCH_IDS =
             Collections.synchronizedSet(new LinkedHashSet<>());
+    private static final Set<Long> IN_FLIGHT_BATCH_IDS = ConcurrentHashMap.newKeySet();
     private static final AtomicBoolean BATCH_SCHEDULED = new AtomicBoolean(false);
+    private static final NexusSocialBackoff BATCH_BACKOFF = new NexusSocialBackoff(5_000L, 10L * 60_000L);
+    private static final NexusSocialBackoff SYNC_BACKOFF = new NexusSocialBackoff(30_000L, 30L * 60_000L);
     private static final AtomicBoolean STARTUP_SYNC_TRIGGERED = new AtomicBoolean(false);
 
     private static final Object SYNC_LOCK = new Object();
     @Nullable
     private static Runnable pendingSyncRunnable;
+    private static int syncRetries;
     private static volatile boolean suppressAutoSyncForTesting;
 
     private NexusSocialProfileManager() {
@@ -116,54 +117,80 @@ public final class NexusSocialProfileManager {
     }
 
     public static void scheduleSyncMyProfile(int account, boolean immediate) {
-        if (suppressAutoSyncForTesting) {
-            return;
+        synchronized (SYNC_LOCK) {
+            syncRetries = 0;
         }
-        String serverUrl = NexusSocialProfileConfig.getEffectiveServerUrl();
-        if (TextUtils.isEmpty(serverUrl)) {
+        scheduleSync(account, immediate ? 0L : SYNC_DEBOUNCE_MS);
+    }
+
+    private static void scheduleSync(int account, long delayMs) {
+        if (suppressAutoSyncForTesting || !NexusSocialApi.isConfigured()) {
             return;
         }
         synchronized (SYNC_LOCK) {
             if (pendingSyncRunnable != null) {
-                try {
-                    AndroidUtilities.cancelRunOnUIThread(pendingSyncRunnable);
-                } catch (Throwable ignored) {
-                }
+                AndroidUtilities.cancelRunOnUIThread(pendingSyncRunnable);
             }
-            Runnable task = () -> NETWORK_EXECUTOR.execute(() -> syncMyProfileBlocking(account, false));
-            pendingSyncRunnable = task;
-            try {
-                AndroidUtilities.runOnUIThread(task, immediate ? 0L : SYNC_DEBOUNCE_MS);
-            } catch (Throwable ignored) {
-                NETWORK_EXECUTOR.execute(() -> syncMyProfileBlocking(account, false));
-            }
+            pendingSyncRunnable = () -> NETWORK_EXECUTOR.execute(() -> syncMyProfileBlocking(account, false));
+            AndroidUtilities.runOnUIThread(pendingSyncRunnable, delayMs);
         }
     }
 
-    public static void syncMyProfileNowAsync(int account, boolean forceUploadAssets, @Nullable Runnable onComplete) {
-        NETWORK_EXECUTOR.execute(() -> {
-            syncMyProfileBlocking(account, forceUploadAssets);
-            if (onComplete != null) {
-                try {
-                    AndroidUtilities.runOnUIThread(onComplete);
-                } catch (Throwable ignored) {
-                    onComplete.run();
-                }
+    /** A change made without a connection is published later instead of being lost. */
+    private static void onSyncFailed(int account, long selfUid, @NonNull String error, long retryAfterMs, boolean retry) {
+        NexusSocialProfileConfig.recordSyncError(selfUid, error);
+        long delayMs = SYNC_BACKOFF.onFailure(SystemClock.elapsedRealtime(), retryAfterMs);
+        synchronized (SYNC_LOCK) {
+            if (!retry || syncRetries >= MAX_SYNC_RETRIES) {
+                return;
             }
+            syncRetries++;
+        }
+        scheduleSync(account, delayMs);
+    }
+
+    private static void onSyncFailed(int account, long selfUid, @NonNull Exception e) {
+        boolean notConfirmed = e instanceof NexusSocialApi.NotConfirmedException;
+        FileLog.e("NexusSocialProfileManager sync failed", e);
+        onSyncFailed(account, selfUid, notConfirmed
+                ? NexusSocialProfileConfig.ERROR_NOT_CONFIRMED
+                : NexusSocialProfileConfig.ERROR_NETWORK, 0L, true);
+    }
+
+    private static void onSyncFailed(int account, long selfUid, @NonNull NexusSocialApi.Response res) {
+        FileLog.w("NexusSocialProfileManager sync returned HTTP " + res.status);
+        // Repeating a request the server considers malformed can't succeed.
+        boolean retry = res.status == 429 || res.status >= 500;
+        onSyncFailed(account, selfUid, "HTTP " + res.status, res.retryAfterMs, retry);
+    }
+
+    private static void onSyncSucceeded(long selfUid) {
+        SYNC_BACKOFF.onSuccess();
+        synchronized (SYNC_LOCK) {
+            syncRetries = 0;
+        }
+        CACHE.remove(selfUid);
+    }
+
+    public static void syncMyProfileNowAsync(int account, boolean forceUploadAssets,
+                                             @NonNull Utilities.Callback<Boolean> onComplete) {
+        NETWORK_EXECUTOR.execute(() -> {
+            boolean synced = syncMyProfileBlocking(account, forceUploadAssets);
+            AndroidUtilities.runOnUIThread(() -> onComplete.run(synced));
         });
     }
 
+    /** False in builds without the bot that lets Telegram confirm accounts: nothing is sent then. */
+    public static boolean isOwnershipCheckAvailable() {
+        return NexusSocialApi.hasBot();
+    }
+
     public static boolean syncMyProfileBlocking(int account, boolean forceUploadAssets) {
-        String baseUrl = NexusSocialProfileConfig.getEffectiveServerUrl();
-        if (TextUtils.isEmpty(baseUrl)) {
+        if (!NexusSocialApi.isConfigured()) {
             return false;
         }
         long selfUid = getSelfUserId(account);
         if (selfUid <= 0L) {
-            return false;
-        }
-        NexusSocialProfileCrypto.DeviceIdentity identity = NexusSocialProfileConfig.getOrCreateIdentity(selfUid);
-        if (identity == null) {
             return false;
         }
 
@@ -180,28 +207,36 @@ public final class NexusSocialProfileManager {
         boolean willPublishFrame = visibility != NexusSocialProfileConfig.VisibilityMode.NOBODY
                 && shareFrame && frameEnabled && ownFrame.hasVisibleContent();
 
-        // If nothing should be shared, delete remote profile + blobs immediately if ever published
+        String lastDigest = NexusSocialProfileConfig.getLastPublishedDigest(selfUid);
         if (!willPublishBackdrop && !willPublishFrame) {
-            if (!NexusSocialProfileConfig.hasEverSynced(selfUid)) {
+            // After a reinstall this device doesn't know about an older profile, so an explicit
+            // "don't share" always reaches the server once. Merely having no customization does not:
+            // it may belong to another phone.
+            boolean sharingOff = visibility == NexusSocialProfileConfig.VisibilityMode.NOBODY
+                    || (!shareBackdrop && !shareFrame);
+            boolean mustDelete = NexusSocialProfileConfig.hasEverSynced(selfUid)
+                    || (sharingOff && !DIGEST_NOTHING_PUBLISHED.equals(lastDigest));
+            if (!mustDelete) {
                 return true;
             }
             try {
-                HttpResult del = executeSignedRequest(baseUrl, "DELETE", "/v1/profile", null, identity, selfUid, null);
-                if (del.status == 200) {
-                    NexusSocialProfileConfig.recordSyncSuccess(selfUid, null, null, null, false);
-                    CACHE.remove(selfUid);
-                    return true;
+                NexusSocialApi.Response del = NexusSocialApi.request(account, selfUid, "DELETE", "/v1/profile", null);
+                if (del.status != 200) {
+                    onSyncFailed(account, selfUid, del);
+                    return false;
                 }
-                NexusSocialProfileConfig.recordSyncError(selfUid, "HTTP " + del.status);
-                return false;
-            } catch (Throwable e) {
-                FileLog.e("NexusSocialProfileManager DELETE failed", e);
-                NexusSocialProfileConfig.recordSyncError(selfUid, "Network error");
+                NexusSocialProfileConfig.recordSyncSuccess(selfUid, null, null, null, false);
+                NexusSocialProfileConfig.setLastPublishedDigest(selfUid, DIGEST_NOTHING_PUBLISHED);
+                onSyncSucceeded(selfUid);
+                return true;
+            } catch (Exception e) {
+                onSyncFailed(account, selfUid, e);
                 return false;
             }
         }
 
         // Prepare binary assets only when their content hash differs from last synced hash
+        JSONObject expectedHashes = new JSONObject();
         String backdropB64 = null;
         boolean clearBackdrop = false;
         if (willPublishBackdrop && ownVisual.mode == NexusProfileConfig.BackdropMode.CUSTOM_IMAGE) {
@@ -209,6 +244,7 @@ public final class NexusSocialProfileManager {
             byte[] encoded = compressBackdropToWebp(backdropFile, MAX_BACKDROP_UPLOAD_BYTES);
             if (encoded != null && encoded.length > 0) {
                 String hash = NexusSocialProfileCrypto.shortSha256Hex(encoded);
+                putQuietly(expectedHashes, "backdrop", hash);
                 String prevHash = NexusSocialProfileConfig.getLastSyncedBackdropHash(selfUid);
                 if (forceUploadAssets || !hash.equals(prevHash)) {
                     backdropB64 = Base64.encodeToString(encoded, Base64.NO_WRAP);
@@ -229,6 +265,7 @@ public final class NexusSocialProfileManager {
                 byte[] encoded = compressOverlayToPngOrWebp(new File(ownFrame.customFrameImagePath), MAX_FRAME_UPLOAD_BYTES);
                 if (encoded != null && encoded.length > 0) {
                     String hash = NexusSocialProfileCrypto.shortSha256Hex(encoded);
+                    putQuietly(expectedHashes, "frameImage", hash);
                     if (forceUploadAssets || !hash.equals(NexusSocialProfileConfig.getLastSyncedFrameImageHash(selfUid))) {
                         frameImgB64 = Base64.encodeToString(encoded, Base64.NO_WRAP);
                     }
@@ -242,6 +279,7 @@ public final class NexusSocialProfileManager {
                 byte[] encoded = compressOverlayToPngOrWebp(new File(ownFrame.customDoodlePath), MAX_FRAME_UPLOAD_BYTES);
                 if (encoded != null && encoded.length > 0) {
                     String hash = NexusSocialProfileCrypto.shortSha256Hex(encoded);
+                    putQuietly(expectedHashes, "doodleImage", hash);
                     if (forceUploadAssets || !hash.equals(NexusSocialProfileConfig.getLastSyncedDoodleImageHash(selfUid))) {
                         doodleImgB64 = Base64.encodeToString(encoded, Base64.NO_WRAP);
                     }
@@ -256,42 +294,55 @@ public final class NexusSocialProfileManager {
             clearDoodleImg = true;
         }
 
+        List<Long> allowIds = NexusSocialProfileConfig.getAllowUserIds(selfUid);
+        List<Long> blockIds = NexusSocialProfileConfig.getBlockUserIds(selfUid);
+        // Everything that defines the published look, with images represented by their hashes.
+        JSONObject look = NexusSocialProfileModel.buildPutPayloadJson(
+                visibility, allowIds, blockIds, shareBackdrop, shareFrame, ownVisual, frameEnabled, ownFrame,
+                null, clearBackdrop, null, clearFrameImg, null, clearDoodleImg, expectedHashes);
+        String digest = NexusSocialProfileCrypto.sha256Hex(
+                (NexusSocialApi.baseUrl() + "\n" + look).getBytes(StandardCharsets.UTF_8));
+        if (!forceUploadAssets && digest.equals(lastDigest)) {
+            return true;
+        }
         JSONObject payload = NexusSocialProfileModel.buildPutPayloadJson(
-                visibility,
-                NexusSocialProfileConfig.getAllowUserIds(selfUid),
-                NexusSocialProfileConfig.getBlockUserIds(selfUid),
-                shareBackdrop,
-                shareFrame,
-                ownVisual,
-                frameEnabled,
-                ownFrame,
-                backdropB64,
-                clearBackdrop,
-                frameImgB64,
-                clearFrameImg,
-                doodleImgB64,
-                clearDoodleImg
-        );
-        byte[] bodyBytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+                visibility, allowIds, blockIds, shareBackdrop, shareFrame, ownVisual, frameEnabled, ownFrame,
+                backdropB64, clearBackdrop, frameImgB64, clearFrameImg, doodleImgB64, clearDoodleImg, expectedHashes);
 
         try {
-            HttpResult res = executeSignedRequest(baseUrl, "PUT", "/v1/profile", null, identity, selfUid, bodyBytes);
-            if (res.status == 200 && res.body != null) {
-                JSONObject json = new JSONObject(new String(res.body, StandardCharsets.UTF_8));
-                String savedBackdropHash = NexusSocialProfileModel.optNullableString(json, "backdropHash");
-                String savedFrameHash = NexusSocialProfileModel.optNullableString(json, "frameImageHash");
-                String savedDoodleHash = NexusSocialProfileModel.optNullableString(json, "doodleImageHash");
-                NexusSocialProfileConfig.recordSyncSuccess(selfUid, savedBackdropHash, savedFrameHash, savedDoodleHash, true);
-                CACHE.remove(selfUid);
-                return true;
+            NexusSocialApi.Response res = NexusSocialApi.request(account, selfUid, "PUT", "/v1/profile",
+                    payload.toString().getBytes(StandardCharsets.UTF_8));
+            if (res.status == 409 && !forceUploadAssets && "assets_required".equals(res.errorCode())) {
+                // Another phone replaced the images this one had uploaded earlier.
+                return syncMyProfileBlocking(account, true);
             }
-            NexusSocialProfileConfig.recordSyncError(selfUid, "HTTP " + res.status);
-            FileLog.w("NexusSocialProfileManager PUT returned HTTP " + res.status);
+            if (res.status != 200) {
+                onSyncFailed(account, selfUid, res);
+                return false;
+            }
+            JSONObject json = res.json();
+            NexusSocialProfileConfig.recordSyncSuccess(
+                    selfUid,
+                    NexusSocialProfileModel.optNullableString(json, "backdropHash"),
+                    NexusSocialProfileModel.optNullableString(json, "frameImageHash"),
+                    NexusSocialProfileModel.optNullableString(json, "doodleImageHash"),
+                    true);
+            // Without a digest the next start syncs again, which lets the server finish erasing old images.
+            NexusSocialProfileConfig.setLastPublishedDigest(selfUid,
+                    json.optBoolean("cleanupPending", false) ? null : digest);
+            onSyncSucceeded(selfUid);
+            return true;
+        } catch (Exception e) {
+            onSyncFailed(account, selfUid, e);
             return false;
-        } catch (Throwable e) {
-            FileLog.e("NexusSocialProfileManager PUT failed", e);
-            NexusSocialProfileConfig.recordSyncError(selfUid, "Network error");
-            return false;
+        }
+    }
+
+    private static void putQuietly(@NonNull JSONObject target, @NonNull String key, @NonNull String value) {
+        try {
+            target.put(key, value);
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
         }
     }
 
@@ -317,8 +368,7 @@ public final class NexusSocialProfileManager {
         if (targetUserId <= 0L || !NexusSocialProfileConfig.isShowOthersEnabled()) {
             return;
         }
-        String baseUrl = NexusSocialProfileConfig.getEffectiveServerUrl();
-        if (TextUtils.isEmpty(baseUrl)) {
+        if (!NexusSocialApi.isConfigured()) {
             return;
         }
         NexusSocialProfileModel.RemoteProfileData cached = CACHE.get(targetUserId);
@@ -333,7 +383,7 @@ public final class NexusSocialProfileManager {
         }
         NETWORK_EXECUTOR.execute(() -> {
             try {
-                fetchFullProfileBlocking(account, targetUserId, baseUrl);
+                fetchFullProfileBlocking(account, targetUserId);
             } finally {
                 IN_FLIGHT_PROFILES.remove(targetUserId);
             }
@@ -362,59 +412,65 @@ public final class NexusSocialProfileManager {
         return null;
     }
 
+    /** Runs on every redraw of an unknown avatar, so the cheapest checks come first. */
     private static void enqueueBatchFrameFetch(int account, long targetUserId) {
-        if (TextUtils.isEmpty(NexusSocialProfileConfig.getEffectiveServerUrl())) {
-            return;
-        }
-        if (IN_FLIGHT_PROFILES.contains(targetUserId)) {
+        if (IN_FLIGHT_BATCH_IDS.contains(targetUserId) || IN_FLIGHT_PROFILES.contains(targetUserId)
+                || !BATCH_BACKOFF.canTry(SystemClock.elapsedRealtime())
+                || !NexusSocialApi.isConfigured()) {
             return;
         }
         PENDING_BATCH_IDS.add(targetUserId);
         if (BATCH_SCHEDULED.compareAndSet(false, true)) {
-            Runnable flush = () -> {
-                BATCH_SCHEDULED.set(false);
-                List<Long> batch = new ArrayList<>();
-                synchronized (PENDING_BATCH_IDS) {
-                    Iterator<Long> it = PENDING_BATCH_IDS.iterator();
-                    while (it.hasNext() && batch.size() < MAX_BATCH_IDS) {
-                        Long id = it.next();
-                        it.remove();
-                        if (id != null && id > 0L) {
-                            batch.add(id);
-                        }
-                    }
-                    if (!PENDING_BATCH_IDS.isEmpty()) {
-                        enqueueBatchFrameFetch(account, PENDING_BATCH_IDS.iterator().next());
-                    }
-                }
-                if (!batch.isEmpty()) {
-                    NETWORK_EXECUTOR.execute(() -> fetchBatchFramesBlocking(account, batch));
-                }
-            };
-            try {
-                AndroidUtilities.runOnUIThread(flush, BATCH_DEBOUNCE_MS);
-            } catch (Throwable ignored) {
-                flush.run();
-            }
+            AndroidUtilities.runOnUIThread(() -> flushBatch(account), BATCH_DEBOUNCE_MS);
         }
     }
 
-    private static void fetchFullProfileBlocking(int account, long targetUserId, @NonNull String baseUrl) {
+    private static void flushBatch(int account) {
+        BATCH_SCHEDULED.set(false);
+        List<Long> batch = new ArrayList<>();
+        Long next = null;
+        synchronized (PENDING_BATCH_IDS) {
+            Iterator<Long> it = PENDING_BATCH_IDS.iterator();
+            while (it.hasNext() && batch.size() < MAX_BATCH_IDS) {
+                batch.add(it.next());
+                it.remove();
+            }
+            if (it.hasNext()) {
+                next = it.next();
+            }
+        }
+        if (batch.isEmpty()) {
+            return;
+        }
+        // Until the answer arrives, redraws of these avatars must not ask again.
+        IN_FLIGHT_BATCH_IDS.addAll(batch);
+        NETWORK_EXECUTOR.execute(() -> {
+            try {
+                if (BATCH_BACKOFF.canTry(SystemClock.elapsedRealtime())) {
+                    fetchBatchFramesBlocking(account, batch);
+                }
+            } finally {
+                IN_FLIGHT_BATCH_IDS.removeAll(batch);
+            }
+        });
+        if (next != null) {
+            enqueueBatchFrameFetch(account, next);
+        }
+    }
+
+    private static void fetchFullProfileBlocking(int account, long targetUserId) {
         long selfUid = getSelfUserId(account);
         if (selfUid <= 0L) {
             return;
         }
-        NexusSocialProfileCrypto.DeviceIdentity identity = NexusSocialProfileConfig.getOrCreateIdentity(selfUid);
-        if (identity == null) {
-            return;
-        }
         try {
-            String path = "/v1/profile/" + targetUserId;
-            HttpResult res = executeSignedRequest(baseUrl, "GET", path, null, identity, selfUid, null);
-            if (res.status != 200 || res.body == null) {
+            NexusSocialApi.Response res =
+                    NexusSocialApi.request(account, selfUid, "GET", "/v1/profile/" + targetUserId, null);
+            if (res.status != 200) {
+                FileLog.w("NexusSocialProfileManager profile returned HTTP " + res.status);
                 return;
             }
-            JSONObject json = new JSONObject(new String(res.body, StandardCharsets.UTF_8));
+            JSONObject json = res.json();
             long now = System.currentTimeMillis();
             if (!json.optBoolean("found", false)) {
                 putCache(targetUserId, new NexusSocialProfileModel.RemoteProfileData(
@@ -429,15 +485,15 @@ public final class NexusSocialProfileManager {
 
             File backdropFile = null;
             if (backdropHash != null) {
-                backdropFile = fetchOrGetCachedAsset(baseUrl, identity, selfUid, targetUserId, "backdrop", backdropHash, "webp");
+                backdropFile = fetchOrGetCachedAsset(account, selfUid, targetUserId, "backdrop", backdropHash, "webp");
             }
             File frameFile = null;
             if (frameImageHash != null) {
-                frameFile = fetchOrGetCachedAsset(baseUrl, identity, selfUid, targetUserId, "frame", frameImageHash, "png");
+                frameFile = fetchOrGetCachedAsset(account, selfUid, targetUserId, "frame", frameImageHash, "png");
             }
             File doodleFile = null;
             if (doodleImageHash != null) {
-                doodleFile = fetchOrGetCachedAsset(baseUrl, identity, selfUid, targetUserId, "doodle", doodleImageHash, "png");
+                doodleFile = fetchOrGetCachedAsset(account, selfUid, targetUserId, "doodle", doodleImageHash, "png");
             }
 
             NexusSocialProfileModel.ProfileVisualSnapshot visual = NexusSocialProfileModel.parseRemoteProfileStyle(
@@ -461,41 +517,32 @@ public final class NexusSocialProfileManager {
                     doodleImageHash,
                     true
             );
-            android.util.Log.i(TAG, "GET /v1/profile/" + targetUserId
-                    + " found=" + data.found
-                    + " hasVisual=" + (visual != null)
-                    + " hasFrame=" + (frameStyle != null));
             putCache(targetUserId, data);
             notifyProfileLoaded(account, targetUserId, frameStyle != null);
         } catch (Throwable e) {
-            FileLog.e("NexusSocialProfileManager fetchFullProfile failed uid=" + targetUserId, e);
+            FileLog.e("NexusSocialProfileManager fetchFullProfile failed", e);
         }
     }
 
     private static void fetchBatchFramesBlocking(int account, @NonNull List<Long> userIds) {
-        String baseUrl = NexusSocialProfileConfig.getEffectiveServerUrl();
-        if (TextUtils.isEmpty(baseUrl)) {
-            return;
-        }
         long selfUid = getSelfUserId(account);
         if (selfUid <= 0L) {
             return;
         }
-        NexusSocialProfileCrypto.DeviceIdentity identity = NexusSocialProfileConfig.getOrCreateIdentity(selfUid);
-        if (identity == null) {
-            return;
-        }
-        StringBuilder idsParam = new StringBuilder();
-        for (int i = 0; i < userIds.size(); i++) {
-            if (i > 0) idsParam.append(',');
-            idsParam.append(userIds.get(i));
-        }
         try {
-            HttpResult res = executeSignedRequest(baseUrl, "GET", "/v1/profiles", "ids=" + idsParam, identity, selfUid, null);
-            if (res.status != 200 || res.body == null) {
+            JSONArray ids = new JSONArray();
+            for (Long uid : userIds) {
+                ids.put(String.valueOf(uid));
+            }
+            byte[] body = new JSONObject().put("ids", ids).toString().getBytes(StandardCharsets.UTF_8);
+            NexusSocialApi.Response res = NexusSocialApi.request(account, selfUid, "POST", "/v1/profiles", body);
+            if (res.status != 200) {
+                BATCH_BACKOFF.onFailure(SystemClock.elapsedRealtime(), res.retryAfterMs);
+                FileLog.w("NexusSocialProfileManager frames returned HTTP " + res.status);
                 return;
             }
-            JSONObject root = new JSONObject(new String(res.body, StandardCharsets.UTF_8));
+            JSONObject root = res.json();
+            BATCH_BACKOFF.onSuccess();
             JSONObject framesMap = root.optJSONObject("frames");
             long now = System.currentTimeMillis();
             boolean anyFrameLoaded = false;
@@ -516,10 +563,10 @@ public final class NexusSocialProfileManager {
                 String frameHash = NexusSocialProfileModel.optNullableString(item, "frameImageHash");
                 String doodleHash = NexusSocialProfileModel.optNullableString(item, "doodleImageHash");
                 File frameFile = frameHash != null
-                        ? fetchOrGetCachedAsset(baseUrl, identity, selfUid, uid, "frame", frameHash, "png")
+                        ? fetchOrGetCachedAsset(account, selfUid, uid, "frame", frameHash, "png")
                         : null;
                 File doodleFile = doodleHash != null
-                        ? fetchOrGetCachedAsset(baseUrl, identity, selfUid, uid, "doodle", doodleHash, "png")
+                        ? fetchOrGetCachedAsset(account, selfUid, uid, "doodle", doodleHash, "png")
                         : null;
                 NexusAvatarFrameStyle frameStyle = NexusSocialProfileModel.parseRemoteAvatarFrame(
                         item.optJSONObject("avatarFrame"), frameFile, doodleFile);
@@ -534,7 +581,8 @@ public final class NexusSocialProfileManager {
             if (anyFrameLoaded) {
                 notifyAvatarsUpdated(account);
             }
-        } catch (Throwable e) {
+        } catch (Exception e) {
+            BATCH_BACKOFF.onFailure(SystemClock.elapsedRealtime(), 0L);
             FileLog.e("NexusSocialProfileManager fetchBatchFrames failed", e);
         }
     }
@@ -573,8 +621,7 @@ public final class NexusSocialProfileManager {
 
     @Nullable
     private static File fetchOrGetCachedAsset(
-            @NonNull String baseUrl,
-            @NonNull NexusSocialProfileCrypto.DeviceIdentity identity,
+            int account,
             long selfUid,
             long targetUid,
             @NonNull String assetType,
@@ -595,8 +642,8 @@ public final class NexusSocialProfileManager {
         }
         try {
             String path = "/v1/art/" + targetUid + "/" + assetType + "/" + hash;
-            HttpResult res = executeSignedRequest(baseUrl, "GET", path, null, identity, selfUid, null);
-            if (res.status != 200 || res.body == null || res.body.length == 0 || res.body.length > MAX_ASSET_DOWNLOAD_BYTES) {
+            NexusSocialApi.Response res = NexusSocialApi.request(account, selfUid, "GET", path, null);
+            if (res.status != 200 || res.body == null || res.body.length == 0) {
                 return null;
             }
             File tmp = new File(dir, target.getName() + ".tmp");
@@ -612,7 +659,7 @@ public final class NexusSocialProfileManager {
             tmp.delete();
             return null;
         } catch (Throwable e) {
-            FileLog.e("NexusSocialProfileManager fetchAsset failed " + assetType + " uid=" + targetUid, e);
+            FileLog.e("NexusSocialProfileManager fetchAsset failed " + assetType, e);
             return null;
         }
     }
@@ -645,6 +692,8 @@ public final class NexusSocialProfileManager {
 
     static void setSuppressAutoSyncForTesting(boolean suppress) {
         suppressAutoSyncForTesting = suppress;
+        BATCH_BACKOFF.onSuccess();
+        SYNC_BACKOFF.onSuccess();
     }
 
     private static void putCache(long uid, @NonNull NexusSocialProfileModel.RemoteProfileData data) {
@@ -855,74 +904,6 @@ public final class NexusSocialProfileManager {
             return uc != null && uc.isClientActivated() ? uc.getClientUserId() : 0L;
         } catch (Throwable ignored) {
             return 0L;
-        }
-    }
-
-    private static final class HttpResult {
-        final int status;
-        @Nullable final byte[] body;
-
-        HttpResult(int status, @Nullable byte[] body) {
-            this.status = status;
-            this.body = body;
-        }
-    }
-
-    @NonNull
-    private static HttpResult executeSignedRequest(
-            @NonNull String baseUrl,
-            @NonNull String method,
-            @NonNull String canonicalPath,
-            @Nullable String query,
-            @NonNull NexusSocialProfileCrypto.DeviceIdentity identity,
-            long selfUid,
-            @Nullable byte[] bodyBytes) throws Exception {
-        String fullUrl = baseUrl + canonicalPath + (TextUtils.isEmpty(query) ? "" : "?" + query);
-        long tsSec = System.currentTimeMillis() / 1000L;
-        String sig = NexusSocialProfileCrypto.signRequest(identity, method, canonicalPath, selfUid, tsSec, bodyBytes);
-
-        HttpURLConnection conn = (HttpURLConnection) new URL(fullUrl).openConnection();
-        try {
-            conn.setRequestMethod(method);
-            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            conn.setReadTimeout(READ_TIMEOUT_MS);
-            conn.setUseCaches(false);
-            conn.setRequestProperty("X-Nexus-Uid", String.valueOf(selfUid));
-            conn.setRequestProperty("X-Nexus-Ts", String.valueOf(tsSec));
-            conn.setRequestProperty("X-Nexus-Pub", identity.publicKeySpkiB64u);
-            conn.setRequestProperty("X-Nexus-Sig", sig);
-            if (bodyBytes != null) {
-                conn.setDoOutput(true);
-                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                conn.setFixedLengthStreamingMode(bodyBytes.length);
-                try (OutputStream os = conn.getOutputStream()) {
-                    os.write(bodyBytes);
-                    os.flush();
-                }
-            }
-            int code = conn.getResponseCode();
-            InputStream stream = code >= 200 && code < 400 ? conn.getInputStream() : conn.getErrorStream();
-            byte[] respBody = stream != null ? readBounded(stream, MAX_ASSET_DOWNLOAD_BYTES) : null;
-            return new HttpResult(code, respBody);
-        } finally {
-            conn.disconnect();
-        }
-    }
-
-    @Nullable
-    private static byte[] readBounded(@NonNull InputStream in, int maxBytes) throws Exception {
-        try (InputStream stream = in; ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
-            byte[] buf = new byte[8192];
-            int total = 0;
-            int n;
-            while ((n = stream.read(buf)) >= 0) {
-                total += n;
-                if (total > maxBytes) {
-                    return null;
-                }
-                bos.write(buf, 0, n);
-            }
-            return bos.toByteArray();
         }
     }
 }

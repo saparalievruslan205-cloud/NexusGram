@@ -66,6 +66,14 @@ public final class NexusSocialProfileConfig {
     private static final String KEY_EVER_SYNCED_PREFIX = "ever_synced_";
     private static final String KEY_LAST_SYNC_TIME_PREFIX = "last_sync_time_";
     private static final String KEY_LAST_SYNC_ERROR_PREFIX = "last_sync_error_";
+    private static final String KEY_LAST_PUBLISHED_PREFIX = "last_published_";
+    private static final String KEY_SESSION_TOKEN_PREFIX = "session_token_";
+    private static final String KEY_SESSION_EXPIRES_PREFIX = "session_expires_";
+    private static final String KEY_SESSION_SERVER_PREFIX = "session_server_";
+
+    /** Values of {@link #getLastSyncError} that the settings screen explains in words. */
+    public static final String ERROR_NOT_CONFIRMED = "NOT_CONFIRMED";
+    public static final String ERROR_NETWORK = "NETWORK";
 
     private static final Object IDENTITY_LOCK = new Object();
 
@@ -363,6 +371,57 @@ public final class NexusSocialProfileConfig {
         SharedPreferences p = getPrefs();
         if (p != null) {
             p.edit().putString(KEY_LAST_SYNC_ERROR_PREFIX + selfUserId, error).apply();
+        }
+    }
+
+    /** Digest of what this device last published, to skip uploads that would change nothing. */
+    @Nullable
+    static String getLastPublishedDigest(long selfUserId) {
+        SharedPreferences p = getPrefs();
+        return p == null ? null : p.getString(KEY_LAST_PUBLISHED_PREFIX + selfUserId, null);
+    }
+
+    static void setLastPublishedDigest(long selfUserId, @Nullable String digest) {
+        SharedPreferences p = getPrefs();
+        if (p != null) {
+            p.edit().putString(KEY_LAST_PUBLISHED_PREFIX + selfUserId, digest).apply();
+        }
+    }
+
+    @Nullable
+    static String getSessionToken(long selfUserId, @NonNull String serverUrl) {
+        SharedPreferences p = getPrefs();
+        return p != null && serverUrl.equals(p.getString(KEY_SESSION_SERVER_PREFIX + selfUserId, null))
+                ? p.getString(KEY_SESSION_TOKEN_PREFIX + selfUserId, null)
+                : null;
+    }
+
+    static long getSessionExpiresAtSec(long selfUserId, @NonNull String serverUrl) {
+        SharedPreferences p = getPrefs();
+        return p != null && serverUrl.equals(p.getString(KEY_SESSION_SERVER_PREFIX + selfUserId, null))
+                ? p.getLong(KEY_SESSION_EXPIRES_PREFIX + selfUserId, 0L)
+                : 0L;
+    }
+
+    static void saveSession(long selfUserId, @NonNull String serverUrl, @NonNull String token, long expiresAtSec) {
+        SharedPreferences p = getPrefs();
+        if (p != null) {
+            p.edit()
+                    .putString(KEY_SESSION_SERVER_PREFIX + selfUserId, serverUrl)
+                    .putString(KEY_SESSION_TOKEN_PREFIX + selfUserId, token)
+                    .putLong(KEY_SESSION_EXPIRES_PREFIX + selfUserId, expiresAtSec)
+                    .apply();
+        }
+    }
+
+    static void clearSession(long selfUserId) {
+        SharedPreferences p = getPrefs();
+        if (p != null) {
+            p.edit()
+                    .remove(KEY_SESSION_SERVER_PREFIX + selfUserId)
+                    .remove(KEY_SESSION_TOKEN_PREFIX + selfUserId)
+                    .remove(KEY_SESSION_EXPIRES_PREFIX + selfUserId)
+                    .apply();
         }
     }
 

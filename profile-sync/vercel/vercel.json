@@ -5,6 +5,10 @@
       "destination": "/api/health"
     },
     {
+      "source": "/v1/session",
+      "destination": "/api/session"
+    },
+    {
       "source": "/v1/profile",
       "destination": "/api/profile"
     },

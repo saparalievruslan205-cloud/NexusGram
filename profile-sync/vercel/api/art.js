@@ -1,11 +1,13 @@
-import { parseHash, parseUid, verifyRequestAuth } from "../lib/auth.js";
-import { canViewerAccessAsset, isRestrictedPrivacy } from "../lib/privacy.js";
+import { parseHash, parseUid } from "../lib/auth.js";
+import { withErrorBoundary } from "../lib/http.js";
+import { canViewerAccessAsset } from "../lib/privacy.js";
+import { authenticate, readSessionConfig, sendAuthError } from "../lib/session.js";
 import { createVercelBlobStore, isBlobConfigured } from "../lib/store.js";
 
 const VALID_ASSET_TYPES = new Set(["backdrop", "frame", "doodle"]);
 
-export function createArtHandler(store) {
-  return async function handler(req, res) {
+export function createArtHandler(store, session) {
+  return withErrorBoundary(async function handler(req, res) {
     if (req.method !== "GET") {
       res.status(405).json({ error: "Method Not Allowed" });
       return;
@@ -34,20 +36,13 @@ export function createArtHandler(store) {
     }
 
     const canonicalPath = `/v1/art/${targetUid}/${assetType}/${hash}`;
-    const auth = verifyRequestAuth(req, canonicalPath, Buffer.alloc(0));
+    const auth = authenticate(req, canonicalPath, Buffer.alloc(0), session);
     if (!auth.ok) {
-      res.status(auth.status).json({ error: auth.error });
+      sendAuthError(res, auth);
       return;
     }
 
     const targetRecord = await store.getProfileRecord(targetUid);
-    if (targetRecord && auth.uid !== targetUid && isRestrictedPrivacy(targetRecord.privacy)) {
-      const callerRecord = await store.getProfileRecord(auth.uid);
-      if (callerRecord && callerRecord.ownerPubKey && callerRecord.ownerPubKey !== auth.pubKeyB64u) {
-        res.status(403).json({ error: "Forbidden" });
-        return;
-      }
-    }
     const meta = canViewerAccessAsset(targetRecord, auth.uid, assetType, hash);
     if (!meta) {
       res.status(403).json({ error: "Forbidden" });
@@ -63,7 +58,7 @@ export function createArtHandler(store) {
     res.setHeader("Content-Type", meta.mime || asset.contentType || "application/octet-stream");
     res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
     res.status(200).send(asset.buffer);
-  };
+  });
 }
 
-export default createArtHandler(isBlobConfigured() ? createVercelBlobStore() : null);
+export default createArtHandler(isBlobConfigured() ? createVercelBlobStore() : null, readSessionConfig());

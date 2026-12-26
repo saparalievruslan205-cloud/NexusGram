@@ -23,5 +23,8 @@
     <string name="NexusSocialSyncStatusError">Sync error: %1$s</string>
     <string name="NexusSocialSyncDoneToast">Profile style synced</string>
     <string name="NexusSocialSyncFailedToast">Could not sync profile style</string>
-    <string name="NexusSocialPrivacyFooter">Only visual style data (your chosen backdrop art, color palette, and avatar frame) is synced automatically. Your messages, contacts, and personal profile fields are never uploaded. Disabling sharing immediately removes your art from private storage.</string>
+    <string name="NexusSocialSyncStatusNoBot">Not set up yet: no bot to confirm the account</string>
+    <string name="NexusSocialSyncErrorNotConfirmed">Telegram has not confirmed the account, will retry later</string>
+    <string name="NexusSocialSyncErrorNetwork">no connection to the server</string>
+    <string name="NexusSocialPrivacyFooter">The server stores only your style: backdrop, color palette, avatar frame, and the list of people you allowed or forbade to see it. To show other people\'s frames and backdrops, the app sends the server the IDs of users whose avatars are on screen. They are not saved, and you can turn this off with the switch above. Telegram confirms to the server that the account is yours; your name and username are part of that confirmation but are not saved. Your messages and contact list are not sent. When you turn sharing off, your style is deleted from the server.</string>
 </resources>

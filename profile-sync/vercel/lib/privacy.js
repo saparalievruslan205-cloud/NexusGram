@@ -1,27 +1,32 @@
-export function isRestrictedPrivacy(privacy) {
-  if (!privacy) return false;
-  if (privacy.mode === "NOBODY" || privacy.mode === "ONLY_ALLOWED") {
-    return true;
-  }
-  return Array.isArray(privacy.blockIds) && privacy.blockIds.length > 0;
+/** Records written before Telegram confirmation existed may belong to an impostor. */
+export function isTrustedRecord(record) {
+  return Boolean(record && record.ownerVerified === true);
 }
 
+/** `viewerUid` must come from `authenticate()`, never straight from a request header. */
 export function canViewerSeeProfile(record, viewerUid) {
-  if (!record || !viewerUid) return false;
+  if (!isTrustedRecord(record) || !viewerUid) return false;
   if (record.uid === viewerUid) return true;
 
   const privacy = record.privacy || { mode: "NOBODY" };
-  if (privacy.mode === "NOBODY") {
-    return false;
+  if (privacy.mode === "EVERYBODY") {
+    return !(Array.isArray(privacy.blockIds) && privacy.blockIds.includes(viewerUid));
   }
   if (privacy.mode === "ONLY_ALLOWED") {
     return Array.isArray(privacy.allowIds) && privacy.allowIds.includes(viewerUid);
   }
-  // EVERYBODY (except blockIds)
-  if (Array.isArray(privacy.blockIds) && privacy.blockIds.includes(viewerUid)) {
-    return false;
-  }
-  return true;
+  return false;
+}
+
+export function sharesFrame(record) {
+  const privacy = record?.privacy;
+  return Boolean(
+    isTrustedRecord(record) &&
+      privacy &&
+      privacy.mode !== "NOBODY" &&
+      privacy.shareAvatarFrame &&
+      record.avatarFrame?.enabled
+  );
 }
 
 export function buildVisibleProfileResponse(record, viewerUid) {
@@ -70,20 +75,13 @@ export function canViewerAccessAsset(record, viewerUid, assetType, hash) {
     return null;
   }
   const privacy = record.privacy || {};
-  if (assetType === "backdrop") {
-    if (!privacy.shareBackdrop || !record.profileStyle?.enabled) return null;
-    const meta = record.assets?.backdrop;
-    return meta && meta.hash === hash && meta.pathname ? meta : null;
+  let meta = null;
+  if (assetType === "backdrop" && privacy.shareBackdrop && record.profileStyle?.enabled) {
+    meta = record.assets?.backdrop;
+  } else if (assetType === "frame" && privacy.shareAvatarFrame && record.avatarFrame?.enabled) {
+    meta = record.assets?.frameImage;
+  } else if (assetType === "doodle" && privacy.shareAvatarFrame && record.avatarFrame?.enabled) {
+    meta = record.assets?.doodleImage;
   }
-  if (assetType === "frame") {
-    if (!privacy.shareAvatarFrame || !record.avatarFrame?.enabled) return null;
-    const meta = record.assets?.frameImage;
-    return meta && meta.hash === hash && meta.pathname ? meta : null;
-  }
-  if (assetType === "doodle") {
-    if (!privacy.shareAvatarFrame || !record.avatarFrame?.enabled) return null;
-    const meta = record.assets?.doodleImage;
-    return meta && meta.hash === hash && meta.pathname ? meta : null;
-  }
-  return null;
+  return meta && meta.hash === hash && meta.pathname ? meta : null;
 }
