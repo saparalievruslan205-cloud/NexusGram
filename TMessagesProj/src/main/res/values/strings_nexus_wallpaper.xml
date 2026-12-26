@@ -7,4 +7,5 @@
     <string name="NexusLocalWallpaperHideGroup">Hide Group Background</string>
     <string name="NexusLocalWallpaperApplied">Local background applied (only for you)</string>
     <string name="NexusLocalWallpaperResetDone">Local background reset</string>
+    <string name="NexusLocalWallpaperBlur">Blur</string>
 </resources>

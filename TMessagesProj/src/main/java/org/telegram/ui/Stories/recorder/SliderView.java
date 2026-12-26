@@ -35,6 +35,7 @@ public class SliderView extends View {
     public static final int TYPE_WARMTH = 1;
     public static final int TYPE_INTENSITY = 2;
     public static final int TYPE_DIMMING = 3;
+    public static final int TYPE_BLUR = 4;
 
     private final int currentType;
 
@@ -90,6 +91,8 @@ public class SliderView extends View {
                 text2.setText(LocaleController.getString(R.string.FlashIntensity));
             } else if (currentType == TYPE_DIMMING) {
                 text2.setText(LocaleController.getString(R.string.WallpaperDimming));
+            } else if (currentType == TYPE_BLUR) {
+                text2.setText(LocaleController.getString(R.string.NexusLocalWallpaperBlur));
             }
         }
         text.setText("");

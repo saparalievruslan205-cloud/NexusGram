@@ -80,6 +80,7 @@ import org.telegram.ui.StatisticActivity;
 import org.telegram.ui.ThemePreviewActivity;
 import org.telegram.ui.WallpapersListActivity;
 import tw.nekomimi.nekogram.nexus.wallpaper.NexusChatWallpaperConfig;
+import tw.nekomimi.nekogram.nexus.wallpaper.NexusWallpaperImage;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -1619,7 +1620,9 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                         if (path != null) {
                             File currentWallpaperPath = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Utilities.random.nextInt() + ".jpg");
                             Point screenSize = AndroidUtilities.getRealScreenSize();
-                            Bitmap bitmap = ImageLoader.loadBitmap(path, null, screenSize.x, screenSize.y, true);
+                            Bitmap bitmap = nexusLocalOnly
+                                    ? NexusWallpaperImage.loadPhoto(path, screenSize.x, screenSize.y)
+                                    : ImageLoader.loadBitmap(path, null, screenSize.x, screenSize.y, true);
                             FileOutputStream stream = new FileOutputStream(currentWallpaperPath);
                             bitmap.compress(Bitmap.CompressFormat.JPEG, 87, stream);
 

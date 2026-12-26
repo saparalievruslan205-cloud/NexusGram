@@ -64,7 +64,7 @@ public class NexusChatWallpaperConfigTest {
         File copied = new File(savedPhoto.uploadingImage);
         assertTrue(copied.isFile());
         assertTrue(copied.length() > 0);
-        assertTrue(savedPhoto.settings.blur);
+        assertFalse("The file is blurred already, the chat must not blur it again", savedPhoto.settings.blur);
         assertEquals(25, savedPhoto.settings.intensity);
 
         // Isolation: account 1 and group B must be untouched
@@ -115,5 +115,40 @@ public class NexusChatWallpaperConfigTest {
         File copied = new File(wp.uploadingImage);
         assertTrue(copied.delete());
         assertNull(NexusChatWallpaperConfig.getLocalWallPaper(0, groupId));
+    }
+
+    @Test
+    public void backgroundSavedByAnOlderVersionIsNotBlurredTwice() {
+        long groupId = -100777666555L;
+        String json = "{\"mode\":1,\"updatedAt\":5,\"localImagePath\":\"" + tempImg.getAbsolutePath().replace("\\", "\\\\")
+                + "\",\"isBlurred\":true,\"isMotion\":true,\"intensity\":20}";
+        NexusChatWallpaperConfig.LocalWallpaperEntry entry;
+        try {
+            entry = NexusChatWallpaperConfig.LocalWallpaperEntry.fromJson(new org.json.JSONObject(json));
+        } catch (org.json.JSONException e) {
+            throw new AssertionError(e);
+        }
+        assertNotNull(entry);
+        assertTrue(entry.isBlurred);
+        TLRPC.WallPaper wp = NexusChatWallpaperConfig.toWallPaper(entry);
+        assertNotNull(wp);
+        assertEquals(tempImg.getAbsolutePath(), wp.uploadingImage);
+        assertFalse(wp.settings.blur);
+        assertTrue(wp.settings.motion);
+        assertEquals(20, wp.settings.intensity);
+        assertFalse(NexusChatWallpaperConfig.hasOverride(0, groupId));
+    }
+
+    @Test
+    public void lostPictureKeepsThePreviousBackground() {
+        long groupId = -100123123123L;
+        Theme.OverrideWallpaperInfo info = new Theme.OverrideWallpaperInfo();
+        TLRPC.WallPaper first = NexusChatWallpaperConfig.saveFromPreview(0, groupId, tempImg, info, null);
+        assertNotNull(first);
+        File missing = new File(tempImg.getParentFile(), "no_such_file.jpg");
+        assertNull(NexusChatWallpaperConfig.saveFromPreview(0, groupId, missing, info, null));
+        TLRPC.WallPaper kept = NexusChatWallpaperConfig.getLocalWallPaper(0, groupId);
+        assertNotNull(kept);
+        assertEquals(first.uploadingImage, kept.uploadingImage);
     }
 }

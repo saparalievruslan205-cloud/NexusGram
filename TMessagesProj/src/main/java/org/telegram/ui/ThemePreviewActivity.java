@@ -164,6 +164,8 @@ import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
 
+import tw.nekomimi.nekogram.nexus.wallpaper.NexusWallpaperImage;
+
 public class ThemePreviewActivity extends BaseFragment implements DownloadController.FileDownloadProgressListener, NotificationCenter.NotificationCenterDelegate {
 
     public final ThemeDelegate themeDelegate = new ThemeDelegate() {
@@ -364,6 +366,11 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
     private ValueAnimator changeDayNightViewAnimator2;
     private FrameLayout dimmingSliderContainer;
     private SliderView dimmingSlider;
+    private FrameLayout nexusBlurSliderContainer;
+    private float nexusBlurStrength = NexusWallpaperImage.DEFAULT_BLUR_STRENGTH;
+    private float nexusBlurredStrength;
+    private Bitmap nexusBlurSource;
+    private boolean nexusBlurRunning;
 
     GestureDetector2 gestureDetector2 = new GestureDetector2(getContext(), new GestureDetector2.OnGestureListener() {
         @Override
@@ -790,6 +797,15 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                     );
                 }
 
+                if (nexusBlurSliderContainer != null) {
+                    layoutParams = (FrameLayout.LayoutParams) nexusBlurSliderContainer.getLayoutParams();
+                    layoutParams.topMargin = actionBarHeight;
+                    nexusBlurSliderContainer.measure(
+                        MeasureSpec.makeMeasureSpec(dp(190 + 32), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(dp(44 + 32), MeasureSpec.EXACTLY)
+                    );
+                }
+
                 if (bottomOverlayChat != null) {
                     bottomOverlayChat.setPadding(dp(12), dp(12), dp(12), dp(12) + (insideBottomSheet() ? AndroidUtilities.navigationBarHeight : 0));
                     layoutParams = (FrameLayout.LayoutParams) bottomOverlayChat.getLayoutParams();
@@ -1002,7 +1018,9 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                                 if (photoEntry.imagePath != null) {
                                     File currentWallpaperPath = new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), Utilities.random.nextInt() + ".jpg");
                                     Point screenSize = AndroidUtilities.getRealScreenSize();
-                                    Bitmap bitmap = ImageLoader.loadBitmap(photoEntry.imagePath, null, screenSize.x, screenSize.y, true);
+                                    Bitmap bitmap = nexusLocalOnly
+                                            ? NexusWallpaperImage.loadPhoto(photoEntry.imagePath, screenSize.x, screenSize.y)
+                                            : ImageLoader.loadBitmap(photoEntry.imagePath, null, screenSize.x, screenSize.y, true);
                                     FileOutputStream stream = null;
                                     try {
                                         stream = new FileOutputStream(currentWallpaperPath);
@@ -1019,6 +1037,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                                     backgroundImage.requestLayout();
                                     setCurrentImage(false);
                                     blurredBitmap = null;
+                                    nexusBlurSource = null;
                                     updateBlurred();
                                 }
                             }
@@ -1053,7 +1072,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                     Drawable dr = imageReceiver.getDrawable();
                     if (set && dr != null) {
                         themeDelegate.applyChatServiceMessageColor(AndroidUtilities.calcDrawableColor(dr), checkBlur(dr), dr, currentIntensity);
-                        if (!thumb && isBlurred && blurredBitmap == null) {
+                        if (!thumb && isBlurApplied() && blurredBitmap == null) {
                             backgroundImage.getImageReceiver().setCrossfadeWithOldImage(false);
                             updateBlurred();
                             backgroundImage.getImageReceiver().setCrossfadeWithOldImage(true);
@@ -1549,6 +1568,9 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                         dimmingSlider.setValue(onSwitchDayNightDelegate.isDark() ? dimAmount : 0);
                     }
                 }
+                if (nexusLocalOnly && !(currentWallpaper instanceof WallpapersListActivity.ColorWallpaper) && !(currentWallpaper instanceof WallpapersListActivity.EmojiWallpaper)) {
+                    createNexusBlurSlider();
+                }
             }
 
             Rect paddings = new Rect();
@@ -1729,6 +1751,9 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                                     backgroundImage.getImageReceiver().setForceCrossfade(true);
                                 }
                                 updateBlurred();
+                                if (nexusBlurSliderContainer != null) {
+                                    AndroidUtilities.updateViewVisibilityAnimated(nexusBlurSliderContainer, isBlurred, 0.9f, true);
+                                }
                             } else {
                                 isMotion = view.isChecked();
                                 parallaxEffect.setEnabled(isMotion);
@@ -2497,6 +2522,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
         boolean done;
         boolean sameFile = false;
         Theme.ThemeInfo theme = Theme.getActiveTheme();
+        final boolean isBlurred = isBlurApplied();
         String originalFileName = theme.generateWallpaperName(null, isBlurred);
         String fileName = isBlurred ? theme.generateWallpaperName(null, false) : originalFileName;
         File toFile = WallpaperFiles.userPicture(originalFileName);
@@ -2599,7 +2625,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
         if (isBlurred) {
             try {
                 File blurredFile = WallpaperFiles.userPicture(fileName);
-                WallpaperFiles.saveBitmap(blurredBitmap, Bitmap.CompressFormat.JPEG, 87, blurredFile);
+                WallpaperFiles.saveBitmap(nexusLocalOnly ? getNexusBlurredResult() : blurredBitmap, Bitmap.CompressFormat.JPEG, 87, blurredFile);
                 done = true;
             } catch (Throwable e) {
                 FileLog.e(e);
@@ -2703,6 +2729,11 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
             }
             TLRPC.WallPaper savedLocal = tw.nekomimi.nekogram.nexus.wallpaper.NexusChatWallpaperConfig.saveFromPreview(
                     currentAccount, dialogId, imageSource, wallpaperInfo, selectedPattern);
+            if (imageSource != null) {
+                // the config keeps its own copy, these two would stay in the wallpaper folder forever
+                toFile.delete();
+                imageSource.delete();
+            }
             setupFinished = true;
             if (delegate != null) {
                 delegate.didSetNewBackground(savedLocal);
@@ -3273,6 +3304,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                 blurredBitmap.recycle();
                 blurredBitmap = null;
             }
+            nexusBlurSource = null;
             themeDelegate.applyChatServiceMessageColor();
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper);
         } else if (screenType == SCREEN_TYPE_ACCENT_COLOR || screenType == SCREEN_TYPE_PREVIEW) {
@@ -3322,6 +3354,10 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
     private void invalidateBlur() {
         if (dimmingSliderContainer != null) {
             dimmingSliderContainer.invalidate();
+        }
+        if (nexusBlurSliderContainer != null) {
+            nexusBlurSliderContainer.setTranslationY(getNexusBlurSliderOffset());
+            nexusBlurSliderContainer.invalidate();
         }
         if (backgroundButtonsContainer != null) {
             for (int a = 0, N = backgroundButtonsContainer.getChildCount(); a < N; a++) {
@@ -3473,7 +3509,154 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
         return TAG;
     }
 
+    private void createNexusBlurSlider() {
+        nexusBlurSliderContainer = new FrameLayout(getContext()) {
+            private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint overlayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            protected void dispatchDraw(Canvas canvas) {
+                AndroidUtilities.rectTmp.set(getPaddingLeft(), getPaddingTop(), getWidth() - getPaddingRight(), getHeight() - getPaddingBottom());
+                final float r = dp(8);
+                shadowPaint.setColor(0);
+                shadowPaint.setShadowLayer(dpf2(1), 0, dpf2(.33f), ColorUtils.setAlphaComponent(0xff000000, 27));
+                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, shadowPaint);
+                Theme.applyServiceShaderMatrixForView(this, backgroundImage, themeDelegate);
+                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, themeDelegate.getPaint(Theme.key_paint_chatActionBackground));
+                if (shouldShowBrightnessControll && dimAmount > 0) {
+                    overlayPaint.setColor(ColorUtils.setAlphaComponent(Color.BLACK, (int) (255 * dimAmount * progressToDarkTheme)));
+                    canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, overlayPaint);
+                }
+                overlayPaint.setColor(0x1effffff);
+                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, overlayPaint);
+                super.dispatchDraw(canvas);
+            }
+        };
+        nexusBlurSliderContainer.setPadding(dp(16), dp(16), dp(16), dp(16));
+        AndroidUtilities.updateViewVisibilityAnimated(nexusBlurSliderContainer, isBlurred, 0.9f, false);
+        nexusBlurSliderContainer.setTranslationY(getNexusBlurSliderOffset());
+        page2.addView(nexusBlurSliderContainer, LayoutHelper.createFrame(190 + 32, 44 + 32, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+
+        final SliderView slider = new SliderView(getContext(), SliderView.TYPE_BLUR) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent event) {
+                if (getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                return super.dispatchTouchEvent(event);
+            }
+        };
+        slider.setMinMax(0, 1f);
+        slider.setValue(nexusBlurStrength);
+        slider.setOnValueChange(value -> {
+            nexusBlurStrength = value;
+            updateNexusBlurredWhileDragging();
+        });
+        nexusBlurSliderContainer.addView(slider);
+    }
+
+    /** The dimming slider appears above in the dark theme. */
+    private float getNexusBlurSliderOffset() {
+        return shouldShowBrightnessControll ? dp(44 + 8) * progressToDarkTheme : 0;
+    }
+
+    private boolean isBlurApplied() {
+        return isBlurred && (!nexusLocalOnly || NexusWallpaperImage.isBlurVisible(nexusBlurStrength));
+    }
+
+    private Bitmap getNexusBlurSource() {
+        if (nexusBlurSource == null) {
+            if (currentWallpaperBitmap != null) {
+                nexusBlurSource = NexusWallpaperImage.createBlurSource(currentWallpaperBitmap);
+            } else {
+                ImageReceiver imageReceiver = backgroundImage.getImageReceiver();
+                if (imageReceiver.hasNotThumb() || imageReceiver.hasStaticThumb()) {
+                    nexusBlurSource = NexusWallpaperImage.createBlurSource(imageReceiver.getBitmap());
+                }
+            }
+        }
+        return nexusBlurSource;
+    }
+
+    private void updateNexusBlurred() {
+        if (!isBlurApplied()) {
+            setCurrentImage(false);
+            return;
+        }
+        if (blurredBitmap == null || nexusBlurredStrength != nexusBlurStrength) {
+            Bitmap blurred = NexusWallpaperImage.blur(getNexusBlurSource(), nexusBlurStrength);
+            if (blurred != null) {
+                blurredBitmap = blurred;
+                nexusBlurredStrength = nexusBlurStrength;
+            }
+        }
+        if (blurredBitmap != null) {
+            backgroundImage.setImageBitmap(blurredBitmap);
+        }
+    }
+
+    /** Follows the slider: blurs in the background and skips the values passed while it was busy. */
+    private void updateNexusBlurredWhileDragging() {
+        if (nexusBlurRunning) {
+            return;
+        }
+        final ImageReceiver imageReceiver = backgroundImage.getImageReceiver();
+        if (!isBlurApplied()) {
+            imageReceiver.setCrossfadeWithOldImage(false);
+            setCurrentImage(false);
+            imageReceiver.setCrossfadeWithOldImage(true);
+            return;
+        }
+        final Bitmap source = getNexusBlurSource();
+        if (source == null) {
+            return;
+        }
+        final float strength = nexusBlurStrength;
+        nexusBlurRunning = true;
+        Utilities.themeQueue.postRunnable(() -> {
+            Bitmap result = null;
+            try {
+                result = NexusWallpaperImage.blur(source, strength);
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+            final Bitmap blurred = result;
+            AndroidUtilities.runOnUIThread(() -> {
+                nexusBlurRunning = false;
+                if (isFinished || getContext() == null || blurred == null) {
+                    return;
+                }
+                if (source == nexusBlurSource && isBlurApplied()) {
+                    blurredBitmap = blurred;
+                    nexusBlurredStrength = strength;
+                    imageReceiver.setCrossfadeWithOldImage(false);
+                    backgroundImage.setImageBitmap(blurred);
+                    imageReceiver.setCrossfadeWithOldImage(true);
+                }
+                if (strength != nexusBlurStrength || source != nexusBlurSource) {
+                    updateNexusBlurredWhileDragging();
+                }
+            });
+        });
+    }
+
+    /** The picture to keep: the strength on the slider and the chosen part of a wide photo. */
+    private Bitmap getNexusBlurredResult() {
+        Bitmap result = blurredBitmap;
+        if (result == null || nexusBlurredStrength != nexusBlurStrength) {
+            result = NexusWallpaperImage.blur(getNexusBlurSource(), nexusBlurStrength);
+        }
+        if (result != null && currentWallpaperBitmap != null && hasScrollingBackground && currentScrollOffset != defaultScrollOffset) {
+            result = NexusWallpaperImage.crop(result, croppedWidth / currentWallpaperBitmap.getWidth(), currentScrollOffset / maxScrollOffset);
+        }
+        return result;
+    }
+
     private void updateBlurred() {
+        if (nexusLocalOnly) {
+            updateNexusBlurred();
+            return;
+        }
         if (isBlurred && blurredBitmap == null) {
             if (currentWallpaperBitmap != null) {
                 originalBitmap = currentWallpaperBitmap;

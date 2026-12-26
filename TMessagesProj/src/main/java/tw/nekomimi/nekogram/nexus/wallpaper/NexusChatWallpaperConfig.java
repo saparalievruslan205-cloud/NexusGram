@@ -243,6 +243,9 @@ public final class NexusChatWallpaperConfig {
             wp.uploadingImage = file.getAbsolutePath();
             wp.pattern = false;
             wp.slug = entry.slug != null ? entry.slug : "";
+            // The file already holds the picture as it looked in the preview, blur included.
+            // With this flag set the image loader would blur it once more.
+            settings.blur = false;
             wp.settings = settings;
             wp.flags |= 4;
             return wp;
@@ -280,7 +283,10 @@ public final class NexusChatWallpaperConfig {
             @Nullable TLRPC.TL_wallPaper patternWallPaper) {
         long now = System.currentTimeMillis();
         String savedPath = null;
-        if (sourceImageFile != null && sourceImageFile.isFile() && sourceImageFile.length() > 0) {
+        if (sourceImageFile != null) {
+            if (!sourceImageFile.isFile() || sourceImageFile.length() <= 0) {
+                return null;
+            }
             File target = new File(getStorageDir(), "wp_" + account + "_" + dialogId + "_" + now + ".jpg");
             if (!copyAtomically(sourceImageFile, target)) {
                 return null;
